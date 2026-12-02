@@ -38,7 +38,8 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 
     fn configure(&self, config: inertia::Config) -> inertia::Config {
-        config.encrypt_history(true)
+        // Web Crypto only exists in secure contexts: over plain HTTP every navigation would fail.
+        config.encrypt_history(laravel::config().app.url.starts_with("https://"))
     }
 
     fn error_page(&self) -> Option<&str> {
