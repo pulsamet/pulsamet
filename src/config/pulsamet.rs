@@ -1,0 +1,26 @@
+use laravel::config::Section;
+
+#[derive(Debug, Clone, Section)]
+pub struct Pulsamet {
+    #[env("PULSAMET_REGISTRATION", default = false)]
+    pub registration: bool,
+
+    /// Retention in days, 0 keeps the data forever.
+    #[env("PULSAMET_RETENTION_DAYS", default = 90)]
+    pub retention_days: u32,
+
+    #[env("CLICKHOUSE_URL", default = "http://127.0.0.1:8123")]
+    pub clickhouse_url: String,
+
+    #[env("CLICKHOUSE_USER", default = "default")]
+    pub clickhouse_user: String,
+
+    #[env("CLICKHOUSE_PASSWORD", default = "")]
+    pub clickhouse_password: String,
+
+    #[env("CLICKHOUSE_DATABASE", default = "pulsamet")]
+    pub clickhouse_database: String,
+
+    #[env("GEOIP_DATABASE")]
+    pub geoip_database: Option<String>,
+}

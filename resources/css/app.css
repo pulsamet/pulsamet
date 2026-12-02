@@ -11,4 +11,25 @@
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+
+    --color-background: #09090b;
+    --color-surface: #18181b;
+    --color-border: #27272a;
+    --color-accent: #8b5cf6;
+    --color-accent-hover: #7c3aed;
+    --color-foreground: #fafafa;
+    --color-muted: #a1a1aa;
+    --color-danger: #f87171;
+    --color-success: #4ade80;
+}
+
+@layer base {
+    html {
+        color-scheme: dark;
+    }
+
+    body {
+        background-color: var(--color-background);
+        color: var(--color-foreground);
+    }
 }

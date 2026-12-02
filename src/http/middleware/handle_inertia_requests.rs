@@ -1,14 +1,44 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
+use serde_json::json;
+
+use crate::models::{Site, User};
 
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user: Option<User> = request.user().await?;
+
+        let sites = match &user {
+            Some(user) => {
+                Site::query()
+                    .filter(Site::user_id.eq(user.id))
+                    .order_by(Site::name)
+                    .order_by(Site::id)
+                    .get()
+                    .await?
+            }
+            None => Vec::new(),
+        };
+
+        let sites: Vec<_> = sites
+            .iter()
+            .map(|site| json!({ "id": site.id, "name": site.name, "domain": site.domain }))
+            .collect();
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            auth => json!({
+                "user": user.as_ref().map(|user| json!({ "id": user.id, "name": user.name, "email": user.email })),
+            }),
+            sites => sites,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
+    }
+
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        config.encrypt_history(true)
     }
 
     fn error_page(&self) -> Option<&str> {

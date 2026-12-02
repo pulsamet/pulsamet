@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
+
 defineProps<{
     error: {
         status: number;
@@ -8,12 +10,13 @@ defineProps<{
 </script>
 
 <template>
-    <div class="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-        <main class="flex items-center gap-4 text-[#706f6c]">
-            <span class="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
+    <div class="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-foreground">
+        <main class="flex items-center gap-4">
+            <span class="border-r border-border pr-4 text-lg font-medium text-accent">
                 {{ error.status }}
             </span>
-            <p class="text-sm">{{ error.message }}</p>
+            <p class="text-sm text-muted">{{ error.message }}</p>
         </main>
+        <Link href="/" class="text-sm text-muted transition hover:text-foreground">Retour à l'accueil</Link>
     </div>
 </template>
