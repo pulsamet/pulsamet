@@ -5,6 +5,7 @@ x-app: &app
     restart: unless-stopped
     env_file: .env
     environment:
+        APP_NAME: Pulsamet
         APP_ENV: production
         APP_DEBUG: 'false'
         APP_KEY: ${APP_KEY:?Set APP_KEY in .env (see .env.production.example)}

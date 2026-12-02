@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.webp" alt="Pulsamet" width="220"></p>
+
 # Pulsamet
 
 Pulsamet est un outil d'analytique web auto-hébergé et respectueux de la vie privée. Il mesure les pages vues, les visiteurs, les sources de trafic et les événements personnalisés de vos sites, sans cookie et sans stocker d'adresse IP.

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppLogo from '../components/AppLogo.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import { navigation } from '../navigation';
@@ -37,10 +38,7 @@ function switchSite(event: Event) {
 <template>
     <div class="min-h-screen lg:flex">
         <header class="flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
-            <span class="flex items-center gap-2 font-semibold">
-                <span class="size-3 rounded-full bg-accent" aria-hidden="true" />
-                Pulsamet
-            </span>
+            <AppLogo />
             <button
                 type="button"
                 class="rounded-lg border border-border px-3 py-1.5 text-sm"
@@ -59,10 +57,7 @@ function switchSite(event: Event) {
                 menuOpen ? 'flex' : 'hidden',
             ]"
         >
-            <p class="mb-6 hidden items-center gap-2 text-lg font-semibold tracking-tight lg:flex">
-                <span class="size-3 rounded-full bg-accent" aria-hidden="true" />
-                Pulsamet
-            </p>
+            <p class="mb-6 hidden lg:block"><AppLogo /></p>
 
             <div v-if="sites.length" class="mb-6">
                 <label for="site-switcher" class="mb-1.5 block text-xs font-medium text-muted">Site</label>
