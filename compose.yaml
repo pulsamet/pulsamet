@@ -17,6 +17,7 @@ x-app: &app
         QUEUE_CONNECTION: database
         CACHE_STORE: database
         SESSION_DRIVER: database
+        TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     depends_on:
         migrate:
             condition: service_completed_successfully
@@ -25,7 +26,7 @@ services:
     app:
         <<: *app
         ports:
-            - ${PULSAMET_PORT:-8000}:8000
+            - ${PULSAMET_BIND:-127.0.0.1}:${PULSAMET_PORT:-8000}:8000
 
     worker:
         <<: *app

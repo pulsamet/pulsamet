@@ -23,4 +23,17 @@ pub struct Pulsamet {
 
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<String>,
+    /// Comma-separated addresses or networks of the reverse proxies allowed to report the client IP.
+    #[env("TRUSTED_PROXIES", default = "")]
+    pub trusted_proxies: String,
+}
+
+impl Pulsamet {
+    pub fn trusted_proxies(&self) -> Vec<&str> {
+        self.trusted_proxies
+            .split(',')
+            .map(str::trim)
+            .filter(|proxy| !proxy.is_empty())
+            .collect()
+    }
 }
