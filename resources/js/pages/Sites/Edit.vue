@@ -3,6 +3,8 @@ import { Form } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import AppButton from '../../components/AppButton.vue';
 import AppCard from '../../components/AppCard.vue';
+import CodeBlock from '../../components/CodeBlock.vue';
+import IntegrationExamples from '../../components/IntegrationExamples.vue';
 import SiteFields from '../../components/SiteFields.vue';
 import AppLayout from '../../layouts/AppLayout.vue';
 import type { SiteFormValues } from '../../types';
@@ -14,14 +16,7 @@ const props = defineProps<{
     snippet: string;
 }>();
 
-const copied = ref(false);
 const confirmingDeletion = ref(false);
-
-async function copySnippet() {
-    await navigator.clipboard.writeText(props.snippet);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 2000);
-}
 
 function formatLastEvent(value: string | null) {
     if (value === null) {
@@ -47,15 +42,14 @@ function formatLastEvent(value: string | null) {
             <p class="mb-3 text-sm text-muted">
                 Collez ce script dans la balise &lt;head&gt; de chaque page de votre site.
             </p>
-            <pre
-                class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs"
-            ><code>{{ snippet }}</code></pre>
-            <div class="mt-3 flex items-center justify-between gap-4">
-                <AppButton variant="secondary" @click="copySnippet">{{ copied ? 'Copié' : 'Copier' }}</AppButton>
-                <p class="text-sm" :class="site.lastEventAt ? 'text-success' : 'text-muted'" role="status">
-                    {{ formatLastEvent(site.lastEventAt) }}
-                </p>
-            </div>
+            <CodeBlock :code="snippet" />
+            <p class="mt-3 text-sm" :class="site.lastEventAt ? 'text-success' : 'text-muted'" role="status">
+                {{ formatLastEvent(site.lastEventAt) }}
+            </p>
+        </AppCard>
+
+        <AppCard title="Exemples d'intégration">
+            <IntegrationExamples :snippet="snippet" :engagement-events="site.engagementEvents" />
         </AppCard>
 
         <AppCard title="Paramètres">
