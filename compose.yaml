@@ -1,7 +1,7 @@
 name: pulsamet
 
 x-app: &app
-    image: ${PULSAMET_IMAGE:-ghcr.io/godrade/pulsamet}:${PULSAMET_VERSION:-latest}
+    image: ${PULSAMET_IMAGE:-ghcr.io/pulsamet/pulsamet}:${PULSAMET_VERSION:-latest}
     restart: unless-stopped
     env_file: .env
     environment:

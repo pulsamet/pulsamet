@@ -26,7 +26,7 @@ Les variables obligatoires, sans valeur par défaut dans `compose.yaml`, sont `A
 Générez la clé de l'application :
 
 ```bash
-docker run --rm ghcr.io/godrade/pulsamet pulsamet key:generate --show
+docker run --rm ghcr.io/pulsamet/pulsamet pulsamet key:generate --show
 ```
 
 Copiez la valeur affichée dans `APP_KEY`. Sans Docker, `echo "base64:$(openssl rand -base64 32)"` produit une clé du même format.
@@ -43,7 +43,7 @@ Autres variables utiles :
 |---|---|---|
 | `APP_URL` | URL publique, utilisée dans le snippet et les e-mails | obligatoire |
 | `PULSAMET_VERSION` | Tag de l'image. Fixez une version publiée en production | `latest` |
-| `PULSAMET_IMAGE` | Image à exécuter | `ghcr.io/godrade/pulsamet` |
+| `PULSAMET_IMAGE` | Image à exécuter | `ghcr.io/pulsamet/pulsamet` |
 | `PULSAMET_BIND` / `PULSAMET_PORT` | Adresse et port publiés par l'application | `127.0.0.1` / `8000` |
 | `TRUSTED_PROXIES` | Proxies autorisés à transmettre l'IP du visiteur | `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` |
 | `PULSAMET_REGISTRATION` | Inscription publique (`true` ou `false`) | `false` |
