@@ -94,5 +94,8 @@ jobs:
             - name: Lint and format
               run: npm run check
 
+            - name: Test tracker
+              run: npm test
+
             - name: Build assets
               run: npm run build

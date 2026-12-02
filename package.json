@@ -12,6 +12,7 @@
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "vue-tsc --noEmit && vue-tsc --noEmit -p tracker/tsconfig.json",
         "check": "vp check",
+        "test": "vp test run",
         "check:fix": "vp check --fix"
     },
     "dependencies": {
@@ -21,13 +22,11 @@
         "@vitejs/plugin-vue": "^6.1.1",
         "tailwindcss": "^4.3.3",
         "typescript": "^5.9.3",
-        "vgpu": "^0.6.0",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
         "vue": "^3.5.46"
     },
     "devDependencies": {
         "@types/node": "^22.13.5",
-        "@vgpu/wgsl": "^0.6.0",
         "concurrently": "^10.0.6",
         "happy-dom": "^21.0.4",
         "laravel-vite-plugin": "^3.2.0",
