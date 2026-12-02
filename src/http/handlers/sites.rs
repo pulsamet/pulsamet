@@ -11,6 +11,13 @@ use serde_json::json;
 use crate::jobs::DeleteSiteEvents;
 use crate::models::{Site, SitePolicy, User};
 
+pub mod acquisition;
+pub mod audience;
+pub mod events;
+pub mod overview;
+pub mod pages;
+pub mod realtime;
+
 #[laravel::input]
 #[validate(authenticated)]
 pub struct SiteInput {
@@ -117,7 +124,7 @@ pub async fn store(
 pub async fn show(Authenticated(user): Authenticated<User>, site: Site) -> laravel::Result<Redirect> {
     user.authorize(SitePolicy::view, &site).await?;
 
-    Ok(redirect!(edit, &site))
+    Ok(redirect!(overview::show, &site))
 }
 
 pub async fn edit(Authenticated(user): Authenticated<User>, site: Site) -> laravel::Result<Page> {

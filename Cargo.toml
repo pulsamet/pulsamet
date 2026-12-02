@@ -37,7 +37,13 @@ time.workspace = true
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
 maxminddb = "0.33"
-lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "pool", "tokio1-rustls-tls"] }
+lettre = { version = "0.11", default-features = false, features = [
+    "builder",
+    "hostname",
+    "smtp-transport",
+    "pool",
+    "tokio1-rustls-tls",
+] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

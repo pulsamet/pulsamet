@@ -1,0 +1,405 @@
+mod support;
+
+use app::models::{Site, User};
+use app::services::clickhouse::Clickhouse;
+use laravel::model::update;
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+use pulsamet_analytics::{Config, EventRow};
+use support::{TestClickhouse, site};
+use time::OffsetDateTime;
+
+const NOW: &str = "2026-03-10T12:00:00Z";
+const SECTIONS: [&str; 6] = ["overview", "realtime", "pages", "acquisition", "audience", "events"];
+
+struct Seed<'a> {
+    site: &'a Site,
+    rows: Vec<EventRow>,
+}
+
+impl<'a> Seed<'a> {
+    fn new(site: &'a Site) -> Self {
+        Self { site, rows: Vec::new() }
+    }
+
+    fn pageview(self, visitor: u64, path: &str, when: &str) -> Self {
+        self.event(visitor, "pageview", "pageview", path, when, |_| {})
+    }
+
+    fn pageview_from(self, visitor: u64, path: &str, when: &str, referrer: &str) -> Self {
+        self.event(visitor, "pageview", "pageview", path, when, |row| {
+            row.referrer_domain = referrer.to_owned();
+        })
+    }
+
+    fn custom(self, visitor: u64, name: &str, when: &str, props: &[(&str, &str)]) -> Self {
+        self.event(visitor, "custom", name, "/", when, |row| {
+            row.props = props.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        })
+    }
+
+    fn event(
+        mut self,
+        visitor: u64,
+        kind: &str,
+        name: &str,
+        path: &str,
+        when: &str,
+        customize: impl FnOnce(&mut EventRow),
+    ) -> Self {
+        let when = offset_date_time(when);
+        let mut row = EventRow {
+            site_id: self.site.id.cast_unsigned(),
+            event_id: laravel::str::uuid(),
+            visit_id: laravel::str::uuid(),
+            visitor_key: visitor,
+            occurred_at: when,
+            received_at: when,
+            kind: kind.to_owned(),
+            name: name.to_owned(),
+            hostname: self.site.domain.clone(),
+            path: path.to_owned(),
+            referrer_domain: String::new(),
+            utm_source: String::new(),
+            utm_medium: String::new(),
+            utm_campaign: String::new(),
+            utm_term: String::new(),
+            utm_content: String::new(),
+            device: "desktop".to_owned(),
+            browser: "Firefox".to_owned(),
+            os: "Linux".to_owned(),
+            country: "FR".to_owned(),
+            language: "fr".to_owned(),
+            props: Vec::new(),
+        };
+        customize(&mut row);
+        self.rows.push(row);
+
+        self
+    }
+
+    async fn insert(self, clickhouse: &TestClickhouse) {
+        pulsamet_analytics::insert_events(clickhouse.service.client(), &self.rows)
+            .await
+            .unwrap();
+    }
+}
+
+fn timestamp(value: &str) -> Timestamp {
+    value.parse().unwrap()
+}
+
+fn offset_date_time(value: &str) -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp_nanos(timestamp(value).as_nanosecond()).unwrap()
+}
+
+async fn owner(site: &Site) -> laravel::Result<User> {
+    User::find_or_fail(site.user_id).await
+}
+
+async fn tokyo_site() -> laravel::Result<Site> {
+    let mut site = site().await?;
+    update!(site { timezone: "Asia/Tokyo" }).await?;
+
+    Ok(site)
+}
+
+#[laravel::test]
+async fn guests_are_sent_to_the_login_page(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+
+    for section in SECTIONS {
+        app.get(format!("/sites/{}/{section}", site.id))
+            .await
+            .assert_redirect_to("/login");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn another_accounts_site_is_not_found(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+    let stranger = User::factory().create().await?;
+
+    for section in SECTIONS {
+        app.get(format!("/sites/{}/{section}", site.id))
+            .acting_as(&stranger)
+            .await
+            .assert_not_found();
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn showing_a_site_redirects_to_its_overview(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+
+    app.get(format!("/sites/{}", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_redirect_to(format!("/sites/{}/overview", site.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_overview_compares_the_period_with_the_previous_one(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    Seed::new(&site)
+        .pageview_from(1, "/pricing", "2026-03-09T10:00:00Z", "google.com")
+        .pageview(1, "/docs", "2026-03-09T10:01:00Z")
+        .pageview(2, "/pricing", "2026-03-10T09:00:00Z")
+        .pageview(3, "/pricing", "2026-02-25T09:00:00Z")
+        .insert(&clickhouse)
+        .await;
+
+    app.get(format!("/sites/{}/overview?period=7d", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .component("Dashboard/Overview")
+        .equals("site.id", site.id)
+        .equals("period.key", "7d")
+        .equals("period.from", "2026-03-04")
+        .equals("period.to", "2026-03-10")
+        .equals("period.previousFrom", "2026-02-25")
+        .equals("period.previousTo", "2026-03-03")
+        .equals("period.interval", "day")
+        .missing("stats")
+        .load_deferred_props()
+        .await
+        .equals("stats.summary.current.pageviews", 3)
+        .equals("stats.summary.current.uniqueVisitors", 2)
+        .equals("stats.summary.current.uniqueVisitorsIsDailySum", true)
+        .equals("stats.summary.previous.pageviews", 1)
+        .has_count("stats.timeseries.current", 7)
+        .has_count("stats.timeseries.previous", 7)
+        .equals("stats.pages.0.value", "/pricing")
+        .equals("stats.pages.0.pageviews", 2)
+        .equals("stats.sources.0.value", "Direct")
+        .equals("stats.sources.0.visitors", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_filter_restricts_every_figure(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    Seed::new(&site)
+        .pageview_from(1, "/pricing", "2026-03-10T08:00:00Z", "google.com")
+        .pageview(2, "/pricing", "2026-03-10T09:00:00Z")
+        .pageview(3, "/docs", "2026-03-10T10:00:00Z")
+        .insert(&clickhouse)
+        .await;
+    let user = owner(&site).await?;
+
+    app.get(format!("/sites/{}/overview?period=today", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("period.interval", "hour")
+        .load_deferred_props()
+        .await
+        .equals("stats.summary.current.pageviews", 3);
+
+    app.get(format!("/sites/{}/overview?period=today&source=Direct", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("filters.source", "Direct")
+        .load_deferred_props()
+        .await
+        .equals("stats.summary.current.pageviews", 2)
+        .has_count("stats.pages", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn yesterday_follows_the_sites_timezone(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = tokyo_site().await?;
+    app.travel_to(timestamp(NOW));
+
+    Seed::new(&site)
+        .pageview(1, "/yesterday-in-tokyo", "2026-03-09T10:00:00Z")
+        .pageview(2, "/today-in-tokyo", "2026-03-09T16:00:00Z")
+        .pageview(3, "/today-in-utc", "2026-03-10T11:00:00Z")
+        .insert(&clickhouse)
+        .await;
+
+    app.get(format!("/sites/{}/pages?period=yesterday", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .equals("period.from", "2026-03-09")
+        .equals("period.to", "2026-03-09")
+        .load_deferred_props()
+        .await
+        .has_count("stats.top", 1)
+        .equals("stats.top.0.value", "/yesterday-in-tokyo");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unusable_periods_fall_back_and_custom_ranges_are_capped(app: Application) -> laravel::Result<()> {
+    let _clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+    let user = owner(&site).await?;
+    let url = format!("/sites/{}/overview", site.id);
+
+    app.get(format!("{url}?period=forever"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("period.key", "30d")
+        .equals("period.from", "2026-02-09");
+
+    app.get(format!("{url}?period=custom&from=2026-03-09"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("period.key", "30d");
+
+    app.get(format!("{url}?period=custom&from=2020-01-01&to=2026-03-10"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("period.key", "custom")
+        .equals("period.from", "2025-03-10")
+        .equals("period.to", "2026-03-10");
+
+    app.get(format!("{url}?period=custom&from=2026-03-05&to=2026-03-01"))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("period.from", "2026-03-01")
+        .equals("period.to", "2026-03-05");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_events_page_lists_custom_events_and_the_properties_of_one(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    Seed::new(&site)
+        .pageview(1, "/", "2026-03-10T08:00:00Z")
+        .custom(1, "signup", "2026-03-10T08:05:00Z", &[("plan", "pro")])
+        .custom(2, "signup", "2026-03-10T09:00:00Z", &[("plan", "free")])
+        .custom(2, "download", "2026-03-10T09:05:00Z", &[])
+        .insert(&clickhouse)
+        .await;
+
+    app.get(format!("/sites/{}/events?event=signup", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .component("Dashboard/Events")
+        .equals("event", "signup")
+        .load_deferred_props()
+        .await
+        .has_count("stats.events", 2)
+        .equals("stats.events.0.name", "signup")
+        .equals("stats.events.0.occurrences", 2)
+        .equals("stats.events.0.visitors", 2)
+        .has_count("stats.properties", 2)
+        .contains(
+            "stats.properties",
+            json!({ "key": "plan", "value": "pro", "occurrences": 1 }),
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn realtime_counts_visitors_active_in_the_last_five_minutes(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    Seed::new(&site)
+        .pageview(1, "/pricing", "2026-03-10T11:58:00Z")
+        .pageview(1, "/docs", "2026-03-10T11:59:00Z")
+        .pageview(2, "/docs", "2026-03-10T11:57:00Z")
+        .pageview(3, "/old", "2026-03-10T11:40:00Z")
+        .insert(&clickhouse)
+        .await;
+
+    let response = app
+        .get(format!("/sites/{}/realtime", site.id))
+        .acting_as(&owner(&site).await?)
+        .await;
+    let page = response.assert_inertia();
+    page.component("Dashboard/Realtime").missing("realtime");
+
+    page.load_deferred_props()
+        .await
+        .equals("realtime.activeVisitors", 2)
+        .has_count("realtime.pageviewsPerMinute", 30)
+        .has_count("realtime.recentEvents", 4)
+        .equals("realtime.recentEvents.0.path", "/docs");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn realtime_can_be_refreshed_on_its_own(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    Seed::new(&site)
+        .pageview(1, "/", "2026-03-10T11:59:00Z")
+        .insert(&clickhouse)
+        .await;
+
+    app.get(format!("/sites/{}/realtime", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .reload_only(&["realtime"])
+        .await
+        .equals("realtime.activeVisitors", 1)
+        .missing("site");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unreachable_clickhouse_renders_the_page_with_an_unavailable_state(app: Application) -> laravel::Result<()> {
+    app.swap(Clickhouse::new(Config {
+        url: "http://127.0.0.1:1".into(),
+        user: "pulsamet".into(),
+        password: "password".into(),
+        database: "pulsamet".into(),
+    }));
+    let site = site().await?;
+    let user = owner(&site).await?;
+
+    for section in SECTIONS {
+        let page = app
+            .get(format!("/sites/{}/{section}", site.id))
+            .acting_as(&user)
+            .await
+            .assert_inertia();
+        let loaded = page.load_deferred_props().await;
+
+        let prop = if section == "realtime" { "realtime" } else { "stats" };
+        loaded.equals(&format!("{prop}.unavailable"), true);
+    }
+
+    Ok(())
+}

@@ -1,5 +1,6 @@
 use app::models::{Installation, Site, SiteDomain, User};
 use laravel::model::create;
+use laravel::queue;
 use laravel::testing::prelude::*;
 
 fn site_form<'a>() -> [(&'a str, &'a str); 6] {
@@ -95,6 +96,7 @@ async fn users_can_delete_their_site(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let site = Site::factory().for_(Site::user, &user).create().await?;
     SiteDomain::factory().for_(SiteDomain::site, &site).create().await?;
+    let _queue = queue::fake();
 
     app.delete(format!("/sites/{}", site.id))
         .acting_as(&user)

@@ -31,6 +31,13 @@ pub fn routes(route: &mut Router) {
         route.post("/logout", sessions::destroy);
 
         resource!(sites);
+
+        route.get("/sites/{site}/overview", sites::overview::show);
+        route.get("/sites/{site}/realtime", sites::realtime::show);
+        route.get("/sites/{site}/pages", sites::pages::show);
+        route.get("/sites/{site}/acquisition", sites::acquisition::show);
+        route.get("/sites/{site}/audience", sites::audience::show);
+        route.get("/sites/{site}/events", sites::events::show);
     });
 
     route.fallback(async || laravel::abort(404));

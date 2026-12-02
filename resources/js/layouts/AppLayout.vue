@@ -9,6 +9,7 @@ const menuOpen = ref(false);
 
 const sites = computed(() => page.props.sites);
 const user = computed(() => page.props.auth.user);
+const isDashboard = computed(() => page.component.startsWith('Dashboard/'));
 
 const currentSite = computed(() => {
     const id = Number(/^\/sites\/(\d+)/.exec(page.url)?.[1]);
@@ -18,7 +19,7 @@ const currentSite = computed(() => {
 
 const items = computed(() =>
     navigation.map((item) => {
-        const href = currentSite.value ? item.href?.(currentSite.value) : undefined;
+        const href = currentSite.value ? item.href(currentSite.value) : undefined;
 
         return { label: item.label, href, active: href !== undefined && page.url.startsWith(href) };
     }),
@@ -26,9 +27,10 @@ const items = computed(() =>
 
 function switchSite(event: Event) {
     const id = (event.target as HTMLSelectElement).value;
+    const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|edit)/.exec(page.url)?.[1];
 
     menuOpen.value = false;
-    router.visit(`/sites/${id}/edit`);
+    router.visit(`/sites/${id}/${section ?? 'overview'}`);
 }
 </script>
 
@@ -121,7 +123,7 @@ function switchSite(event: Event) {
         </aside>
 
         <main class="min-w-0 flex-1 px-4 py-8 sm:px-8">
-            <div class="mx-auto max-w-4xl">
+            <div :class="['mx-auto', isDashboard ? 'max-w-6xl' : 'max-w-4xl']">
                 <p
                     v-if="page.props.status"
                     class="mb-6 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success"

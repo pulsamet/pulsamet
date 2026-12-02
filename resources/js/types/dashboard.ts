@@ -1,0 +1,115 @@
+export type PeriodKey = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'last_month' | '12m' | 'custom';
+
+export type FilterKey = 'page' | 'source' | 'country' | 'device';
+
+export interface DashboardSite {
+    id: number;
+    name: string;
+    domain: string;
+    timezone: string;
+    lastEventAt: string | null;
+}
+
+export interface DashboardPeriod {
+    key: PeriodKey;
+    from: string;
+    to: string;
+    previousFrom: string;
+    previousTo: string;
+    interval: 'day' | 'hour';
+}
+
+export type DashboardFilters = Record<FilterKey, string | null>;
+
+export interface Summary {
+    uniqueVisitors: number;
+    uniqueVisitorsIsDailySum: boolean;
+    visits: number;
+    pageviews: number;
+    bounceRate: number;
+    avgVisitDurationSeconds: number;
+}
+
+export interface SeriesPoint {
+    bucket: string;
+    visitors: number;
+    visits: number;
+    pageviews: number;
+}
+
+export interface RankedRow {
+    value: string;
+    visitors: number;
+    visits: number;
+    pageviews: number;
+}
+
+export type Metric = 'visitors' | 'visits' | 'pageviews';
+
+export interface Unavailable {
+    unavailable: true;
+}
+
+export interface OverviewStats {
+    summary: { current: Summary; previous: Summary };
+    timeseries: { current: SeriesPoint[]; previous: SeriesPoint[] };
+    pages: RankedRow[];
+    sources: RankedRow[];
+    countries: RankedRow[];
+    devices: RankedRow[];
+}
+
+export interface PagesStats {
+    top: RankedRow[];
+    entry: RankedRow[];
+    exit: RankedRow[];
+}
+
+export interface AcquisitionStats {
+    sources: RankedRow[];
+    utmSources: RankedRow[];
+    utmMediums: RankedRow[];
+    utmCampaigns: RankedRow[];
+}
+
+export interface AudienceStats {
+    browsers: RankedRow[];
+    systems: RankedRow[];
+    devices: RankedRow[];
+    countries: RankedRow[];
+    languages: RankedRow[];
+}
+
+export interface CustomEventRow {
+    name: string;
+    occurrences: number;
+    visitors: number;
+}
+
+export interface EventPropertyRow {
+    key: string;
+    value: string;
+    occurrences: number;
+}
+
+export interface EventsStats {
+    events: CustomEventRow[];
+    properties: EventPropertyRow[] | null;
+}
+
+export interface RecentEvent {
+    occurredAt: number;
+    kind: string;
+    name: string;
+    path: string;
+    referrerDomain: string;
+    country: string;
+    device: string;
+    browser: string;
+}
+
+export interface RealtimeStats {
+    activeVisitors: number;
+    pageviewsPerMinute: { minute: number; pageviews: number }[];
+    recentEvents: RecentEvent[];
+}
