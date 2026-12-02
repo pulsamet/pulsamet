@@ -114,6 +114,16 @@ function switchSite(event: Event) {
                 >
                     Se déconnecter
                 </Link>
+                <p v-if="page.props.geoipAttribution" class="mt-4 text-xs text-muted">
+                    Géolocalisation IP par
+                    <a
+                        href="https://db-ip.com"
+                        class="underline transition hover:text-foreground"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >DB-IP</a
+                    >
+                </p>
             </div>
         </aside>
 

@@ -7,7 +7,7 @@ Pulsamet se déploie avec Docker Compose : une image unique (application, worker
 - Une machine Linux avec Docker et le plugin Docker Compose.
 - Un nom de domaine pointant vers la machine (par exemple `analytics.example.com`).
 - Un reverse proxy qui termine le HTTPS (Caddy ou nginx, voir plus bas).
-- Facultatif : un serveur SMTP, une base GeoIP MaxMind.
+- Facultatif : un serveur SMTP.
 
 Pulsamet repose sur Laravel for Rust 0.1.4, encore en beta : lisez la section « Limites connues » de `docs/operations.md` avant de l'utiliser en production.
 
@@ -48,7 +48,7 @@ Autres variables utiles :
 | `TRUSTED_PROXIES` | Proxies autorisés à transmettre l'IP du visiteur | `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` |
 | `PULSAMET_REGISTRATION` | Inscription publique (`true` ou `false`) | `false` |
 | `PULSAMET_RETENTION_DAYS` | Conservation des événements, `0` pour ne jamais purger | `90` |
-| `GEOIP_DATABASE` | Chemin, dans le conteneur, d'une base `.mmdb` | vide |
+| `GEOIP_DATABASE` | Chemin, dans le conteneur, de la base `.mmdb` de géolocalisation, vide pour la désactiver | base DB-IP intégrée |
 
 ## 3. Démarrer
 
@@ -102,17 +102,20 @@ server {
 
 Pulsamet utilise l'IP du visiteur uniquement pour calculer la clé visiteur (voir `docs/privacy.md`) et le pays. Il ne lit `X-Forwarded-For` que si la connexion vient d'un proxy listé dans `TRUSTED_PROXIES`. Avec un proxy sur la même machine, la valeur par défaut convient. Depuis un conteneur Docker, la connexion arrive en général depuis le réseau Docker : les plages privées par défaut la couvrent. Si vous publiez le port à d'autres machines (`PULSAMET_BIND=0.0.0.0`), limitez la liste à l'adresse de votre proxy, sinon n'importe quel client de ces plages pourrait falsifier l'IP. Si la liste est mal réglée, tous les visiteurs peuvent apparaître avec l'IP du proxy.
 
-## 6. GeoIP (facultatif)
+## 6. Pays des visiteurs
 
-Sans base GeoIP, le pays reste vide. Pour l'activer, téléchargez une base MaxMind GeoLite2 Country ou City au format `.mmdb` (un compte MaxMind est nécessaire), montez-la dans les conteneurs et indiquez son chemin.
+Le pays est déterminé à la réception de chaque événement, dans cet ordre :
 
-Dans `.env` :
+1. **En-tête d'un CDN.** Si un CDN placé devant l'instance a déjà géolocalisé le visiteur, Pulsamet reprend son résultat : `CF-IPCountry` (Cloudflare), `X-Vercel-IP-Country` (Vercel) ou `CloudFront-Viewer-Country` (AWS CloudFront). Ces en-têtes ne sont pris en compte que si la connexion vient d'un proxy listé dans `TRUSTED_PROXIES`. Comme pour `X-Forwarded-For`, votre proxy doit transmettre ces en-têtes tels que le CDN les a posés, et ne pas laisser passer ceux qu'un client enverrait directement.
+2. **Base de géolocalisation locale.** L'image embarque la base gratuite [DB-IP IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) (licence CC BY 4.0), dans la version du mois de construction de l'image. Elle est interrogée localement, sans appel à un service externe. L'interface affiche la mention « Géolocalisation IP par DB-IP » exigée par la licence.
+
+Pour utiliser une autre base au format `.mmdb`, par exemple MaxMind GeoLite2 Country ou City (un compte MaxMind est nécessaire), montez-la dans les conteneurs et indiquez son chemin dans `.env` :
 
 ```
 GEOIP_DATABASE=/geoip/GeoLite2-Country.mmdb
 ```
 
-Dans un fichier `compose.override.yaml` à côté de `compose.yaml`, à adapter (le service `app` traite la collecte ; ajoutez le volume aux autres services si vous voulez la même configuration partout) :
+Dans un fichier `compose.override.yaml` à côté de `compose.yaml` (le service `app` traite la collecte) :
 
 ```yaml
 services:
@@ -121,7 +124,9 @@ services:
             - ./geoip:/geoip:ro
 ```
 
-Puis `docker compose up -d`. La base doit être mise à jour par vos soins.
+Puis `docker compose up -d`. Une base montée ainsi doit être mise à jour par vos soins ; la base intégrée l'est à chaque nouvelle version de l'image.
+
+Pour désactiver la base locale, laissez la variable vide : `GEOIP_DATABASE=`. Seuls les en-têtes des CDN restent alors utilisés.
 
 ## 7. SMTP (facultatif)
 

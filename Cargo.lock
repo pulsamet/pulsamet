@@ -3383,6 +3383,7 @@ dependencies = [
 name = "pulsamet"
 version = "0.1.0"
 dependencies = [
+ "ipnet",
  "laravel-rust",
  "lettre",
  "maxminddb",

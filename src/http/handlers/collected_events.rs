@@ -1,15 +1,17 @@
+use laravel::config::Section;
 use laravel::prelude::*;
 use pulsamet_collector::{Context, Rejection};
 
+use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
 use crate::models::Site;
-use crate::services::geoip::GeoIp;
+use crate::services::geoip::{self, GeoIp};
 
 /// Accepts one event from `pulsamet.js` and answers only once it is durably buffered.
 ///
 /// Events that are well formed but not wanted (bots, foreign domains, excluded paths, unknown sites)
 /// get the same `202` so the public endpoint does not reveal a site's configuration.
-pub async fn store(geoip: Inject<GeoIp>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn store(geoip: Inject<GeoIp>, settings: Section<Pulsamet>, request: Request) -> laravel::Result<StatusCode> {
     let body = request.content().map(|bytes| bytes.as_ref()).unwrap_or_default();
     let raw = match pulsamet_collector::parse(body) {
         Ok(raw) => raw,
@@ -36,7 +38,9 @@ pub async fn store(geoip: Inject<GeoIp>, request: Request) -> laravel::Result<St
     let salt = ingestion::current_salt().await?;
     let visitor_key = pulsamet_collector::visitor_key(&salt, site.id as u64, &ip.to_string(), user_agent);
 
-    ingestion::record(site.id, &event, visitor_key, &geoip.country(ip)).await?;
+    let country = geoip::forwarded_country(&request, &settings).unwrap_or_else(|| geoip.country(ip));
+
+    ingestion::record(site.id, &event, visitor_key, &country).await?;
 
     Ok(StatusCode::ACCEPTED)
 }

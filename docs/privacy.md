@@ -10,7 +10,7 @@ Pour chaque événement (vue de page ou événement personnalisé) :
 - Domaine et chemin de la page (sans paramètres de requête ni fragment).
 - Domaine du référent (pas l'URL complète) et paramètres `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`.
 - Type d'appareil (déduit de la largeur d'écran ou du user-agent), navigateur, système d'exploitation, langue du navigateur.
-- Pays, uniquement si une base GeoIP locale est configurée.
+- Pays, déterminé par l'en-tête d'un CDN de confiance ou par la base de géolocalisation locale (DB-IP intégrée par défaut). Ni la région ni la ville ne sont conservées.
 - Pour un événement personnalisé : son nom et ses propriétés (20 au maximum, valeurs ressemblant à une adresse e-mail rejetées).
 - Une clé visiteur (voir ci-dessous) et un identifiant de visite.
 

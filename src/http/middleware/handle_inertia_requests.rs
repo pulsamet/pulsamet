@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{Site, User};
+use crate::services::geoip::GeoIp;
 
 pub struct HandleInertiaRequests;
 
@@ -34,6 +35,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             }),
             sites => sites,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            geoipAttribution => laravel::resolve::<GeoIp>().await?.requires_attribution(),
         })
     }
 

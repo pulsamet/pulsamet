@@ -117,3 +117,51 @@ async fn malformed_payloads_are_rejected(app: Application) -> laravel::Result<()
 
     Ok(())
 }
+
+fn app_behind_a_cdn() -> Application {
+    app::testing::configure()
+        .with_env("TRUSTED_PROXIES", "10.0.0.0/8")
+        .create()
+}
+
+async fn collect_from(
+    app: &Application,
+    site: &app::models::Site,
+    peer: [u8; 4],
+    country: &str,
+) -> laravel::Result<String> {
+    app.post("/api/v1/collect")
+        .header("content-type", "text/plain")
+        .header("user-agent", FIREFOX)
+        .header("cf-ipcountry", country)
+        .with_ip(peer)
+        .body(pageview(site, &page_url(site, "/")))
+        .await
+        .assert_status(202);
+
+    let country = laravel::db::query!("SELECT country FROM event_buffer ORDER BY id DESC LIMIT 1")
+        .scalar::<String>()
+        .await?
+        .expect("buffered event");
+
+    Ok(country)
+}
+
+#[laravel::test(app = app_behind_a_cdn)]
+async fn the_country_resolved_by_a_trusted_cdn_is_kept(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+
+    assert_eq!(collect_from(&app, &site, [10, 0, 0, 2], "fr").await?, "FR");
+    assert_eq!(collect_from(&app, &site, [10, 0, 0, 2], "XX").await?, "");
+
+    Ok(())
+}
+
+#[laravel::test(app = app_behind_a_cdn)]
+async fn a_country_header_from_an_untrusted_peer_is_ignored(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+
+    assert_eq!(collect_from(&app, &site, [203, 0, 113, 7], "FR").await?, "");
+
+    Ok(())
+}

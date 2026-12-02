@@ -1,3 +1,6 @@
+use std::net::IpAddr;
+
+use ipnet::IpNet;
 use laravel::config::Section;
 
 #[derive(Debug, Clone, Section)]
@@ -23,6 +26,7 @@ pub struct Pulsamet {
 
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<String>,
+
     /// Comma-separated addresses or networks of the reverse proxies allowed to report the client IP.
     #[env("TRUSTED_PROXIES", default = "")]
     pub trusted_proxies: String,
@@ -35,5 +39,14 @@ impl Pulsamet {
             .map(str::trim)
             .filter(|proxy| !proxy.is_empty())
             .collect()
+    }
+
+    /// Whether a direct peer is one of the reverse proxies listed in `TRUSTED_PROXIES`.
+    pub fn trusts_proxy(&self, peer: IpAddr) -> bool {
+        self.trusted_proxies().into_iter().any(|proxy| {
+            proxy == "*"
+                || proxy.parse::<IpNet>().is_ok_and(|network| network.contains(&peer))
+                || proxy.parse::<IpAddr>().is_ok_and(|address| address == peer)
+        })
     }
 }

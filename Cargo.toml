@@ -44,6 +44,7 @@ lettre = { version = "0.11", default-features = false, features = [
     "pool",
     "tokio1-rustls-tls",
 ] }
+ipnet = "2"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]
