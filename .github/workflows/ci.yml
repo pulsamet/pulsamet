@@ -29,12 +29,31 @@ jobs:
                     --health-interval 5s
                     --health-timeout 5s
                     --health-retries 10
+            clickhouse:
+                image: clickhouse/clickhouse-server:25.8-alpine
+                env:
+                    CLICKHOUSE_USER: pulsamet
+                    CLICKHOUSE_PASSWORD: password
+                    CLICKHOUSE_DB: pulsamet
+                    CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+                ports:
+                    - 8123:8123
+                options: >-
+                    --health-cmd "wget -qO- http://127.0.0.1:8123/ping"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+                    --ulimit nofile=262144:262144
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            CLICKHOUSE_URL: http://127.0.0.1:8123
+            CLICKHOUSE_USER: pulsamet
+            CLICKHOUSE_PASSWORD: password
+            CLICKHOUSE_DATABASE: pulsamet
         steps:
             - uses: actions/checkout@v7
 
@@ -50,10 +69,10 @@ jobs:
                   cache-on-failure: true
 
             - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
+              run: cargo clippy --workspace --all-targets -- -D warnings
 
             - name: Test
-              run: cargo test
+              run: cargo test --workspace
 
     frontend:
         name: Frontend

@@ -1,0 +1,292 @@
+mod support;
+
+use pulsamet_analytics::query::{
+    Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, event_properties, pages, summary,
+    timeseries,
+};
+use pulsamet_analytics::{Error, insert_events};
+use support::*;
+
+fn scope(from: u8, to: u8, timezone: &str) -> Scope {
+    Scope {
+        site_id: SITE,
+        range: Range {
+            from: day(from),
+            to: day(to),
+            timezone: timezone.into(),
+        },
+        filters: Filters::default(),
+        engagement_events: vec!["signup".into()],
+    }
+}
+
+#[tokio::test]
+async fn summary_matches_the_reference_dataset() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let result = summary(&client, &scope(15, 15, "UTC")).await.unwrap();
+
+        assert_eq!(result.unique_visitors, 3);
+        assert!(!result.unique_visitors_is_daily_sum);
+        assert_eq!(result.visits, 4);
+        assert_eq!(result.pageviews, 7);
+        assert_eq!(result.bounce_rate, 25.0);
+        assert_eq!(result.avg_visit_duration_seconds, 97.5);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn multi_day_ranges_flag_the_visitor_total_as_a_daily_sum() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let result = summary(&client, &scope(14, 16, "UTC")).await.unwrap();
+
+        assert!(result.unique_visitors_is_daily_sum);
+        assert_eq!(result.visits, 4);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn summary_of_an_empty_period_is_zero() {
+    with_database(|client| async move {
+        let result = summary(&client, &scope(15, 15, "UTC")).await.unwrap();
+
+        assert_eq!(result.visits, 0);
+        assert_eq!(result.bounce_rate, 0.0);
+        assert_eq!(result.avg_visit_duration_seconds, 0.0);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn engagement_events_cancel_the_bounce() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+        let mut without_engagement = scope(15, 15, "UTC");
+        without_engagement.engagement_events.clear();
+
+        let result = summary(&client, &without_engagement).await.unwrap();
+
+        assert_eq!(result.bounce_rate, 50.0);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn events_are_counted_in_the_site_time_zone() {
+    with_database(|client| async move {
+        let late = pageview(9, 90, "/late", at(15, 23, 30, 0));
+        insert_events(&client, &rows(vec![late])).await.unwrap();
+
+        let paris_next_day = summary(&client, &scope(16, 16, "Europe/Paris")).await.unwrap();
+        let paris_same_day = summary(&client, &scope(15, 15, "Europe/Paris")).await.unwrap();
+        let utc_same_day = summary(&client, &scope(15, 15, "UTC")).await.unwrap();
+
+        assert_eq!(paris_next_day.pageviews, 1);
+        assert_eq!(paris_same_day.pageviews, 0);
+        assert_eq!(utc_same_day.pageviews, 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn reinserting_a_batch_does_not_change_the_counts() {
+    with_database(|client| async move {
+        let events = reference_events();
+        insert_events(&client, &events).await.unwrap();
+        insert_events(&client, &events).await.unwrap();
+
+        let result = summary(&client, &scope(15, 15, "UTC")).await.unwrap();
+
+        assert_eq!(result.pageviews, 7);
+        assert_eq!(result.visits, 4);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn other_sites_are_never_counted() {
+    with_database(|client| async move {
+        let mut events = reference_events();
+        events.extend(rows(vec![pageview(50, 500, "/x", at(15, 9, 0, 0)).site(2)]));
+        insert_events(&client, &events).await.unwrap();
+
+        let result = summary(&client, &scope(15, 15, "UTC")).await.unwrap();
+
+        assert_eq!(result.pageviews, 7);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn entry_and_exit_pages_come_from_the_first_and_last_pageview_of_each_visit() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+        let scope = scope(15, 15, "UTC");
+
+        let entries = pages(&client, &scope, PageList::Entry, 10).await.unwrap();
+        let exits = pages(&client, &scope, PageList::Exit, 10).await.unwrap();
+
+        let entries: Vec<_> = entries
+            .iter()
+            .map(|r| (r.value.as_str(), r.visits, r.visitors))
+            .collect();
+        let exits: Vec<_> = exits.iter().map(|r| (r.value.as_str(), r.visits)).collect();
+        assert_eq!(entries, [("/home", 3, 2), ("/pricing", 1, 1)]);
+        assert_eq!(exits, [("/blog", 1), ("/contact", 1), ("/home", 1), ("/pricing", 1)]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn top_pages_rank_by_pageviews() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let top = pages(&client, &scope(15, 15, "UTC"), PageList::Top, 2).await.unwrap();
+
+        let top: Vec<_> = top
+            .iter()
+            .map(|r| (r.value.as_str(), r.pageviews, r.visitors))
+            .collect();
+        assert_eq!(top, [("/home", 3, 2), ("/pricing", 2, 2)]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_direct_source_filter_matches_visits_without_referrer() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+        let mut direct = scope(15, 15, "UTC");
+        direct.filters.source = Some("Direct".into());
+
+        let result = summary(&client, &direct).await.unwrap();
+
+        assert_eq!(result.visits, 1);
+        assert_eq!(result.pageviews, 1);
+        assert_eq!(result.bounce_rate, 100.0);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn filters_combine_at_event_level() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+        let mut filtered = scope(15, 15, "UTC");
+        filtered.filters.country = Some("FR".into());
+        filtered.filters.device = Some("desktop".into());
+        filtered.filters.page = Some("/home".into());
+        filtered.filters.source = Some("google.com".into());
+
+        let result = summary(&client, &filtered).await.unwrap();
+
+        assert_eq!((result.visits, result.pageviews), (1, 1));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn source_breakdown_labels_empty_referrers_as_direct() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let sources = breakdown(&client, &scope(15, 15, "UTC"), Dimension::Source, 10)
+            .await
+            .unwrap();
+
+        let sources: Vec<_> = sources.iter().map(|r| (r.value.as_str(), r.visits)).collect();
+        assert_eq!(sources, [("google.com", 2), ("Direct", 1), ("news.com", 1)]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn timeseries_fills_empty_days_and_hours() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let days = timeseries(&client, &scope(14, 16, "UTC"), Interval::Day).await.unwrap();
+        let hours = timeseries(&client, &scope(15, 15, "UTC"), Interval::Hour)
+            .await
+            .unwrap();
+
+        let days: Vec<_> = days
+            .iter()
+            .map(|p| (p.bucket.as_str(), p.visitors, p.visits, p.pageviews))
+            .collect();
+        assert_eq!(
+            days,
+            [
+                ("2026-01-14", 0, 0, 0),
+                ("2026-01-15", 3, 4, 7),
+                ("2026-01-16", 0, 0, 0)
+            ]
+        );
+        assert_eq!(hours.len(), 24);
+        assert_eq!(hours[10].bucket, "2026-01-15T10:00:00");
+        assert_eq!(hours[10].pageviews, 3);
+        assert_eq!(hours[13].pageviews, 0);
+        assert_eq!(hours[14].pageviews, 2);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn custom_events_and_their_properties_are_aggregated() {
+    with_database(|client| async move {
+        let events = rows(vec![
+            custom(1, 10, "signup", at(15, 10, 0, 0)).prop("plan", "pro"),
+            custom(2, 20, "signup", at(15, 11, 0, 0))
+                .prop("plan", "pro")
+                .prop("source", "ad"),
+            custom(2, 20, "signup", at(15, 11, 5, 0)).prop("plan", "free"),
+            custom(3, 30, "download", at(15, 12, 0, 0)),
+            pageview(3, 30, "/", at(15, 12, 1, 0)),
+        ]);
+        insert_events(&client, &events).await.unwrap();
+        let scope = scope(15, 15, "UTC");
+
+        let names = custom_events(&client, &scope, 10).await.unwrap();
+        let properties = event_properties(&client, &scope, "signup", 10).await.unwrap();
+
+        let names: Vec<_> = names
+            .iter()
+            .map(|e| (e.name.as_str(), e.occurrences, e.visitors))
+            .collect();
+        assert_eq!(names, [("signup", 3, 2), ("download", 1, 1)]);
+        let properties: Vec<_> = properties
+            .iter()
+            .map(|p| (p.key.as_str(), p.value.as_str(), p.occurrences))
+            .collect();
+        assert_eq!(
+            properties,
+            [("plan", "pro", 2), ("plan", "free", 1), ("source", "ad", 1)]
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn user_values_are_bound_not_interpolated() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+        let mut hostile = scope(15, 15, "UTC");
+        hostile.filters.page = Some("/home' OR 1=1 --".into());
+
+        let result = summary(&client, &hostile).await.unwrap();
+        assert_eq!(result.pageviews, 0);
+
+        let bad_zone = scope(15, 15, "UTC'); DROP TABLE events; --");
+        assert!(matches!(
+            summary(&client, &bad_zone).await,
+            Err(Error::InvalidTimezone(_))
+        ));
+    })
+    .await;
+}

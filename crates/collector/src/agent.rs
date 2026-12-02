@@ -1,0 +1,130 @@
+use woothee::parser::Parser;
+
+use crate::Device;
+
+const BOT_MARKERS: [&str; 7] = ["bot", "spider", "crawl", "headless", "lighthouse", "slurp", "preview"];
+
+pub(crate) struct Client {
+    pub device: Device,
+    pub browser: String,
+    pub os: String,
+}
+
+pub(crate) fn is_bot(user_agent: &str) -> bool {
+    let lowered = user_agent.trim().to_lowercase();
+    if lowered.is_empty() || BOT_MARKERS.iter().any(|marker| lowered.contains(marker)) {
+        return true;
+    }
+    Parser::new()
+        .parse(user_agent)
+        .is_some_and(|result| result.category == "crawler")
+}
+
+pub(crate) fn client(user_agent: &str) -> Client {
+    let parsed = Parser::new().parse(user_agent);
+    let (name, os, category) = parsed
+        .as_ref()
+        .map(|result| (result.name, result.os, result.category))
+        .unwrap_or_default();
+    Client {
+        device: device_from_category(category, os),
+        browser: browser_family(user_agent, name).to_string(),
+        os: os_family(os).to_string(),
+    }
+}
+
+fn device_from_category(category: &str, os: &str) -> Device {
+    match (category, os) {
+        (_, "iPad") => Device::Tablet,
+        ("smartphone" | "mobilephone", _) => Device::Mobile,
+        ("pc", _) => Device::Desktop,
+        _ => Device::Unknown,
+    }
+}
+
+fn browser_family(user_agent: &str, name: &str) -> &'static str {
+    if user_agent.contains("SamsungBrowser") {
+        return "Samsung Internet";
+    }
+    if user_agent.contains("Edg/") || user_agent.contains("Edge/") || user_agent.contains("EdgA/") {
+        return "Edge";
+    }
+    if user_agent.contains("OPR/") || user_agent.contains("Opera") {
+        return "Opera";
+    }
+    match name {
+        "Chrome" => "Chrome",
+        "Safari" => "Safari",
+        "Firefox" => "Firefox",
+        "Edge" => "Edge",
+        "Opera" => "Opera",
+        "Internet Explorer" => "Internet Explorer",
+        _ => "Unknown",
+    }
+}
+
+fn os_family(os: &str) -> &'static str {
+    if os.starts_with("Windows") {
+        return "Windows";
+    }
+    match os {
+        "Mac OSX" => "macOS",
+        "iPhone" | "iPad" | "iPod" | "iOS" => "iOS",
+        "Android" => "Android",
+        "ChromeOS" => "ChromeOS",
+        "Linux" => "Linux",
+        _ => "Unknown",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHROME_WINDOWS: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+    const EDGE_WINDOWS: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0";
+    const SAFARI_IPHONE: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+    const FIREFOX_MAC: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:121.0) Gecko/20100101 Firefox/121.0";
+    const SAMSUNG_ANDROID: &str = "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36";
+
+    #[test]
+    fn detects_bots() {
+        assert!(is_bot(""));
+        assert!(is_bot(
+            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+        ));
+        assert!(is_bot("Mozilla/5.0 HeadlessChrome/120.0.0.0 Safari/537.36"));
+        assert!(!is_bot(CHROME_WINDOWS));
+        assert!(!is_bot(SAFARI_IPHONE));
+    }
+
+    #[test]
+    fn reduces_agents_to_readable_families() {
+        let chrome = client(CHROME_WINDOWS);
+        assert_eq!((chrome.browser.as_str(), chrome.os.as_str()), ("Chrome", "Windows"));
+        assert_eq!(chrome.device, Device::Desktop);
+
+        assert_eq!(client(EDGE_WINDOWS).browser, "Edge");
+
+        let iphone = client(SAFARI_IPHONE);
+        assert_eq!((iphone.browser.as_str(), iphone.os.as_str()), ("Safari", "iOS"));
+        assert_eq!(iphone.device, Device::Mobile);
+
+        let firefox = client(FIREFOX_MAC);
+        assert_eq!((firefox.browser.as_str(), firefox.os.as_str()), ("Firefox", "macOS"));
+
+        let samsung = client(SAMSUNG_ANDROID);
+        assert_eq!(
+            (samsung.browser.as_str(), samsung.os.as_str()),
+            ("Samsung Internet", "Android")
+        );
+    }
+
+    #[test]
+    fn unknown_agent_yields_unknown_values() {
+        let unknown = client("curl/8.0");
+        assert_eq!(unknown.browser, "Unknown");
+        assert_eq!(unknown.os, "Unknown");
+        assert_eq!(unknown.device, Device::Unknown);
+    }
+}

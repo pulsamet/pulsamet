@@ -1,0 +1,88 @@
+name: pulsamet
+
+x-app: &app
+    image: ${PULSAMET_IMAGE:-ghcr.io/godrade/pulsamet}:${PULSAMET_VERSION:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        APP_KEY: ${APP_KEY:?Set APP_KEY in .env (see .env.production.example)}
+        APP_URL: ${APP_URL:?Set APP_URL in .env}
+        DATABASE_URL: postgres://pulsamet:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pulsamet
+        CLICKHOUSE_URL: http://clickhouse:8123
+        CLICKHOUSE_USER: pulsamet
+        CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
+        CLICKHOUSE_DATABASE: pulsamet
+        QUEUE_CONNECTION: database
+        CACHE_STORE: database
+        SESSION_DRIVER: database
+    depends_on:
+        migrate:
+            condition: service_completed_successfully
+
+services:
+    app:
+        <<: *app
+        ports:
+            - ${PULSAMET_PORT:-8000}:8000
+
+    worker:
+        <<: *app
+        command: ['pulsamet', 'queue:work']
+        healthcheck:
+            disable: true
+
+    scheduler:
+        <<: *app
+        command: ['pulsamet', 'schedule:work']
+        healthcheck:
+            disable: true
+
+    migrate:
+        <<: *app
+        restart: 'no'
+        command: ['sh', '-c', 'pulsamet migrate --force && pulsamet clickhouse:migrate']
+        healthcheck:
+            disable: true
+        depends_on:
+            postgres:
+                condition: service_healthy
+            clickhouse:
+                condition: service_healthy
+
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: pulsamet
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+            POSTGRES_DB: pulsamet
+        volumes:
+            - postgres:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'pulsamet', '-d', 'pulsamet']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    clickhouse:
+        image: clickhouse/clickhouse-server:25.8-alpine
+        restart: unless-stopped
+        environment:
+            CLICKHOUSE_USER: pulsamet
+            CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
+            CLICKHOUSE_DB: pulsamet
+        volumes:
+            - clickhouse:/var/lib/clickhouse
+        ulimits:
+            nofile: { soft: 262144, hard: 262144 }
+        healthcheck:
+            test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8123/ping']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+volumes:
+    postgres:
+    clickhouse:

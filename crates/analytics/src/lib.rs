@@ -1,5 +1,11 @@
-pub use clickhouse::Client;
+mod config;
+mod error;
+mod events;
+mod migrations;
+pub mod query;
 
-pub fn client(url: &str, user: &str, password: &str, database: &str) -> Client {
-    Client::default().with_url(url).with_user(user).with_password(password).with_database(database)
-}
+pub use clickhouse::Client;
+pub use config::{Config, client, create_database, drop_database};
+pub use error::{Error, Result};
+pub use events::{EventRow, delete_events_before, delete_site_events, insert_events};
+pub use migrations::migrate;

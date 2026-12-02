@@ -1,0 +1,147 @@
+use super::{Scope, scoped};
+use crate::error::Result;
+use clickhouse::{Client, Row};
+use serde::Deserialize;
+
+#[derive(Debug, Clone, PartialEq, Row, Deserialize)]
+pub struct Ranked {
+    pub value: String,
+    pub visitors: u64,
+    pub visits: u64,
+    pub pageviews: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageList {
+    Top,
+    Entry,
+    Exit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dimension {
+    Source,
+    UtmSource,
+    UtmMedium,
+    UtmCampaign,
+    Browser,
+    Os,
+    Device,
+    Country,
+    Language,
+}
+
+#[derive(Debug, Clone, PartialEq, Row, Deserialize)]
+pub struct CustomEvent {
+    pub name: String,
+    pub occurrences: u64,
+    pub visitors: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Row, Deserialize)]
+pub struct EventProperty {
+    pub key: String,
+    pub value: String,
+    pub occurrences: u64,
+}
+
+impl Dimension {
+    fn expression(self) -> &'static str {
+        match self {
+            Self::Source => "if(referrer_domain = '', 'Direct', referrer_domain)",
+            Self::UtmSource => "utm_source",
+            Self::UtmMedium => "utm_medium",
+            Self::UtmCampaign => "utm_campaign",
+            Self::Browser => "browser",
+            Self::Os => "os",
+            Self::Device => "device",
+            Self::Country => "country",
+            Self::Language => "language",
+        }
+    }
+
+    fn hides_empty_values(self) -> bool {
+        matches!(self, Self::UtmSource | Self::UtmMedium | Self::UtmCampaign)
+    }
+}
+
+/// Pour les pages d'entrée et de sortie, `pageviews` vaut le nombre de visites concernées.
+pub async fn pages(client: &Client, scope: &Scope, list: PageList, limit: u64) -> Result<Vec<Ranked>> {
+    let sql = match list {
+        PageList::Top => TOP_PAGES.to_string(),
+        PageList::Entry => edge_pages("argMin"),
+        PageList::Exit => edge_pages("argMax"),
+    };
+    Ok(scoped(client, &sql, scope)?.param("limit", limit).fetch_all().await?)
+}
+
+const TOP_PAGES: &str = "
+SELECT path AS value, uniqExact(visitor_key) AS visitors, uniqExact(visit_id) AS visits, count() AS pageviews
+FROM events FINAL
+WHERE __SCOPE__ AND type = 'pageview'
+GROUP BY path
+ORDER BY pageviews DESC, value
+LIMIT {limit:UInt64}";
+
+fn edge_pages(pick: &str) -> String {
+    format!(
+        "SELECT value, uniqExact(visitor_key) AS visitors, count() AS visits, count() AS pageviews
+        FROM (
+            SELECT any(visitor_key) AS visitor_key, {pick}(path, (occurred_at, event_id)) AS value
+            FROM events FINAL
+            WHERE __SCOPE__ AND type = 'pageview'
+            GROUP BY visit_id
+        )
+        GROUP BY value
+        ORDER BY visits DESC, value
+        LIMIT {{limit:UInt64}}"
+    )
+}
+
+pub async fn breakdown(client: &Client, scope: &Scope, dimension: Dimension, limit: u64) -> Result<Vec<Ranked>> {
+    let expression = dimension.expression();
+    let non_empty = if dimension.hides_empty_values() {
+        format!("AND {expression} != ''")
+    } else {
+        String::new()
+    };
+    let sql = format!(
+        "SELECT {expression} AS value,
+            uniqExact(visitor_key) AS visitors,
+            uniqExact(visit_id) AS visits,
+            countIf(type = 'pageview') AS pageviews
+        FROM events FINAL
+        WHERE __SCOPE__ {non_empty}
+        GROUP BY value
+        ORDER BY visitors DESC, value
+        LIMIT {{limit:UInt64}}"
+    );
+    Ok(scoped(client, &sql, scope)?.param("limit", limit).fetch_all().await?)
+}
+
+pub async fn custom_events(client: &Client, scope: &Scope, limit: u64) -> Result<Vec<CustomEvent>> {
+    const SQL: &str = "
+        SELECT name, count() AS occurrences, uniqExact(visitor_key) AS visitors
+        FROM events FINAL
+        WHERE __SCOPE__ AND type = 'custom'
+        GROUP BY name
+        ORDER BY occurrences DESC, name
+        LIMIT {limit:UInt64}";
+    Ok(scoped(client, SQL, scope)?.param("limit", limit).fetch_all().await?)
+}
+
+pub async fn event_properties(client: &Client, scope: &Scope, name: &str, limit: u64) -> Result<Vec<EventProperty>> {
+    const SQL: &str = "
+        SELECT key, value, count() AS occurrences
+        FROM events FINAL
+        ARRAY JOIN mapKeys(props) AS key, mapValues(props) AS value
+        WHERE __SCOPE__ AND type = 'custom' AND name = {event_name:String}
+        GROUP BY key, value
+        ORDER BY occurrences DESC, key, value
+        LIMIT {limit:UInt64}";
+    Ok(scoped(client, SQL, scope)?
+        .param("event_name", name)
+        .param("limit", limit)
+        .fetch_all()
+        .await?)
+}

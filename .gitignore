@@ -17,3 +17,6 @@
 /.cargo/config.local.toml
 
 .env.testing
+
+# Tracking script build output
+/public/pulsamet.js
