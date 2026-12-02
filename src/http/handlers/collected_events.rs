@@ -1,0 +1,50 @@
+use laravel::prelude::*;
+use pulsamet_collector::{Context, Rejection};
+
+use crate::ingestion;
+use crate::models::Site;
+use crate::services::geoip::GeoIp;
+
+/// Accepts one event from `pulsamet.js` and answers only once it is durably buffered.
+///
+/// Events that are well formed but not wanted (bots, foreign domains, excluded paths, unknown sites)
+/// get the same `202` so the public endpoint does not reveal a site's configuration.
+pub async fn store(geoip: Inject<GeoIp>, request: Request) -> laravel::Result<StatusCode> {
+    let body = request.content().map(|bytes| bytes.as_ref()).unwrap_or_default();
+    let raw = match pulsamet_collector::parse(body) {
+        Ok(raw) => raw,
+        Err(rejection) => return Ok(status_for(&rejection)),
+    };
+
+    let Some(site) = Site::first_where(Site::public_id.eq(&raw.site)).await? else {
+        return Ok(StatusCode::ACCEPTED);
+    };
+
+    let user_agent = request.header("user-agent").unwrap_or_default();
+    let allowed_hosts = site.allowed_hosts().await?;
+    let context = Context {
+        user_agent,
+        allowed_hosts: &allowed_hosts,
+        excluded_paths: &site.excluded_paths,
+    };
+    let event = match pulsamet_collector::normalize(raw, &context) {
+        Ok(event) => event,
+        Err(rejection) => return Ok(status_for(&rejection)),
+    };
+
+    let ip = request.ip();
+    let salt = ingestion::current_salt().await?;
+    let visitor_key = pulsamet_collector::visitor_key(&salt, site.id as u64, &ip.to_string(), user_agent);
+
+    ingestion::record(site.id, &event, visitor_key, &geoip.country(ip)).await?;
+
+    Ok(StatusCode::ACCEPTED)
+}
+
+fn status_for(rejection: &Rejection) -> StatusCode {
+    match rejection {
+        Rejection::Invalid(_) => StatusCode::BAD_REQUEST,
+        Rejection::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        Rejection::Bot | Rejection::DomainNotAllowed | Rejection::ExcludedPath => StatusCode::ACCEPTED,
+    }
+}

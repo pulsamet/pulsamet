@@ -1,0 +1,119 @@
+mod support;
+
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use support::{FIREFOX, page_url, pageview, site};
+
+async fn collect(app: &Application, body: String, user_agent: &str) -> TestResponse {
+    app.post("/api/v1/collect")
+        .header("content-type", "text/plain")
+        .header("user-agent", user_agent)
+        .with_ip([203, 0, 113, 7])
+        .body(body)
+        .await
+}
+
+#[laravel::test]
+async fn a_pageview_is_buffered_without_the_visitor_ip(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+
+    collect(
+        &app,
+        pageview(&site, &page_url(&site, "/pricing?token=secret#top")),
+        FIREFOX,
+    )
+    .await
+    .assert_status(202);
+
+    app.assert_database_count("event_buffer", 1).await;
+    let row = laravel::db::query!("SELECT payload::text AS payload, visitor_key FROM event_buffer")
+        .select_one()
+        .await?
+        .expect("buffered event");
+    let payload: String = row.try_get("payload")?;
+    assert!(payload.contains("\"/pricing\""));
+    assert!(!payload.contains("secret"));
+    assert!(!payload.contains("203.0.113.7"));
+    assert_ne!(row.try_get::<i64>("visitor_key")?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_retried_event_is_buffered_once(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+    let body = pageview(&site, &page_url(&site, "/"));
+
+    collect(&app, body.clone(), FIREFOX).await.assert_status(202);
+    collect(&app, body, FIREFOX).await.assert_status(202);
+
+    app.assert_database_count("event_buffer", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_same_visitor_gets_the_same_key_for_the_whole_day(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+
+    collect(&app, pageview(&site, &page_url(&site, "/a")), FIREFOX).await;
+    collect(&app, pageview(&site, &page_url(&site, "/b")), FIREFOX).await;
+
+    let keys = laravel::db::query!("SELECT COUNT(DISTINCT visitor_key) FROM event_buffer")
+        .scalar::<i64>()
+        .await?;
+    assert_eq!(keys, Some(1));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unwanted_events_are_acknowledged_but_not_stored(app: Application) -> laravel::Result<()> {
+    let mut site = site().await?;
+    laravel::model::update!(site {
+        excluded_paths: laravel::db::Json(vec!["/admin*".to_owned()])
+    })
+    .await?;
+
+    let foreign = pageview(&site, "https://evil.test/");
+    let excluded = pageview(&site, &page_url(&site, "/admin/users"));
+    let unknown_site = pageview(&site, &page_url(&site, "/")).replace(&site.public_id, "nosuchsite");
+    let from_bot = pageview(&site, &page_url(&site, "/"));
+
+    collect(&app, foreign, FIREFOX).await.assert_status(202);
+    collect(&app, excluded, FIREFOX).await.assert_status(202);
+    collect(&app, unknown_site, FIREFOX).await.assert_status(202);
+    collect(&app, from_bot, "Mozilla/5.0 (compatible; Googlebot/2.1)")
+        .await
+        .assert_status(202);
+
+    app.assert_database_count("event_buffer", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn additional_domains_are_accepted(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+
+    collect(&app, pageview(&site, "https://shop.example.org/cart"), FIREFOX)
+        .await
+        .assert_status(202);
+
+    app.assert_database_count("event_buffer", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn malformed_payloads_are_rejected(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+    let without_uuid = pageview(&site, &page_url(&site, "/")).replace("\"id\":\"", "\"id\":\"x");
+
+    collect(&app, "{not json".to_owned(), FIREFOX).await.assert_status(400);
+    collect(&app, without_uuid, FIREFOX).await.assert_status(400);
+
+    app.assert_database_count("event_buffer", 0).await;
+
+    Ok(())
+}

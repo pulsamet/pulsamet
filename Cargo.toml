@@ -33,8 +33,10 @@ mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+time.workspace = true
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
+maxminddb = "0.33"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

@@ -1,0 +1,49 @@
+mod buffer;
+mod flush;
+mod salts;
+
+use laravel::db;
+use laravel::time::ToSpan;
+
+pub use buffer::record;
+pub use flush::{BATCH_SIZE, flush};
+pub use salts::current_salt;
+
+use crate::services::clickhouse::Clickhouse;
+
+/// Drops the bookkeeping that only matters for a short time: deduplication rows, rotated salts and stale visits.
+pub async fn prune() -> laravel::Result<()> {
+    let dedup_horizon = laravel::now().checked_sub(24.hours())?.timestamp();
+    let stale_visits = laravel::now().checked_sub(2.days())?.timestamp();
+    let oldest_salt = laravel::time::today().checked_sub(1.day())?;
+
+    db::query!("DELETE FROM event_buffer WHERE flushed_at < {dedup_horizon}")
+        .delete()
+        .await?;
+    db::query!("DELETE FROM visitor_states WHERE last_seen_at < {stale_visits}")
+        .delete()
+        .await?;
+    db::query!("DELETE FROM visitor_salts WHERE day < {oldest_salt}")
+        .delete()
+        .await?;
+
+    Ok(())
+}
+
+pub async fn purge_expired(clickhouse: &Clickhouse, retention_days: u32) -> laravel::Result<()> {
+    if retention_days == 0 {
+        return Ok(());
+    }
+
+    let cutoff = laravel::now()
+        .checked_sub(i64::from(retention_days).days())?
+        .timestamp();
+    pulsamet_analytics::delete_events_before(clickhouse.client(), to_offset_date_time(cutoff)?).await?;
+
+    Ok(())
+}
+
+pub(crate) fn to_offset_date_time(timestamp: laravel::time::Timestamp) -> laravel::Result<time::OffsetDateTime> {
+    time::OffsetDateTime::from_unix_timestamp_nanos(timestamp.as_nanosecond())
+        .map_err(|error| laravel::Error::msg(format!("Timestamp out of range: {error}")))
+}

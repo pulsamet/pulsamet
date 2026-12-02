@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use laravel::validation::{Field, Message, RuleError, ValidationRule};
 use serde_json::json;
 
+use crate::jobs::DeleteSiteEvents;
 use crate::models::{Site, SitePolicy, User};
 
 #[laravel::input]
@@ -176,7 +177,14 @@ pub async fn update(
 pub async fn destroy(Authenticated(user): Authenticated<User>, site: Site) -> laravel::Result<Redirect> {
     user.authorize(SitePolicy::delete, &site).await?;
 
-    site.delete().await?;
+    let site_id = site.id;
+    db::transaction(async |_| {
+        site.delete().await?;
+        DeleteSiteEvents { site_id }.dispatch().await?;
+
+        Ok(())
+    })
+    .await?;
 
     Ok(redirect!(index).with("status", "Le site a été supprimé."))
 }
