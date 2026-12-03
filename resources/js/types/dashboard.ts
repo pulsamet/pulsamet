@@ -128,3 +128,41 @@ export interface RealtimeStats {
     pageviewsPerMinute: { minute: number; pageviews: number }[];
     recentEvents: RecentEvent[];
 }
+
+export interface VisitSummary {
+    id: string;
+    visitor: string;
+    startedAt: number;
+    durationSeconds: number;
+    pageviews: number;
+    customEvents: number;
+    entryPage: string;
+    exitPage: string;
+    source: string;
+    utmCampaign: string;
+    country: string;
+    device: string;
+    browser: string;
+    os: string;
+}
+
+export interface VisitsStats {
+    visits: VisitSummary[];
+    offset: number;
+    perPage: number;
+    hasMore: boolean;
+}
+
+export interface JourneyEvent {
+    occurredAt: number;
+    kind: 'pageview' | 'custom';
+    name: string;
+    path: string;
+    props: { key: string; value: string }[];
+}
+
+export interface Journey {
+    visit: VisitSummary;
+    events: JourneyEvent[];
+    sameDayVisits: VisitSummary[];
+}

@@ -10,7 +10,15 @@ use support::{TestClickhouse, site};
 use time::OffsetDateTime;
 
 const NOW: &str = "2026-03-10T12:00:00Z";
-const SECTIONS: [&str; 6] = ["overview", "realtime", "pages", "acquisition", "audience", "events"];
+const SECTIONS: [&str; 7] = [
+    "overview",
+    "realtime",
+    "pages",
+    "acquisition",
+    "audience",
+    "events",
+    "visits",
+];
 
 struct Seed<'a> {
     site: &'a Site,
@@ -285,6 +293,59 @@ async fn acquisition_lists_utm_terms_and_filters_on_a_campaign(app: Application)
         .await
         .has_count("stats.utmCampaigns", 1)
         .equals("stats.utmSources.0.visitors", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    let other_site = Site::factory().for_(Site::user, &owner(&site).await?).create().await?;
+    app.travel_to(timestamp(NOW));
+
+    let visit = laravel::str::uuid();
+    let in_visit = move |row: &mut EventRow| row.visit_id = visit;
+    Seed::new(&site)
+        .event(1, "pageview", "pageview", "/home", "2026-03-10T08:00:00Z", in_visit)
+        .event(1, "custom", "signup", "/home", "2026-03-10T08:01:00Z", move |row| {
+            in_visit(row);
+            row.props = vec![("plan".to_owned(), "pro".to_owned())];
+        })
+        .pageview(1, "/docs", "2026-03-10T09:00:00Z")
+        .pageview(2, "/blog", "2026-03-10T10:00:00Z")
+        .insert(&clickhouse)
+        .await;
+    let user = owner(&site).await?;
+
+    app.get(format!("/sites/{}/visits?period=today", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .has_count("stats.visits", 3)
+        .equals("stats.visits.2.id", visit.to_string())
+        .equals("stats.visits.2.customEvents", 1)
+        .equals("stats.hasMore", false);
+
+    app.get(format!("/sites/{}/visits/{visit}", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("journey.events.0.path", "/home")
+        .equals("journey.events.1.name", "signup")
+        .equals("journey.events.1.props.0.value", "pro")
+        .has_count("journey.sameDayVisits", 2);
+
+    app.get(format!("/sites/{}/visits/{visit}", other_site.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.get(format!("/sites/{}/visits/not-a-visit", site.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
 
     Ok(())
 }

@@ -88,3 +88,13 @@ export function countryName(code: string): string {
 export function formatClock(timestamp: number, timeZone: string): string {
     return new Date(timestamp).toLocaleTimeString('fr-FR', { timeStyle: 'medium', timeZone });
 }
+
+export function formatDateTime(timestamp: number, timeZone: string): string {
+    return new Date(timestamp).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
+}
+
+const deviceNames: Record<string, string> = { desktop: 'Ordinateur', mobile: 'Mobile', tablet: 'Tablette' };
+
+export function deviceName(device: string): string {
+    return deviceNames[device] ?? 'Appareil inconnu';
+}

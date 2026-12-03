@@ -2,7 +2,7 @@ mod support;
 
 use pulsamet_analytics::query::{
     Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, event_properties, pages, summary,
-    timeseries,
+    timeseries, visit, visit_events, visitor_visits, visits,
 };
 use pulsamet_analytics::{Error, insert_events};
 use support::*;
@@ -240,6 +240,58 @@ async fn browser_versions_are_ranked_and_filterable() {
         let mut by_browser = scope(15, 15, "UTC");
         by_browser.filters.browser = Some("Chrome".into());
         assert_eq!(summary(&client, &by_browser).await.unwrap().visits, 3);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn visits_are_listed_newest_first_and_described_in_full() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let all = visits(&client, &scope(15, 15, "UTC"), 10, 0).await.unwrap();
+        let starts: Vec<_> = all.iter().map(|v| v.entry_page.as_str()).collect();
+        assert_eq!(starts, ["/home", "/pricing", "/home", "/home"]);
+
+        let first = &all[3];
+        assert_eq!((first.exit_page.as_str(), first.pageviews), ("/contact", 3));
+        assert_eq!(first.source, "google.com");
+        assert_eq!(first.browser, "Firefox 121");
+
+        let mut contact = scope(15, 15, "UTC");
+        contact.filters.page = Some("/contact".into());
+        let filtered = visits(&client, &contact, 10, 0).await.unwrap();
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].pageviews, 3);
+
+        let mut american = scope(15, 15, "UTC");
+        american.filters.country = Some("US".into());
+        american.filters.browser = Some("Firefox".into());
+        american.filters.source = Some("Direct".into());
+        assert_eq!(visits(&client, &american, 10, 0).await.unwrap().len(), 1);
+
+        let page_two = visits(&client, &scope(15, 15, "UTC"), 2, 2).await.unwrap();
+        assert_eq!(page_two.len(), 2);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_visit_shows_its_journey_and_the_visitors_other_visits_that_day() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+        let signup_visit = uuid::Uuid::from_u128(3);
+
+        let journey = visit_events(&client, SITE, signup_visit).await.unwrap();
+        let steps: Vec<_> = journey.iter().map(|e| (e.kind.as_str(), e.name.as_str())).collect();
+        assert_eq!(steps, [("pageview", "pageview"), ("custom", "signup")]);
+
+        let returning = visit(&client, SITE, uuid::Uuid::from_u128(4)).await.unwrap().unwrap();
+        let same_day = visitor_visits(&client, SITE, &returning).await.unwrap();
+        let ids: Vec<_> = same_day.iter().map(|v| v.visit_id.as_u128()).collect();
+        assert_eq!(ids, [1, 4]);
+
+        assert!(visit(&client, SITE + 1, signup_visit).await.unwrap().is_none());
     })
     .await;
 }

@@ -1,4 +1,4 @@
-import { Activity, FileText, LayoutDashboard, Settings, Share2, Users, Zap } from '@lucide/vue';
+import { Activity, FileText, LayoutDashboard, Route, Settings, Share2, Users, Zap } from '@lucide/vue';
 import type { Component } from 'vue';
 import type { SiteSummary } from './types';
 
@@ -15,5 +15,6 @@ export const navigation: NavigationItem[] = [
     { label: 'Acquisition', icon: Share2, href: (site) => `/sites/${site.id}/acquisition` },
     { label: 'Audience', icon: Users, href: (site) => `/sites/${site.id}/audience` },
     { label: 'Événements', icon: Zap, href: (site) => `/sites/${site.id}/events` },
+    { label: 'Visites', icon: Route, href: (site) => `/sites/${site.id}/visits` },
     { label: 'Paramètres', icon: Settings, href: (site) => `/sites/${site.id}/edit` },
 ];

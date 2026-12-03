@@ -59,7 +59,9 @@ const initials = computed(() =>
 );
 
 function switchSite(id: unknown) {
-    const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|edit)/.exec(page.url)?.[1];
+    const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|visits|edit)/.exec(
+        page.url,
+    )?.[1];
 
     router.visit(`/sites/${String(id)}/${section ?? 'overview'}`);
 }

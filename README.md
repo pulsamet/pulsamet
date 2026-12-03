@@ -5,7 +5,7 @@
 Pulsamet est un outil d'analytique web auto-hébergé et respectueux de la vie privée. Il mesure les pages vues, les visiteurs, les sources de trafic et les événements personnalisés de vos sites, sans cookie et sans stocker d'adresse IP.
 
 - Script de tracking léger, sans cookie (`/pulsamet.js`).
-- Tableau de bord : pages, sources, audience, événements, temps réel.
+- Tableau de bord : pages, sources, audience, événements, temps réel, parcours des visites (sur une même journée).
 - Clé visiteur anonyme à rotation quotidienne, pas de suivi inter-jours.
 - Un binaire unique (Laravel for Rust, interface Vue 3 + Inertia), PostgreSQL pour les données transactionnelles et ClickHouse pour les événements.
 - Déploiement par Docker Compose.

@@ -55,7 +55,7 @@ const chips = computed(() =>
             {
                 key,
                 text: `${filterLabels[key]} : ${key === 'country' ? countryName(value) : value}`,
-                href: urlWith(page.url, { [key]: null }),
+                href: urlWith(page.url, { [key]: null, offset: null }),
             },
         ];
     }),
@@ -72,7 +72,7 @@ const range = computed(() => {
 });
 
 function visit(changes: Record<string, string | null>) {
-    router.get(urlWith(page.url, changes), {}, { preserveScroll: true });
+    router.get(urlWith(page.url, { ...changes, offset: null }), {}, { preserveScroll: true });
 }
 
 function selectPeriod(key: PeriodKey) {

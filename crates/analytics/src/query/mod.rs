@@ -2,6 +2,7 @@ mod lists;
 mod realtime;
 mod summary;
 mod timeseries;
+mod visits;
 
 pub use lists::{
     CustomEvent, Dimension, EventProperty, PageList, Ranked, breakdown, custom_events, event_properties, pages,
@@ -9,6 +10,7 @@ pub use lists::{
 pub use realtime::{RecentEvent, active_visitors, pageviews_per_minute, recent_events};
 pub use summary::{Summary, summary};
 pub use timeseries::{Interval, Point, timeseries};
+pub use visits::{Visit, VisitEvent, visit, visit_events, visitor_visits, visits};
 
 use crate::error::{Error, Result};
 use clickhouse::Client;

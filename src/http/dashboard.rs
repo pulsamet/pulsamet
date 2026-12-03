@@ -59,10 +59,12 @@ pub struct DashboardQuery {
     utm_term: Option<String>,
     utm_content: Option<String>,
     event: Option<String>,
+    offset: Option<u64>,
 }
 
 pub struct Dashboard {
     pub scope: Scope,
+    pub offset: u64,
     pub previous: Scope,
     pub interval: Interval,
     pub event: Option<String>,
@@ -129,6 +131,7 @@ impl Dashboard {
             previous: scope(previous_from, previous_to)?,
             interval,
             event: query.event,
+            offset: query.offset.unwrap_or_default(),
             site: site_props(site),
             period: json!({
                 "key": period.key(),
@@ -292,6 +295,6 @@ pub fn per_minute_json(minutes: &[(time::OffsetDateTime, u64)]) -> Value {
         .collect()
 }
 
-fn millis(moment: time::OffsetDateTime) -> i64 {
+pub fn millis(moment: time::OffsetDateTime) -> i64 {
     i64::try_from(moment.unix_timestamp_nanos() / 1_000_000).unwrap_or_default()
 }
