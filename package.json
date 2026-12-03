@@ -13,7 +13,7 @@
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "vue-tsc --noEmit && vue-tsc --noEmit -p tracker/tsconfig.json",
         "check": "vp check",
-        "test": "vp test run",
+        "test": "vp test run --config tracker/vite.config.ts",
         "check:fix": "vp check --fix"
     },
     "dependencies": {
