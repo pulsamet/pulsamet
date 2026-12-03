@@ -88,6 +88,11 @@ impl Event {
         self
     }
 
+    pub fn utm_source(mut self, source: &str) -> Self {
+        self.0.utm_source = source.into();
+        self
+    }
+
     pub fn country(mut self, country: &str) -> Self {
         self.0.country = country.into();
         self

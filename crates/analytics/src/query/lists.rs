@@ -1,4 +1,4 @@
-use super::{BROWSER_VERSION, Scope, scoped};
+use super::{BROWSER_VERSION, SOURCE, Scope, scoped};
 use crate::error::Result;
 use clickhouse::{Client, Row};
 use serde::Deserialize;
@@ -51,7 +51,7 @@ pub struct EventProperty {
 impl Dimension {
     fn expression(self) -> &'static str {
         match self {
-            Self::Source => "if(referrer_domain = '', 'Direct', referrer_domain)",
+            Self::Source => SOURCE,
             Self::UtmSource => "utm_source",
             Self::UtmMedium => "utm_medium",
             Self::UtmCampaign => "utm_campaign",

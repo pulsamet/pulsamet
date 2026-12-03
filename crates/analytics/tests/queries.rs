@@ -192,16 +192,25 @@ async fn filters_combine_at_event_level() {
 }
 
 #[tokio::test]
-async fn source_breakdown_labels_empty_referrers_as_direct() {
+async fn sources_fall_back_on_the_utm_source_then_direct() {
     with_database(|client| async move {
         insert_events(&client, &reference_events()).await.unwrap();
+        let shortened_link = pageview(5, 50, "/", at(15, 13, 0, 0)).utm_source("social");
+        insert_events(&client, &[shortened_link.row()]).await.unwrap();
 
         let sources = breakdown(&client, &scope(15, 15, "UTC"), Dimension::Source, 10)
             .await
             .unwrap();
 
         let sources: Vec<_> = sources.iter().map(|r| (r.value.as_str(), r.visits)).collect();
-        assert_eq!(sources, [("google.com", 2), ("Direct", 1), ("news.com", 1)]);
+        assert_eq!(
+            sources,
+            [("google.com", 2), ("Direct", 1), ("news.com", 1), ("social", 1)]
+        );
+
+        let mut direct = scope(15, 15, "UTC");
+        direct.filters.source = Some("Direct".into());
+        assert_eq!(summary(&client, &direct).await.unwrap().visits, 1);
     })
     .await;
 }

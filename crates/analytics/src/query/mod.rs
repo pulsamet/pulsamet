@@ -17,6 +17,11 @@ use time::Date;
 
 const SCOPE_TOKEN: &str = "__SCOPE__";
 
+/// Provenance d'une visite : le domaine référent, sinon la source UTM (un lien raccourci ou une
+/// redirection ne transmet pas de référent), sinon « Direct ».
+pub(crate) const SOURCE: &str =
+    "multiIf(referrer_domain != '', referrer_domain, utm_source != '', utm_source, 'Direct')";
+
 /// Libellé d'une version de navigateur, par exemple « Chrome 131 », partagé par la répartition et le filtre.
 pub(crate) const BROWSER_VERSION: &str = "if(browser_version = '', browser, concat(browser, ' ', browser_version))";
 
@@ -30,7 +35,7 @@ pub struct Range {
 #[derive(Debug, Clone, Default)]
 pub struct Filters {
     pub page: Option<String>,
-    /// "Direct" désigne un accès sans domaine référent.
+    /// Domaine référent, source UTM à défaut, ou « Direct » sans l'un ni l'autre.
     pub source: Option<String>,
     pub country: Option<String>,
     pub device: Option<String>,
@@ -47,9 +52,10 @@ pub struct Filters {
 
 impl Filters {
     /// Filtres d'égalité stricte : expression SQL, nom du paramètre et valeur.
-    fn exact_matches(&self) -> [(&'static str, &'static str, Option<&String>); 11] {
+    fn exact_matches(&self) -> [(&'static str, &'static str, Option<&String>); 12] {
         [
             ("path", "page", self.page.as_ref()),
+            (SOURCE, "source", self.source.as_ref()),
             ("country", "country", self.country.as_ref()),
             ("device", "device", self.device.as_ref()),
             ("browser", "browser", self.browser.as_ref()),
@@ -106,11 +112,6 @@ pub(crate) fn scoped(client: &Client, sql: &str, scope: &Scope) -> Result<Query>
         "occurred_at < toDateTime64({to:String}, 3, 'UTC') + INTERVAL 2 DAY".to_owned(),
         "toDate(occurred_at, {tz:String}) BETWEEN toDate({from:String}) AND toDate({to:String})".to_owned(),
     ];
-    match filters.source.as_deref() {
-        Some("Direct") => conditions.push("referrer_domain = ''".to_owned()),
-        Some(_) => conditions.push("referrer_domain = {source:String}".to_owned()),
-        None => {}
-    }
     let exact_matches = filters.exact_matches();
     for (expression, name, value) in &exact_matches {
         if value.is_some() {
@@ -125,9 +126,6 @@ pub(crate) fn scoped(client: &Client, sql: &str, scope: &Scope) -> Result<Query>
         .param("to", scope.range.to.to_string())
         .param("tz", &scope.range.timezone)
         .param("engagement", &scope.engagement_events);
-    if let Some(source) = filters.source.as_deref().filter(|s| *s != "Direct") {
-        query = query.param("source", source);
-    }
     for (_, name, value) in exact_matches {
         if let Some(value) = value {
             query = query.param(name, value);

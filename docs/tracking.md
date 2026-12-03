@@ -76,6 +76,8 @@ https://example.com/offre?utm_source=newsletter&utm_medium=email&utm_campaign=no
 ```
 
 - Ils sont rattachés à toute la visite : ceux de la première page comptent pour les pages suivantes et les événements personnalisés de la même visite.
+- Une arrivée avec d'autres paramètres UTM ou un autre référent ouvre une nouvelle visite, même moins de 30 minutes après la précédente.
+- Un lien raccourci ou une redirection ne transmet pas de référent. Dans le tableau des sources, une visite sans référent mais avec `utm_source` apparaît sous cette source plutôt que sous « Direct ».
 - `utm_source` et `utm_medium` sont mis en minuscules, pour que `Newsletter` et `newsletter` soient regroupés. Les autres gardent leur casse.
 - La page Acquisition les répartit par campagne, source, medium, terme et contenu. Cliquer sur une valeur filtre tout le tableau de bord.
 

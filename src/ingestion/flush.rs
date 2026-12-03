@@ -109,11 +109,37 @@ async fn load_states(events: &[BufferedEvent]) -> laravel::Result<HashMap<(i64, 
         .collect())
 }
 
+impl VisitorState {
+    /// Une arrivée par un autre référent ou une autre campagne ouvre une nouvelle visite, même
+    /// moins de 30 minutes après la précédente, pour ne pas lui attribuer la provenance de l'ancienne.
+    fn is_left_for(&self, payload: &NormalizedEvent) -> bool {
+        let attribution = [
+            &payload.referrer_domain,
+            &payload.utm_source,
+            &payload.utm_medium,
+            &payload.utm_campaign,
+            &payload.utm_term,
+            &payload.utm_content,
+        ];
+        let current = [
+            &self.referrer_domain,
+            &self.utm_source,
+            &self.utm_medium,
+            &self.utm_campaign,
+            &self.utm_term,
+            &self.utm_content,
+        ];
+
+        attribution.iter().any(|value| !value.is_empty()) && attribution != current
+    }
+}
+
 fn assign_visit(event: &BufferedEvent, states: &mut HashMap<(i64, i64), VisitorState>) -> VisitorState {
     let key = (event.site_id, event.visitor_key);
 
     if let Some(state) = states.get_mut(&key)
         && event.occurred_at.as_second() - state.last_seen_at.as_second() <= VISIT_TIMEOUT_SECONDS
+        && !state.is_left_for(&event.payload)
     {
         state.last_seen_at = state.last_seen_at.max(event.occurred_at);
         return state.clone();

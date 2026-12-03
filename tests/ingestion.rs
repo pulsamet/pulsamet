@@ -81,6 +81,35 @@ async fn events_less_than_thirty_minutes_apart_share_a_visit_and_its_source(app:
 }
 
 #[laravel::test]
+async fn arriving_through_a_campaign_starts_a_new_visit(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+
+    collect(&app, pageview(&site, &page_url(&site, "/"))).await;
+    app.travel(10.minutes());
+    collect(
+        &app,
+        pageview(&site, &page_url(&site, "/?utm_source=social&utm_campaign=acquisition")),
+    )
+    .await;
+    app.travel(1.minutes());
+    collect(&app, pageview(&site, &page_url(&site, "/films"))).await;
+    ingestion::flush(&clickhouse.service).await?;
+
+    assert_eq!(clickhouse.count("utm_campaign = 'acquisition'").await, 2);
+    let distinct_visits: u64 = clickhouse
+        .service
+        .client()
+        .query("SELECT uniqExact(visit_id) FROM events FINAL")
+        .fetch_one()
+        .await
+        .unwrap();
+    assert_eq!(distinct_visits, 2);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_failed_clickhouse_insert_keeps_events_buffered(app: Application) -> laravel::Result<()> {
     let clickhouse = TestClickhouse::start(&app).await;
     let site = site().await?;
