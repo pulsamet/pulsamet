@@ -4,6 +4,7 @@ import { Info } from '@lucide/vue';
 import { ref } from 'vue';
 import BreakdownTable from '@/components/BreakdownTable.vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
+import GeoipAttribution from '@/components/GeoipAttribution.vue';
 import LineChart from '@/components/LineChart.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
@@ -146,6 +147,8 @@ function metricLabel(key: Metric): string {
                     />
                     <BreakdownTable title="Appareils" label="Appareil" :rows="data.devices" filter-key="device" />
                 </div>
+
+                <GeoipAttribution />
             </div>
         </template>
     </StatsBoundary>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BreakdownTable from '@/components/BreakdownTable.vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
+import GeoipAttribution from '@/components/GeoipAttribution.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { AudienceStats, DashboardFilters, DashboardPeriod, DashboardSite, Unavailable } from '@/types/dashboard';
@@ -39,6 +40,8 @@ defineProps<{
                 />
                 <BreakdownTable title="Langues" label="Langue" :rows="data.languages" />
             </div>
+
+            <GeoipAttribution class="mt-4" />
         </template>
     </StatsBoundary>
 </template>

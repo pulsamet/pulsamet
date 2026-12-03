@@ -73,7 +73,10 @@ function switchSite(id: number) {
     <SidebarProvider>
         <Sidebar variant="inset">
             <SidebarHeader class="gap-5 px-3 pt-4">
-                <Link href="/sites" class="px-1" aria-label="Tous les sites"><AppLogo /></Link>
+                <div class="flex items-center gap-2 px-1">
+                    <Link href="/sites" aria-label="Tous les sites"><AppLogo /></Link>
+                    <span class="mt-1 text-xs text-muted-foreground tabular-nums">v{{ page.props.version }}</span>
+                </div>
 
                 <SiteSwitcher v-if="sites.length" :sites="sites" :current="currentSite" @select="switchSite" />
             </SidebarHeader>
@@ -153,17 +156,6 @@ function switchSite(id: number) {
                         </Link>
                     </Button>
                 </div>
-                <p class="px-1 text-xs text-muted-foreground">Pulsamet v{{ page.props.version }}</p>
-                <p v-if="page.props.geoipAttribution" class="px-1 text-xs text-muted-foreground">
-                    Géolocalisation IP par
-                    <a
-                        href="https://db-ip.com"
-                        class="underline underline-offset-2 hover:text-foreground"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        >DB-IP</a
-                    >
-                </p>
             </SidebarFooter>
         </Sidebar>
 
