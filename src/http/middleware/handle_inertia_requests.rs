@@ -30,6 +30,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            version => env!("CARGO_PKG_VERSION"),
             auth => json!({
                 "user": user.as_ref().map(|user| json!({ "id": user.id, "name": user.name, "email": user.email })),
             }),

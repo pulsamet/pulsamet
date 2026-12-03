@@ -11,13 +11,17 @@ const selectedKey = ref('event');
 </script>
 
 <template>
-    <Tabs v-model="selectedKey">
+    <Tabs v-model="selectedKey" class="gap-4">
         <TabsList
-            variant="line"
-            class="h-auto! w-full flex-wrap justify-start gap-x-1 border-b pb-1"
+            class="h-auto! w-full flex-wrap justify-start gap-2 bg-transparent p-0"
             aria-label="Exemples d'intégration"
         >
-            <TabsTrigger v-for="example in examples" :key="example.key" :value="example.key" class="flex-none">
+            <TabsTrigger
+                v-for="example in examples"
+                :key="example.key"
+                :value="example.key"
+                class="h-auto flex-none rounded-full border-border px-3 py-1 hover:bg-muted data-active:border-primary/40 data-active:bg-primary/10 data-active:text-primary group-data-[variant=default]/tabs-list:data-active:shadow-none dark:data-active:border-primary/40 dark:data-active:bg-primary/15 dark:data-active:text-primary"
+            >
                 {{ example.label }}
             </TabsTrigger>
         </TabsList>

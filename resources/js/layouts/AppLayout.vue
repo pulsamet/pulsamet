@@ -23,7 +23,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/composables/useTheme';
-import { ExternalLink, Globe, LogOut, Moon, Sun } from '@lucide/vue';
+import { ExternalLink, Globe, LogOut, Moon, Settings, Sun } from '@lucide/vue';
 import { computed } from 'vue';
 
 const page = usePage<SharedProps>();
@@ -48,6 +48,8 @@ const items = computed(() =>
           })
         : [],
 );
+
+const settingsUrl = computed(() => `/sites/${currentSite.value?.id}/edit`);
 
 const initials = computed(() =>
     (user.value?.name ?? '')
@@ -116,6 +118,14 @@ function switchSite(id: unknown) {
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
+                            <SidebarMenuItem v-if="currentSite">
+                                <SidebarMenuButton as-child :is-active="page.url.startsWith(settingsUrl)">
+                                    <Link :href="settingsUrl">
+                                        <Settings />
+                                        <span>Paramètres</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>
@@ -147,6 +157,7 @@ function switchSite(id: unknown) {
                         </Link>
                     </Button>
                 </div>
+                <p class="px-1 text-xs text-muted-foreground">Pulsamet v{{ page.props.version }}</p>
                 <p v-if="page.props.geoipAttribution" class="px-1 text-xs text-muted-foreground">
                     Géolocalisation IP par
                     <a
