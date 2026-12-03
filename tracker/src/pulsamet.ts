@@ -57,7 +57,7 @@ function start(win: Win, script: HTMLScriptElement | null): void {
 
     const doc = win.document;
     const attr = (name: string) => script.getAttribute(`data-${name}`);
-    const endpoint = attr('api') || new URL('/api/v1/collect', script.src).href;
+    const endpoint = attr('api') || new URL('/api/v1/p', script.src).href;
     const auto = attr('auto') !== 'false';
     const allowLocal = attr('allow-local') === 'true';
     let consent = attr('consent') !== 'required';

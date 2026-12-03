@@ -15,7 +15,7 @@ Placez-le dans le `<head>` de chaque page. Le script est servi par votre instanc
 | Attribut | Rôle | Défaut |
 |---|---|---|
 | `data-site` | Identifiant public du site (obligatoire : sans lui le script ne fait rien) | - |
-| `data-api` | URL complète du point de collecte | `/api/v1/collect` sur l'origine du script |
+| `data-api` | URL complète du point de collecte | `/api/v1/p` sur l'origine du script |
 | `data-auto` | `false` désactive les vues de page automatiques | actif |
 | `data-consent` | `required` suspend tout envoi jusqu'à `pulsamet.consent(true)` | pas de blocage |
 | `data-allow-local` | `true` autorise l'envoi depuis `localhost`, `127.0.0.1`, `[::1]` et `file:` | bloqué |
@@ -93,7 +93,7 @@ Le point de collecte répond `202` aux événements ignorés (robot, domaine non
 ## Limites techniques
 
 - Corps d'une requête : 8 192 octets au maximum pour un événement (réponse `413` au-delà), 16 Kio pour la requête.
-- Débit : 600 requêtes par minute et par IP sur `POST /api/v1/collect`.
+- Débit : 600 requêtes par minute et par IP sur le point de collecte `POST /api/v1/p`. L'ancienne adresse `POST /api/v1/collect` reste acceptée et partage la même limite.
 - URL de page : 2 048 caractères au maximum. Seul le chemin de l'URL est stocké (1 024 caractères au maximum) : le fragment et les paramètres de requête sont écartés, à l'exception des paramètres `utm_*` qui sont extraits dans leurs propres champs.
 - Le script tente un renvoi après un échec réseau, une seule fois, au bout d'une seconde.
 - Un événement est identifié par un UUID : un renvoi du même événement est dédoublonné.

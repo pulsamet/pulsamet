@@ -6,7 +6,7 @@ Ce document décrit les choix techniques du MVP et les contrats entre les compos
 
 ```mermaid
 flowchart TD
-    A[Site web / pulsamet.js] -->|POST /api/v1/collect| B[Application Laravel Rust]
+    A[Site web / pulsamet.js] -->|POST /api/v1/p| B[Application Laravel Rust]
     B -->|normalisation + écriture durable| C[(PostgreSQL : event_buffer)]
     D[Planificateur : events:flush chaque seconde] --> C
     D -->|sessionisation + insertion par lots| E[(ClickHouse : events)]
@@ -31,7 +31,7 @@ L'application reste à la racine du workspace plutôt que dans `crates/community
 ## Collecte
 
 1. `pulsamet.js` envoie un JSON en `text/plain` (pas de requête CORS préalable) via `sendBeacon`, ou `fetch` avec `keepalive`.
-2. `POST /api/v1/collect` lit le corps brut (8 Kio maximum), applique une limite de débit par IP, résout le site par son identifiant public, vérifie que le domaine de la page est autorisé, ignore les robots et les chemins exclus.
+2. `POST /api/v1/p` (ou `/api/v1/collect`, l'ancienne adresse toujours acceptée) lit le corps brut (8 Kio maximum), applique une limite de débit par IP, résout le site par son identifiant public, vérifie que le domaine de la page est autorisé, ignore les robots et les chemins exclus.
 3. L'IP et le user-agent servent uniquement à calculer la clé visiteur (voir Confidentialité). L'IP brute n'est jamais stockée.
 4. L'événement normalisé est inséré dans `event_buffer` (PostgreSQL) avec une contrainte d'unicité `(site_id, event_id)`. Un renvoi du même événement est ignoré. La réponse `202` n'est envoyée qu'après l'écriture.
 5. La tâche `events:flush`, planifiée chaque seconde sur un seul exécuteur et sans chevauchement, lit le tampon par ordre d'arrivée, attribue les visites, insère le lot dans ClickHouse puis marque les lignes comme transférées. En cas d'échec de ClickHouse, les lignes restent dans le tampon et sont retentées.

@@ -45,7 +45,7 @@ Supprimer un site dans l'interface supprime le site, puis lance une tâche en fi
 
 ## Reverse proxy et logs
 
-Les journaux d'accès de votre reverse proxy (Caddy, nginx) contiennent les adresses IP des visiteurs, ainsi que les URL et user-agents des requêtes, y compris celles vers `/api/v1/collect`. Pulsamet n'a aucune action sur ces journaux. Réglez leur rotation et leur durée de conservation, ou désactivez-les pour le chemin de collecte si cela convient à votre situation.
+Les journaux d'accès de votre reverse proxy (Caddy, nginx) contiennent les adresses IP des visiteurs, ainsi que les URL et user-agents des requêtes, y compris celles vers `/api/v1/p`. Pulsamet n'a aucune action sur ces journaux. Réglez leur rotation et leur durée de conservation, ou désactivez-les pour le chemin de collecte si cela convient à votre situation.
 
 ## Base légale
 

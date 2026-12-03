@@ -8,7 +8,7 @@ use laravel::testing::prelude::*;
 use support::{FIREFOX, TestClickhouse, page_url, pageview, pageview_from, site};
 
 async fn collect(app: &Application, body: String) {
-    app.post("/api/v1/collect")
+    app.post("/api/v1/p")
         .header("content-type", "text/plain")
         .header("user-agent", FIREFOX)
         .with_ip([198, 51, 100, 4])

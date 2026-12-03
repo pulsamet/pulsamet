@@ -46,7 +46,7 @@ describe('pulsamet tracker', () => {
         const { fetch, sent } = setup({ url: 'https://shop.test/home?a=1#top' });
 
         expect(fetch).toHaveBeenCalledTimes(1);
-        expect(fetch.mock.calls[0][0]).toBe('https://analytics.client.test/api/v1/collect');
+        expect(fetch.mock.calls[0][0]).toBe('https://analytics.client.test/api/v1/p');
         expect(fetch.mock.calls[0][1]).toMatchObject({
             method: 'POST',
             keepalive: true,
