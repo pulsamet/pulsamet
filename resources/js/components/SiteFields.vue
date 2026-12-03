@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FormField from '@/components/FormField.vue';
+import TimezoneField from '@/components/TimezoneField.vue';
 import type { SiteFormValues } from '@/types';
 import { computed } from 'vue';
 
@@ -31,10 +32,9 @@ const timezones = computed(() => {
             :error="errors.additional_domains"
             hint="Un domaine par ligne. Le joker *.exemple.com est autorisé."
         />
-        <FormField
+        <TimezoneField
             label="Fuseau horaire"
             name="timezone"
-            type="select"
             :options="timezones"
             :default-value="site.timezone || 'UTC'"
             :error="errors.timezone"
