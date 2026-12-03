@@ -17,7 +17,7 @@ pub mod events;
 pub mod overview;
 pub mod pages;
 pub mod realtime;
-pub mod visits;
+pub mod sessions;
 
 #[laravel::input]
 #[validate(authenticated)]

@@ -58,7 +58,7 @@ function origin(visit: VisitSummary): string {
                 <ul class="divide-y rounded-xl border bg-card">
                     <li v-for="visit in data.visits" :key="visit.id">
                         <Link
-                            :href="`/sites/${site.id}/visits/${visit.id}`"
+                            :href="`/sites/${site.id}/sessions/${visit.id}`"
                             class="group grid gap-x-6 gap-y-1 px-5 py-3.5 text-sm transition-colors hover:bg-muted/50 sm:grid-cols-[9.5rem_minmax(0,1fr)_minmax(0,14rem)_1rem] sm:items-center"
                         >
                             <span class="tabular-nums">

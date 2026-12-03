@@ -59,7 +59,7 @@ const initials = computed(() =>
 );
 
 function switchSite(id: unknown) {
-    const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|visits|edit)/.exec(
+    const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|sessions|edit)/.exec(
         page.url,
     )?.[1];
 

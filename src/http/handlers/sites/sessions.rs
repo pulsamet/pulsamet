@@ -25,7 +25,7 @@ pub async fn index(
     let offset = dashboard.offset;
 
     Ok(inertia::render(
-        "Dashboard/Visits",
+        "Dashboard/Sessions",
         props! {
             site => dashboard.site(),
             period => dashboard.period(),
@@ -72,7 +72,7 @@ pub async fn show(
     };
 
     Ok(inertia::render(
-        "Dashboard/Visit",
+        "Dashboard/Session",
         props! {
             site => dashboard::site_props(&site),
             journey,

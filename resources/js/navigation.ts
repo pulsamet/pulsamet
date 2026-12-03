@@ -15,6 +15,6 @@ export const navigation: NavigationItem[] = [
     { label: 'Acquisition', icon: Share2, href: (site) => `/sites/${site.id}/acquisition` },
     { label: 'Audience', icon: Users, href: (site) => `/sites/${site.id}/audience` },
     { label: 'Événements', icon: Zap, href: (site) => `/sites/${site.id}/events` },
-    { label: 'Sessions', icon: Route, href: (site) => `/sites/${site.id}/visits` },
+    { label: 'Sessions', icon: Route, href: (site) => `/sites/${site.id}/sessions` },
     { label: 'Paramètres', icon: Settings, href: (site) => `/sites/${site.id}/edit` },
 ];

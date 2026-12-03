@@ -17,7 +17,7 @@ const SECTIONS: [&str; 7] = [
     "acquisition",
     "audience",
     "events",
-    "visits",
+    "sessions",
 ];
 
 struct Seed<'a> {
@@ -318,7 +318,7 @@ async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Resu
         .await;
     let user = owner(&site).await?;
 
-    app.get(format!("/sites/{}/visits?period=today", site.id))
+    app.get(format!("/sites/{}/sessions?period=today", site.id))
         .acting_as(&user)
         .await
         .assert_inertia()
@@ -329,7 +329,7 @@ async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Resu
         .equals("stats.visits.2.customEvents", 1)
         .equals("stats.hasMore", false);
 
-    app.get(format!("/sites/{}/visits/{visit}", site.id))
+    app.get(format!("/sites/{}/sessions/{visit}", site.id))
         .acting_as(&user)
         .await
         .assert_inertia()
@@ -338,11 +338,11 @@ async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Resu
         .equals("journey.events.1.props.0.value", "pro")
         .has_count("journey.sameDayVisits", 2);
 
-    app.get(format!("/sites/{}/visits/{visit}", other_site.id))
+    app.get(format!("/sites/{}/sessions/{visit}", other_site.id))
         .acting_as(&user)
         .await
         .assert_not_found();
-    app.get(format!("/sites/{}/visits/not-a-visit", site.id))
+    app.get(format!("/sites/{}/sessions/not-a-session", site.id))
         .acting_as(&user)
         .await
         .assert_not_found();

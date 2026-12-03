@@ -38,8 +38,8 @@ pub fn routes(route: &mut Router) {
         route.get("/sites/{site}/acquisition", sites::acquisition::show);
         route.get("/sites/{site}/audience", sites::audience::show);
         route.get("/sites/{site}/events", sites::events::show);
-        route.get("/sites/{site}/visits", sites::visits::index);
-        route.get("/sites/{site}/visits/{visit}", sites::visits::show);
+        route.get("/sites/{site}/sessions", sites::sessions::index);
+        route.get("/sites/{site}/sessions/{session}", sites::sessions::show);
     });
 
     route.fallback(async || laravel::abort(404));

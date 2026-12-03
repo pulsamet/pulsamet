@@ -43,7 +43,7 @@ function details(journey: Journey): { label: string; value: string }[] {
 <template>
     <div class="space-y-6">
         <Link
-            :href="`/sites/${site.id}/visits`"
+            :href="`/sites/${site.id}/sessions`"
             class="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
             <ArrowLeft class="size-4" aria-hidden="true" />
@@ -148,7 +148,7 @@ function details(journey: Journey): { label: string; value: string }[] {
                                 </span>
                                 <Link
                                     v-else
-                                    :href="`/sites/${site.id}/visits/${other.id}`"
+                                    :href="`/sites/${site.id}/sessions/${other.id}`"
                                     class="flex justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted"
                                 >
                                     <span class="tabular-nums">{{ formatClock(other.startedAt, site.timezone) }}</span>

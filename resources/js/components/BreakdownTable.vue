@@ -21,7 +21,7 @@ const page = usePage();
 
 const columnLabels: Record<Metric, string> = {
     visitors: 'Visiteurs',
-    visits: 'Visites',
+    visits: 'Sessions',
     pageviews: 'Pages vues',
 };
 

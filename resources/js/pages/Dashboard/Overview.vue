@@ -33,7 +33,7 @@ usePoll(60_000, { only: ['stats'] });
 const metrics: { key: Metric; label: string }[] = [
     { key: 'visitors', label: 'Visiteurs' },
     { key: 'pageviews', label: 'Pages vues' },
-    { key: 'visits', label: 'Visites' },
+    { key: 'visits', label: 'Sessions' },
 ];
 const metric = ref<Metric>('visitors');
 
@@ -77,7 +77,7 @@ function metricLabel(key: Metric): string {
                             @select="metric = 'visitors'"
                         />
                         <StatCard
-                            label="Visites"
+                            label="Sessions"
                             :value="formatNumber(data.summary.current.visits)"
                             :change="changeBetween(data.summary.current.visits, data.summary.previous.visits)"
                             selectable
