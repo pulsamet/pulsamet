@@ -148,7 +148,7 @@ function clock(timestamp: number): string {
                 <section class="rounded-xl border bg-card" aria-labelledby="journey-title">
                     <h2 id="journey-title" class="px-5 pt-4 pb-3 text-sm font-semibold">Parcours</h2>
 
-                    <ol class="px-5 pb-5">
+                    <ol class="max-h-150 overflow-y-auto overscroll-contain px-5 pb-5">
                         <li v-for="(step, index) in steps" :key="`${step.event.occurredAt}-${index}`">
                             <div
                                 v-if="step.pauseBeforeSeconds !== null"
