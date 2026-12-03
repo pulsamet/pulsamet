@@ -32,7 +32,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             name => laravel::config().app.name.clone(),
             version => env!("CARGO_PKG_VERSION"),
             auth => json!({
-                "user": user.as_ref().map(|user| json!({ "id": user.id, "name": user.name, "email": user.email })),
+                "user": user.as_ref().map(|user| json!({ "id": user.id, "name": user.name, "email": user.email, "isAdmin": user.is_admin })),
             }),
             sites => sites,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),

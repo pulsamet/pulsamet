@@ -7,6 +7,19 @@ export function formatNumber(value: number): string {
     return numberFormat.format(value);
 }
 
+const BYTE_UNITS = ['o', 'Ko', 'Mo', 'Go', 'To'];
+
+export function formatBytes(bytes: number): string {
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+        value /= 1024;
+        unit += 1;
+    }
+
+    return `${decimalFormat.format(value)} ${BYTE_UNITS[unit]}`;
+}
+
 export function formatPercent(value: number): string {
     return `${decimalFormat.format(value)} %`;
 }

@@ -2,6 +2,7 @@ export interface AuthUser {
     id: number;
     name: string;
     email: string;
+    isAdmin: boolean;
 }
 
 export interface SiteSummary {
@@ -27,4 +28,24 @@ export interface SiteFormValues {
     timezone: string;
     excludedPaths: string;
     engagementEvents: string;
+}
+
+export interface ProcessUsage {
+    process: 'server' | 'worker' | 'scheduler';
+    memoryBytes: number | null;
+    cpuPercent: number | null;
+    recordedAt: number | null;
+}
+
+export interface AnalyticsUsage {
+    memoryBytes: number;
+    cpuPercent: number;
+    diskBytes: number;
+    events: number;
+    uptimeSeconds: number;
+}
+
+export interface PostgresUsage {
+    databaseBytes: number;
+    pendingEvents: number;
 }

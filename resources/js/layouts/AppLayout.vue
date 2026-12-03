@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppLogo from '@/components/AppLogo.vue';
+import SiteSwitcher from '@/components/SiteSwitcher.vue';
 import StatusAlert from '@/components/StatusAlert.vue';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
     Sidebar,
     SidebarContent,
@@ -23,7 +23,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/composables/useTheme';
-import { ExternalLink, Globe, LogOut, Moon, Settings, Sun } from '@lucide/vue';
+import { ExternalLink, Gauge, Globe, LogOut, Moon, Settings, Sun } from '@lucide/vue';
 import { computed } from 'vue';
 
 const page = usePage<SharedProps>();
@@ -60,7 +60,7 @@ const initials = computed(() =>
         .join(''),
 );
 
-function switchSite(id: unknown) {
+function switchSite(id: number) {
     const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|sessions|edit)/.exec(
         page.url,
     )?.[1];
@@ -75,26 +75,14 @@ function switchSite(id: unknown) {
             <SidebarHeader class="gap-5 px-3 pt-4">
                 <Link href="/sites" class="px-1" aria-label="Tous les sites"><AppLogo /></Link>
 
-                <div v-if="sites.length">
-                    <label for="site-switcher" class="sr-only">Site affiché</label>
-                    <NativeSelect
-                        id="site-switcher"
-                        class="w-full"
-                        :model-value="currentSite?.id"
-                        @update:model-value="switchSite"
-                    >
-                        <NativeSelectOption v-for="site in sites" :key="site.id" :value="site.id">
-                            {{ site.name }}
-                        </NativeSelectOption>
-                    </NativeSelect>
-                </div>
+                <SiteSwitcher v-if="sites.length" :sites="sites" :current="currentSite" @select="switchSite" />
             </SidebarHeader>
 
             <SidebarContent>
                 <SidebarGroup v-if="items.length">
                     <SidebarGroupLabel>Statistiques</SidebarGroupLabel>
                     <SidebarGroupContent>
-                        <SidebarMenu>
+                        <SidebarMenu class="gap-0.5">
                             <SidebarMenuItem v-for="item in items" :key="item.label">
                                 <SidebarMenuButton as-child :is-active="item.active">
                                     <Link :href="item.href">
@@ -109,7 +97,7 @@ function switchSite(id: unknown) {
 
                 <SidebarGroup class="mt-auto">
                     <SidebarGroupContent>
-                        <SidebarMenu>
+                        <SidebarMenu class="gap-0.5">
                             <SidebarMenuItem>
                                 <SidebarMenuButton as-child :is-active="page.url === '/sites'">
                                     <Link href="/sites">
@@ -123,6 +111,14 @@ function switchSite(id: unknown) {
                                     <Link :href="settingsUrl">
                                         <Settings />
                                         <span>Paramètres</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                            <SidebarMenuItem v-if="user?.isAdmin">
+                                <SidebarMenuButton as-child :is-active="page.url.startsWith('/usage')">
+                                    <Link href="/usage">
+                                        <Gauge />
+                                        <span>Ressources</span>
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
@@ -187,7 +183,9 @@ function switchSite(id: unknown) {
                         <ExternalLink class="size-3" aria-hidden="true" />
                     </a>
                 </template>
-                <span v-else class="text-sm font-medium">Sites</span>
+                <span v-else class="text-sm font-medium">{{
+                    page.url.startsWith('/usage') ? 'Ressources' : 'Sites'
+                }}</span>
             </header>
 
             <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">

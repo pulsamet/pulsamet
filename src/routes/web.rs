@@ -3,7 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use laravel::routing::resource;
 
-use crate::http::handlers::{password_reset_links, password_resets, registrations, sessions, setup, sites};
+use crate::http::handlers::{password_reset_links, password_resets, registrations, sessions, setup, sites, usage};
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/sites");
@@ -32,6 +32,7 @@ pub fn routes(route: &mut Router) {
 
         resource!(sites);
 
+        route.get("/usage", usage::show);
         route.get("/sites/{site}/overview", sites::overview::show);
         route.get("/sites/{site}/realtime", sites::realtime::show);
         route.get("/sites/{site}/pages", sites::pages::show);

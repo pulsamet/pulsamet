@@ -1,11 +1,13 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
+use laravel::time::ToSpan;
 use laravel::{Application, inertia, model};
 
 use crate::config::pulsamet::Pulsamet;
 use crate::config::smtp::Smtp;
 use crate::http::middleware::{HandleInertiaRequests, redirect_to_setup};
 use crate::models::User;
+use crate::monitoring;
 use crate::routes;
 use crate::services::smtp::SmtpTransport;
 
@@ -23,6 +25,12 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
+        })
+        .with_ticks(|ticks, _| {
+            ticks
+                .every(30.seconds(), monitoring::record_current_host)
+                .name("record-process-usage")
+                .immediately();
         })
         .with_routing(|routing, _| {
             routing

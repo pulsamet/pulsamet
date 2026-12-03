@@ -4,7 +4,7 @@ use pulsamet_analytics::query::{
     Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, delete_instant_visits,
     event_properties, instant_visits_count, pages, summary, timeseries, visit, visit_events, visitor_visits, visits,
 };
-use pulsamet_analytics::{Error, insert_events};
+use pulsamet_analytics::{Error, insert_events, server_usage};
 use support::*;
 
 fn scope(from: u8, to: u8, timezone: &str) -> Scope {
@@ -400,6 +400,19 @@ async fn user_values_are_bound_not_interpolated() {
             summary(&client, &bad_zone).await,
             Err(Error::InvalidTimezone(_))
         ));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_server_reports_its_usage_and_the_events_it_stores() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let usage = server_usage(&client).await.unwrap();
+        assert_eq!(usage.events, reference_events().len() as u64);
+        assert!(usage.memory_bytes > 0);
+        assert!(usage.disk_bytes > 0);
     })
     .await;
 }

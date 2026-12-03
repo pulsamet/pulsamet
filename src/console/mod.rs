@@ -7,6 +7,7 @@ use laravel::schedule::{self, Schedule};
 
 use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
+use crate::monitoring;
 use crate::services::clickhouse::Clickhouse;
 
 #[schedule::tasks]
@@ -18,6 +19,11 @@ fn schedule(schedule: &mut Schedule) {
         .name("events-flush")
         .every_second()
         .without_overlapping_for(laravel::time::ToSpan::minutes(5));
+
+    schedule
+        .call(monitoring::record_scheduler)
+        .name("scheduler-usage")
+        .every_thirty_seconds();
 
     schedule
         .call(ingestion::prune)
