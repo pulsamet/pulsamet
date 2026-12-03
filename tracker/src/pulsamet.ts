@@ -94,11 +94,8 @@ function start(win: Win, script: HTMLScriptElement | null): void {
             lang: win.navigator.language,
             w: win.screen?.width,
         } satisfies Payload);
-        try {
-            if (win.navigator.sendBeacon?.(endpoint, new Blob([body], { type: 'text/plain' }))) return;
-        } catch {
-            // Repli sur fetch.
-        }
+        // Pas de sendBeacon : EasyPrivacy bloque tout beacon tiers (`*$ping,third-party`) et la page
+        // n'en sait rien, alors qu'un fetch avec keepalive part tout autant à la fermeture.
         post(body, true);
     };
 

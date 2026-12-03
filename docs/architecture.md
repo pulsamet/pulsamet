@@ -30,7 +30,7 @@ L'application reste à la racine du workspace plutôt que dans `crates/community
 
 ## Collecte
 
-1. `pulsamet.js` envoie un JSON en `text/plain` (pas de requête CORS préalable) via `sendBeacon`, ou `fetch` avec `keepalive`.
+1. `pulsamet.js` envoie un JSON en `text/plain` (pas de requête CORS préalable) via `fetch` avec `keepalive`. Pas de `sendBeacon` : les bloqueurs (EasyPrivacy) rejettent tout beacon envoyé à un autre domaine.
 2. `POST /api/v1/p` (ou `/api/v1/collect`, l'ancienne adresse toujours acceptée) lit le corps brut (8 Kio maximum), applique une limite de débit par IP, résout le site par son identifiant public, vérifie que le domaine de la page est autorisé, ignore les robots et les chemins exclus.
 3. L'IP et le user-agent servent uniquement à calculer la clé visiteur (voir Confidentialité). L'IP brute n'est jamais stockée.
 4. L'événement normalisé est inséré dans `event_buffer` (PostgreSQL) avec une contrainte d'unicité `(site_id, event_id)`. Un renvoi du même événement est ignoré. La réponse `202` n'est envoyée qu'après l'écriture.

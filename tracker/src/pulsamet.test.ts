@@ -19,7 +19,6 @@ function setup(
         options.fetchImpl ?? (() => Promise.resolve({ ok: true })),
     );
     win.fetch = fetch as unknown as typeof win.fetch;
-    Object.defineProperty(win.navigator, 'sendBeacon', { value: undefined, configurable: true });
     options.prepare?.(win);
 
     const script = win.document.createElement('script');
@@ -125,7 +124,7 @@ describe('pulsamet tracker', () => {
         expect(sent()[1].id).toBe(sent()[0].id);
     });
 
-    it('prefers sendBeacon when it accepts the payload', () => {
+    it('sends with fetch even when sendBeacon is available', () => {
         const sendBeacon = vi.fn(() => true);
         const { fetch } = setup({
             prepare: (win) => {
@@ -133,8 +132,8 @@ describe('pulsamet tracker', () => {
             },
         });
 
-        expect(sendBeacon).toHaveBeenCalledTimes(1);
-        expect(fetch).not.toHaveBeenCalled();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(sendBeacon).not.toHaveBeenCalled();
     });
 
     it('does not collect on localhost unless allowed', () => {
