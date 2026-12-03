@@ -7,6 +7,8 @@ const BOT_MARKERS: [&str; 7] = ["bot", "spider", "crawl", "headless", "lighthous
 pub(crate) struct Client {
     pub device: Device,
     pub browser: String,
+    /// Version majeure seule : les versions complètes rendraient l'appareil trop identifiable.
+    pub browser_version: String,
     pub os: String,
 }
 
@@ -22,13 +24,15 @@ pub(crate) fn is_bot(user_agent: &str) -> bool {
 
 pub(crate) fn client(user_agent: &str) -> Client {
     let parsed = Parser::new().parse(user_agent);
-    let (name, os, category) = parsed
+    let (name, version, os, category) = parsed
         .as_ref()
-        .map(|result| (result.name, result.os, result.category))
+        .map(|result| (result.name, result.version, result.os, result.category))
         .unwrap_or_default();
+    let browser = browser_family(user_agent, name);
     Client {
         device: device_from_category(category, os),
-        browser: browser_family(user_agent, name).to_string(),
+        browser: browser.to_string(),
+        browser_version: major_version(user_agent, browser, version),
         os: os_family(os).to_string(),
     }
 }
@@ -46,7 +50,10 @@ fn browser_family(user_agent: &str, name: &str) -> &'static str {
     if user_agent.contains("SamsungBrowser") {
         return "Samsung Internet";
     }
-    if user_agent.contains("Edg/") || user_agent.contains("Edge/") || user_agent.contains("EdgA/") {
+    if ["Edg/", "Edge/", "EdgA/", "EdgiOS/"]
+        .iter()
+        .any(|token| user_agent.contains(token))
+    {
         return "Edge";
     }
     if user_agent.contains("OPR/") || user_agent.contains("Opera") {
@@ -61,6 +68,26 @@ fn browser_family(user_agent: &str, name: &str) -> &'static str {
         "Internet Explorer" => "Internet Explorer",
         _ => "Unknown",
     }
+}
+
+/// Lit la version dans le jeton propre à la famille : celle que donne woothee est souvent celle de
+/// Chrome pour les navigateurs qui en dérivent (Edge, Opera, Samsung Internet).
+fn major_version(user_agent: &str, browser: &str, parsed_version: &str) -> String {
+    let tokens: &[&str] = match browser {
+        "Samsung Internet" => &["SamsungBrowser/"],
+        "Edge" => &["Edg/", "EdgA/", "EdgiOS/", "Edge/"],
+        "Opera" => &["OPR/", "OPiOS/"],
+        "Chrome" => &["CriOS/", "Chrome/"],
+        "Firefox" => &["FxiOS/", "Firefox/"],
+        "Safari" => &["Version/"],
+        "Unknown" => return String::new(),
+        _ => &[],
+    };
+    let version = tokens
+        .iter()
+        .find_map(|token| user_agent.split_once(token).map(|(_, rest)| rest))
+        .unwrap_or(parsed_version);
+    version.chars().take_while(char::is_ascii_digit).collect()
 }
 
 fn os_family(os: &str) -> &'static str {
@@ -102,28 +129,34 @@ mod tests {
     fn reduces_agents_to_readable_families() {
         let chrome = client(CHROME_WINDOWS);
         assert_eq!((chrome.browser.as_str(), chrome.os.as_str()), ("Chrome", "Windows"));
+        assert_eq!(chrome.browser_version, "120");
         assert_eq!(chrome.device, Device::Desktop);
 
-        assert_eq!(client(EDGE_WINDOWS).browser, "Edge");
+        let edge = client(EDGE_WINDOWS);
+        assert_eq!((edge.browser.as_str(), edge.browser_version.as_str()), ("Edge", "120"));
 
         let iphone = client(SAFARI_IPHONE);
         assert_eq!((iphone.browser.as_str(), iphone.os.as_str()), ("Safari", "iOS"));
+        assert_eq!(iphone.browser_version, "17");
         assert_eq!(iphone.device, Device::Mobile);
 
         let firefox = client(FIREFOX_MAC);
         assert_eq!((firefox.browser.as_str(), firefox.os.as_str()), ("Firefox", "macOS"));
+        assert_eq!(firefox.browser_version, "121");
 
         let samsung = client(SAMSUNG_ANDROID);
         assert_eq!(
             (samsung.browser.as_str(), samsung.os.as_str()),
             ("Samsung Internet", "Android")
         );
+        assert_eq!(samsung.browser_version, "23");
     }
 
     #[test]
     fn unknown_agent_yields_unknown_values() {
         let unknown = client("curl/8.0");
         assert_eq!(unknown.browser, "Unknown");
+        assert_eq!(unknown.browser_version, "");
         assert_eq!(unknown.os, "Unknown");
         assert_eq!(unknown.device, Device::Unknown);
     }

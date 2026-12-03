@@ -17,6 +17,9 @@ use time::Date;
 
 const SCOPE_TOKEN: &str = "__SCOPE__";
 
+/// Libellé d'une version de navigateur, par exemple « Chrome 131 », partagé par la répartition et le filtre.
+pub(crate) const BROWSER_VERSION: &str = "if(browser_version = '', browser, concat(browser, ' ', browser_version))";
+
 #[derive(Debug, Clone)]
 pub struct Range {
     pub from: Date,
@@ -31,6 +34,10 @@ pub struct Filters {
     pub source: Option<String>,
     pub country: Option<String>,
     pub device: Option<String>,
+    pub browser: Option<String>,
+    /// Navigateur et version majeure, sous la forme « Chrome 131 ».
+    pub browser_version: Option<String>,
+    pub os: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +96,16 @@ pub(crate) fn scoped(client: &Client, sql: &str, scope: &Scope) -> Result<Query>
     if filters.device.is_some() {
         conditions.push("device = {device:String}");
     }
+    if filters.browser.is_some() {
+        conditions.push("browser = {browser:String}");
+    }
+    let browser_version_condition = format!("{BROWSER_VERSION} = {{browser_version:String}}");
+    if filters.browser_version.is_some() {
+        conditions.push(&browser_version_condition);
+    }
+    if filters.os.is_some() {
+        conditions.push("os = {os:String}");
+    }
 
     let mut query = client
         .query(&sql.replace(SCOPE_TOKEN, &conditions.join(" AND ")))
@@ -108,6 +125,15 @@ pub(crate) fn scoped(client: &Client, sql: &str, scope: &Scope) -> Result<Query>
     }
     if let Some(device) = &filters.device {
         query = query.param("device", device);
+    }
+    if let Some(browser) = &filters.browser {
+        query = query.param("browser", browser);
+    }
+    if let Some(browser_version) = &filters.browser_version {
+        query = query.param("browser_version", browser_version);
+    }
+    if let Some(os) = &filters.os {
+        query = query.param("os", os);
     }
     Ok(query)
 }

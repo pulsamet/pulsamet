@@ -33,6 +33,9 @@ const filterLabels: Record<FilterKey, string> = {
     source: 'Source',
     country: 'Pays',
     device: 'Appareil',
+    browser: 'Navigateur',
+    browser_version: 'Version',
+    os: 'Système',
 };
 
 const chips = computed(() =>

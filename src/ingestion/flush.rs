@@ -159,6 +159,7 @@ fn event_row(event: &BufferedEvent, visit: VisitorState, received_at: Timestamp)
         utm_content: visit.utm_content,
         device: device_name(payload.device).to_owned(),
         browser: payload.browser.clone(),
+        browser_version: payload.browser_version.clone(),
         os: payload.os.clone(),
         country: event.country.clone(),
         language: payload.language.clone(),

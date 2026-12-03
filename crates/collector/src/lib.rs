@@ -89,6 +89,9 @@ pub struct NormalizedEvent {
     pub utm_content: String,
     pub device: Device,
     pub browser: String,
+    // Absent des événements mis en tampon avant l'ajout du champ.
+    #[serde(default)]
+    pub browser_version: String,
     pub os: String,
     pub language: String,
     pub props: BTreeMap<String, String>,
@@ -140,6 +143,7 @@ pub fn normalize(raw: RawEvent, ctx: &Context) -> Result<NormalizedEvent, Reject
         utm_content: utm.content,
         device: raw.screen_width.map_or(client.device, device_from_width),
         browser: client.browser,
+        browser_version: client.browser_version,
         os: client.os,
         language: raw.lang.as_deref().map(normalize_language).unwrap_or_default(),
         props,

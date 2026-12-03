@@ -1,10 +1,16 @@
 use crate::error::Result;
 use clickhouse::Client;
 
-const MIGRATIONS: &[(&str, &str)] = &[(
-    "0001_create_events",
-    include_str!("../migrations/0001_create_events.sql"),
-)];
+const MIGRATIONS: &[(&str, &str)] = &[
+    (
+        "0001_create_events",
+        include_str!("../migrations/0001_create_events.sql"),
+    ),
+    (
+        "0002_add_browser_version",
+        include_str!("../migrations/0002_add_browser_version.sql"),
+    ),
+];
 
 const CREATE_TRACKING_TABLE: &str = "CREATE TABLE IF NOT EXISTS pulsamet_migrations (
     name String,

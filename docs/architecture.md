@@ -73,6 +73,7 @@ CREATE TABLE events (
     utm_content String,
     device LowCardinality(String),        -- 'desktop', 'mobile', 'tablet'
     browser LowCardinality(String),
+    browser_version LowCardinality(String),
     os LowCardinality(String),
     country LowCardinality(String),       -- code ISO 3166-1 alpha-2 ou ''
     language LowCardinality(String),

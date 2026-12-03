@@ -62,6 +62,7 @@ pub fn pageview(visit: u128, visitor: u64, path: &str, when: OffsetDateTime) -> 
         utm_content: String::new(),
         device: "desktop".into(),
         browser: "Firefox".into(),
+        browser_version: "121".into(),
         os: "Linux".into(),
         country: "FR".into(),
         language: "fr".into(),
@@ -94,6 +95,13 @@ impl Event {
 
     pub fn device(mut self, device: &str) -> Self {
         self.0.device = device.into();
+        self
+    }
+
+    pub fn browser(mut self, browser: &str, version: &str, os: &str) -> Self {
+        self.0.browser = browser.into();
+        self.0.browser_version = version.into();
+        self.0.os = os.into();
         self
     }
 

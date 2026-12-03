@@ -29,6 +29,7 @@ pub struct EventRow {
     pub utm_content: String,
     pub device: String,
     pub browser: String,
+    pub browser_version: String,
     pub os: String,
     pub country: String,
     pub language: String,

@@ -37,8 +37,9 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope) -> Value {
     let client = clickhouse.client();
 
     let loaded = async {
-        let (browsers, systems, devices, countries, languages) = tokio::try_join!(
+        let (browsers, browser_versions, systems, devices, countries, languages) = tokio::try_join!(
             query::breakdown(client, scope, Dimension::Browser, LIST_LIMIT),
+            query::breakdown(client, scope, Dimension::BrowserVersion, LIST_LIMIT),
             query::breakdown(client, scope, Dimension::Os, LIST_LIMIT),
             query::breakdown(client, scope, Dimension::Device, LIST_LIMIT),
             query::breakdown(client, scope, Dimension::Country, LIST_LIMIT),
@@ -47,6 +48,7 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope) -> Value {
 
         Ok(json!({
             "browsers": dashboard::ranked_json(&browsers),
+            "browserVersions": dashboard::ranked_json(&browser_versions),
             "systems": dashboard::ranked_json(&systems),
             "devices": dashboard::ranked_json(&devices),
             "countries": dashboard::ranked_json(&countries),

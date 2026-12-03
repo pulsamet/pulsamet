@@ -1,4 +1,4 @@
-use super::{Scope, scoped};
+use super::{BROWSER_VERSION, Scope, scoped};
 use crate::error::Result;
 use clickhouse::{Client, Row};
 use serde::Deserialize;
@@ -25,6 +25,7 @@ pub enum Dimension {
     UtmMedium,
     UtmCampaign,
     Browser,
+    BrowserVersion,
     Os,
     Device,
     Country,
@@ -53,6 +54,7 @@ impl Dimension {
             Self::UtmMedium => "utm_medium",
             Self::UtmCampaign => "utm_campaign",
             Self::Browser => "browser",
+            Self::BrowserVersion => BROWSER_VERSION,
             Self::Os => "os",
             Self::Device => "device",
             Self::Country => "country",

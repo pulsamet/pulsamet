@@ -9,7 +9,7 @@ Pour chaque événement (vue de page ou événement personnalisé) :
 - Identifiant du site, identifiant de l'événement (UUID aléatoire), heure de réception.
 - Domaine et chemin de la page (sans paramètres de requête ni fragment).
 - Domaine du référent (pas l'URL complète) et paramètres `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`.
-- Type d'appareil (déduit de la largeur d'écran ou du user-agent), navigateur, système d'exploitation, langue du navigateur.
+- Type d'appareil (déduit de la largeur d'écran ou du user-agent), navigateur et sa version majeure (par exemple « Chrome 131 »), système d'exploitation, langue du navigateur.
 - Pays, déterminé par l'en-tête d'un CDN de confiance ou par la base de géolocalisation locale (DB-IP intégrée par défaut). Ni la région ni la ville ne sont conservées.
 - Pour un événement personnalisé : son nom et ses propriétés (20 au maximum, valeurs ressemblant à une adresse e-mail rejetées).
 - Une clé visiteur (voir ci-dessous) et un identifiant de visite.
@@ -17,7 +17,7 @@ Pour chaque événement (vue de page ou événement personnalisé) :
 ## Données non collectées
 
 - L'adresse IP n'est jamais stockée par Pulsamet, ni en base ni dans ClickHouse. Elle sert uniquement, en mémoire, au calcul de la clé visiteur et à la recherche du pays.
-- Le user-agent brut n'est pas stocké : seuls le navigateur, le système et le type d'appareil le sont.
+- Le user-agent brut n'est pas stocké : seuls le navigateur, sa version majeure, le système et le type d'appareil le sont. Les versions complètes (« 131.0.6778.86 ») et les modèles d'appareil sont écartés, car ils rendraient un visiteur trop identifiable.
 - Aucun cookie, aucun stockage navigateur pour identifier un visiteur. (Le script lit seulement la clé `pulsamet:ignore` de `localStorage`, que vous définissez vous-même pour exclure vos visites.)
 - Pas de suivi d'un site à l'autre : la clé dépend de l'identifiant du site.
 

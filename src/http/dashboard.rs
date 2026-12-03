@@ -50,6 +50,9 @@ pub struct DashboardQuery {
     source: Option<String>,
     country: Option<String>,
     device: Option<String>,
+    browser: Option<String>,
+    browser_version: Option<String>,
+    os: Option<String>,
     event: Option<String>,
 }
 
@@ -77,12 +80,18 @@ impl Dashboard {
             source: query.source,
             country: query.country,
             device: query.device,
+            browser: query.browser,
+            browser_version: query.browser_version,
+            os: query.os,
         };
         let filters_json = json!({
             "page": filters.page,
             "source": filters.source,
             "country": filters.country,
             "device": filters.device,
+            "browser": filters.browser,
+            "browser_version": filters.browser_version,
+            "os": filters.os,
         });
 
         let scope = |from: Date, to: Date| -> laravel::Result<Scope> {

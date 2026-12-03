@@ -21,8 +21,14 @@ defineProps<{
     <StatsBoundary name="stats" :value="stats">
         <template #default="{ data }">
             <div class="grid gap-6 md:grid-cols-2">
-                <BreakdownTable title="Navigateurs" label="Navigateur" :rows="data.browsers" />
-                <BreakdownTable title="Systèmes d'exploitation" label="Système" :rows="data.systems" />
+                <BreakdownTable title="Navigateurs" label="Navigateur" :rows="data.browsers" filter-key="browser" />
+                <BreakdownTable
+                    title="Versions des navigateurs"
+                    label="Version"
+                    :rows="data.browserVersions"
+                    filter-key="browser_version"
+                />
+                <BreakdownTable title="Systèmes d'exploitation" label="Système" :rows="data.systems" filter-key="os" />
                 <BreakdownTable title="Appareils" label="Appareil" :rows="data.devices" filter-key="device" />
                 <BreakdownTable
                     title="Pays"

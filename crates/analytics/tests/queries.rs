@@ -207,6 +207,35 @@ async fn source_breakdown_labels_empty_referrers_as_direct() {
 }
 
 #[tokio::test]
+async fn browser_versions_are_ranked_and_filterable() {
+    with_database(|client| async move {
+        let events = rows(vec![
+            pageview(1, 10, "/", at(15, 10, 0, 0)).browser("Chrome", "131", "Windows"),
+            pageview(2, 20, "/", at(15, 10, 0, 0)).browser("Chrome", "131", "macOS"),
+            pageview(3, 30, "/", at(15, 10, 0, 0)).browser("Chrome", "120", "Windows"),
+            pageview(4, 40, "/", at(15, 10, 0, 0)).browser("Unknown", "", "Unknown"),
+        ]);
+        insert_events(&client, &events).await.unwrap();
+
+        let versions = breakdown(&client, &scope(15, 15, "UTC"), Dimension::BrowserVersion, 10)
+            .await
+            .unwrap();
+        let versions: Vec<_> = versions.iter().map(|r| (r.value.as_str(), r.visitors)).collect();
+        assert_eq!(versions, [("Chrome 131", 2), ("Chrome 120", 1), ("Unknown", 1)]);
+
+        let mut filtered = scope(15, 15, "UTC");
+        filtered.filters.browser_version = Some("Chrome 131".into());
+        filtered.filters.os = Some("Windows".into());
+        assert_eq!(summary(&client, &filtered).await.unwrap().visits, 1);
+
+        let mut by_browser = scope(15, 15, "UTC");
+        by_browser.filters.browser = Some("Chrome".into());
+        assert_eq!(summary(&client, &by_browser).await.unwrap().visits, 3);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn timeseries_fills_empty_days_and_hours() {
     with_database(|client| async move {
         insert_events(&client, &reference_events()).await.unwrap();

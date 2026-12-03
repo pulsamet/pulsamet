@@ -67,6 +67,7 @@ impl<'a> Seed<'a> {
             utm_content: String::new(),
             device: "desktop".to_owned(),
             browser: "Firefox".to_owned(),
+            browser_version: "121".to_owned(),
             os: "Linux".to_owned(),
             country: "FR".to_owned(),
             language: "fr".to_owned(),
@@ -219,6 +220,48 @@ async fn a_filter_restricts_every_figure(app: Application) -> laravel::Result<()
         .await
         .equals("stats.summary.current.pageviews", 2)
         .has_count("stats.pages", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_audience_can_be_narrowed_to_a_browser_version(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    Seed::new(&site)
+        .pageview(1, "/", "2026-03-10T08:00:00Z")
+        .pageview(2, "/", "2026-03-10T09:00:00Z")
+        .event(3, "pageview", "pageview", "/", "2026-03-10T10:00:00Z", |row| {
+            row.browser = "Chrome".to_owned();
+            row.browser_version = "131".to_owned();
+        })
+        .insert(&clickhouse)
+        .await;
+    let user = owner(&site).await?;
+
+    app.get(format!("/sites/{}/audience?period=today", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .equals("stats.browserVersions.0.value", "Firefox 121")
+        .equals("stats.browserVersions.1.value", "Chrome 131");
+
+    app.get(format!(
+        "/sites/{}/audience?period=today&browser_version=Chrome%20131",
+        site.id
+    ))
+    .acting_as(&user)
+    .await
+    .assert_inertia()
+    .equals("filters.browser_version", "Chrome 131")
+    .load_deferred_props()
+    .await
+    .has_count("stats.browsers", 1)
+    .equals("stats.browsers.0.value", "Chrome");
 
     Ok(())
 }
