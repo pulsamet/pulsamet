@@ -77,6 +77,11 @@ services:
             CLICKHOUSE_DB: pulsamet
         volumes:
             - clickhouse:/var/lib/clickhouse
+        configs:
+            - source: clickhouse-server
+              target: /etc/clickhouse-server/config.d/pulsamet.xml
+            - source: clickhouse-profile
+              target: /etc/clickhouse-server/users.d/pulsamet.xml
         ulimits:
             nofile: { soft: 262144, hard: 262144 }
         healthcheck:
@@ -88,3 +93,62 @@ services:
 volumes:
     postgres:
     clickhouse:
+
+# Réglages pour une petite instance. Par défaut, ClickHouse journalise sa propre activité en continu
+# (bien plus de lignes que les événements eux-mêmes) et prépare des centaines de threads : environ
+# 700 Mo de mémoire et un CPU occupé au repos. Les seuils de mutation suivent la taille réduite du
+# pool, sans quoi les DELETE (suppression d'un site, des sessions de 0 s) ne pourraient plus partir.
+configs:
+    clickhouse-server:
+        content: |
+            <clickhouse>
+                <logger><level>warning</level></logger>
+                <max_server_memory_usage>1073741824</max_server_memory_usage>
+                <mark_cache_size>134217728</mark_cache_size>
+                <index_mark_cache_size>33554432</index_mark_cache_size>
+                <uncompressed_cache_size>16777216</uncompressed_cache_size>
+                <index_uncompressed_cache_size>16777216</index_uncompressed_cache_size>
+                <max_thread_pool_free_size>16</max_thread_pool_free_size>
+                <background_pool_size>2</background_pool_size>
+                <background_schedule_pool_size>16</background_schedule_pool_size>
+                <background_common_pool_size>2</background_common_pool_size>
+                <background_fetches_pool_size>1</background_fetches_pool_size>
+                <background_move_pool_size>1</background_move_pool_size>
+                <background_buffer_flush_schedule_pool_size>1</background_buffer_flush_schedule_pool_size>
+                <background_distributed_schedule_pool_size>1</background_distributed_schedule_pool_size>
+                <background_message_broker_schedule_pool_size>1</background_message_broker_schedule_pool_size>
+                <merge_tree>
+                    <number_of_free_entries_in_pool_to_execute_mutation>2</number_of_free_entries_in_pool_to_execute_mutation>
+                    <number_of_free_entries_in_pool_to_lower_max_size_of_merge>1</number_of_free_entries_in_pool_to_lower_max_size_of_merge>
+                    <number_of_free_entries_in_pool_to_execute_optimize_entire_partition>2</number_of_free_entries_in_pool_to_execute_optimize_entire_partition>
+                </merge_tree>
+                <asynchronous_metric_log remove="1"/>
+                <metric_log remove="1"/>
+                <latency_log remove="1"/>
+                <query_metric_log remove="1"/>
+                <trace_log remove="1"/>
+                <text_log remove="1"/>
+                <query_log remove="1"/>
+                <query_thread_log remove="1"/>
+                <query_views_log remove="1"/>
+                <part_log remove="1"/>
+                <processors_profile_log remove="1"/>
+                <session_log remove="1"/>
+                <opentelemetry_span_log remove="1"/>
+                <asynchronous_insert_log remove="1"/>
+                <backup_log remove="1"/>
+                <s3queue_log remove="1"/>
+                <blob_storage_log remove="1"/>
+            </clickhouse>
+    clickhouse-profile:
+        content: |
+            <clickhouse>
+                <profiles>
+                    <default>
+                        <max_threads>2</max_threads>
+                        <log_queries>0</log_queries>
+                        <query_profiler_real_time_period_ns>0</query_profiler_real_time_period_ns>
+                        <query_profiler_cpu_time_period_ns>0</query_profiler_cpu_time_period_ns>
+                    </default>
+                </profiles>
+            </clickhouse>
