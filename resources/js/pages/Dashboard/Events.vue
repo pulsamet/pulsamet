@@ -49,42 +49,47 @@ function propertyValue(occurrenceProps: { key: string; value: string }[], key: s
                         <p v-if="!data.events.length" class="py-8 text-center text-sm text-muted-foreground">
                             Aucun événement personnalisé sur cette période.
                         </p>
-                        <Table v-else>
-                            <TableHeader>
-                                <TableRow class="hover:bg-transparent">
-                                    <TableHead>Événement</TableHead>
-                                    <TableHead class="text-right">Occurrences</TableHead>
-                                    <TableHead class="text-right">Visiteurs</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                <TableRow
-                                    v-for="item in data.events"
-                                    :key="item.name"
-                                    :class="item.name === event ? 'bg-primary/5' : ''"
-                                >
-                                    <TableCell class="max-w-0 truncate">
-                                        <Link
-                                            :href="urlWith(page.url, { event: item.name })"
-                                            preserve-scroll
-                                            :aria-current="item.name === event ? 'true' : undefined"
-                                            :class="[
-                                                'hover:text-primary',
-                                                item.name === event ? 'font-medium text-primary' : '',
-                                            ]"
-                                        >
-                                            {{ item.name }}
-                                        </Link>
-                                    </TableCell>
-                                    <TableCell class="text-right tabular-nums">
-                                        {{ formatNumber(item.occurrences) }}
-                                    </TableCell>
-                                    <TableCell class="text-right tabular-nums">
-                                        {{ formatNumber(item.visitors) }}
-                                    </TableCell>
-                                </TableRow>
-                            </TableBody>
-                        </Table>
+                        <div
+                            v-else
+                            class="max-h-100 overflow-auto overscroll-contain [&>[data-slot=table-container]]:overflow-visible"
+                        >
+                            <Table>
+                                <TableHeader class="sticky top-0 z-10 bg-card">
+                                    <TableRow class="hover:bg-transparent">
+                                        <TableHead>Événement</TableHead>
+                                        <TableHead class="text-right">Occurrences</TableHead>
+                                        <TableHead class="text-right">Visiteurs</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    <TableRow
+                                        v-for="item in data.events"
+                                        :key="item.name"
+                                        :class="item.name === event ? 'bg-primary/5' : ''"
+                                    >
+                                        <TableCell class="max-w-0 truncate">
+                                            <Link
+                                                :href="urlWith(page.url, { event: item.name })"
+                                                preserve-scroll
+                                                :aria-current="item.name === event ? 'true' : undefined"
+                                                :class="[
+                                                    'hover:text-primary',
+                                                    item.name === event ? 'font-medium text-primary' : '',
+                                                ]"
+                                            >
+                                                {{ item.name }}
+                                            </Link>
+                                        </TableCell>
+                                        <TableCell class="text-right tabular-nums">
+                                            {{ formatNumber(item.occurrences) }}
+                                        </TableCell>
+                                        <TableCell class="text-right tabular-nums">
+                                            {{ formatNumber(item.visitors) }}
+                                        </TableCell>
+                                    </TableRow>
+                                </TableBody>
+                            </Table>
+                        </div>
                     </CardContent>
                 </Card>
 
@@ -127,9 +132,12 @@ function propertyValue(occurrenceProps: { key: string; value: string }[], key: s
                                 >
                                     Aucune occurrence sur cette période.
                                 </p>
-                                <div v-else class="overflow-x-auto">
+                                <div
+                                    v-else
+                                    class="max-h-100 overflow-auto overscroll-contain [&>[data-slot=table-container]]:overflow-visible"
+                                >
                                     <Table>
-                                        <TableHeader>
+                                        <TableHeader class="sticky top-0 z-10 bg-card">
                                             <TableRow class="hover:bg-transparent">
                                                 <TableHead class="whitespace-nowrap">Date</TableHead>
                                                 <TableHead>Page</TableHead>

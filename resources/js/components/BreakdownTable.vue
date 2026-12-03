@@ -61,57 +61,59 @@ function width(row: RankedRow): string {
             Aucune donnée sur cette période.
         </p>
 
-        <table v-else class="mb-3 w-full text-sm">
-            <thead>
-                <tr class="text-xs text-muted-foreground">
-                    <th scope="col" class="py-2 pl-5 text-left font-normal">{{ label }}</th>
-                    <th
-                        v-for="(column, index) in columns"
-                        :key="column"
-                        scope="col"
-                        :class="[
-                            'pl-6 text-right font-normal whitespace-nowrap',
-                            index === columns.length - 1 && 'pr-5',
-                        ]"
-                    >
-                        {{ columnLabels[column] }}
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr v-for="row in rows" :key="row.value" class="group">
-                    <td class="w-full max-w-0 py-0.5 pl-3">
-                        <div class="relative flex h-8 items-center rounded-md">
-                            <span
-                                class="absolute inset-y-0 left-0 rounded-md bg-primary/10 transition-colors group-hover:bg-primary/15"
-                                :style="{ width: width(row) }"
-                                aria-hidden="true"
-                            />
-                            <Link
-                                v-if="href(row)"
-                                :href="href(row) ?? ''"
-                                preserve-scroll
-                                class="relative truncate px-2 hover:underline hover:underline-offset-2"
-                                :title="`Filtrer sur ${display(row.value)}`"
-                            >
-                                {{ display(row.value) }}
-                            </Link>
-                            <span v-else class="relative truncate px-2">{{ display(row.value) }}</span>
-                        </div>
-                    </td>
-                    <td
-                        v-for="(column, index) in columns"
-                        :key="column"
-                        :class="[
-                            'pl-6 text-right whitespace-nowrap tabular-nums',
-                            index === columns.length - 1 && 'pr-5',
-                            index === 0 ? 'font-medium' : 'text-muted-foreground',
-                        ]"
-                    >
-                        {{ formatNumber(row[column]) }}
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+        <div v-else class="mb-3 max-h-100 overflow-y-auto overscroll-contain">
+            <table class="w-full text-sm">
+                <thead class="sticky top-0 z-10 bg-card">
+                    <tr class="text-xs text-muted-foreground">
+                        <th scope="col" class="py-2 pl-5 text-left font-normal">{{ label }}</th>
+                        <th
+                            v-for="(column, index) in columns"
+                            :key="column"
+                            scope="col"
+                            :class="[
+                                'pl-6 text-right font-normal whitespace-nowrap',
+                                index === columns.length - 1 && 'pr-5',
+                            ]"
+                        >
+                            {{ columnLabels[column] }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="row in rows" :key="row.value" class="group">
+                        <td class="w-full max-w-0 py-0.5 pl-3">
+                            <div class="relative flex h-8 items-center rounded-md">
+                                <span
+                                    class="absolute inset-y-0 left-0 rounded-md bg-primary/10 transition-colors group-hover:bg-primary/15"
+                                    :style="{ width: width(row) }"
+                                    aria-hidden="true"
+                                />
+                                <Link
+                                    v-if="href(row)"
+                                    :href="href(row) ?? ''"
+                                    preserve-scroll
+                                    class="relative truncate px-2 hover:underline hover:underline-offset-2"
+                                    :title="`Filtrer sur ${display(row.value)}`"
+                                >
+                                    {{ display(row.value) }}
+                                </Link>
+                                <span v-else class="relative truncate px-2">{{ display(row.value) }}</span>
+                            </div>
+                        </td>
+                        <td
+                            v-for="(column, index) in columns"
+                            :key="column"
+                            :class="[
+                                'pl-6 text-right whitespace-nowrap tabular-nums',
+                                index === columns.length - 1 && 'pr-5',
+                                index === 0 ? 'font-medium' : 'text-muted-foreground',
+                            ]"
+                        >
+                            {{ formatNumber(row[column]) }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     </section>
 </template>
