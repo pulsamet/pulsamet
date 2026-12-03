@@ -2,6 +2,7 @@ import inertia from '@inertiajs/vite';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import laravel from 'laravel-vite-plugin';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
@@ -30,6 +31,9 @@ export default defineConfig({
         }),
         tailwindcss(),
     ]),
+    resolve: {
+        alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) },
+    },
     server: {
         host: 'localhost',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.

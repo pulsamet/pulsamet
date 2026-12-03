@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import BreakdownTable from '../../components/BreakdownTable.vue';
-import DashboardHeader from '../../components/DashboardHeader.vue';
-import StatsBoundary from '../../components/StatsBoundary.vue';
-import AppLayout from '../../layouts/AppLayout.vue';
-import type { DashboardFilters, DashboardPeriod, DashboardSite, PagesStats, Unavailable } from '../../types/dashboard';
+import BreakdownTable from '@/components/BreakdownTable.vue';
+import DashboardHeader from '@/components/DashboardHeader.vue';
+import StatsBoundary from '@/components/StatsBoundary.vue';
+import AppLayout from '@/layouts/AppLayout.vue';
+import type { DashboardFilters, DashboardPeriod, DashboardSite, PagesStats, Unavailable } from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import EmptyState from '@/components/EmptyState.vue';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import AppLayout from '@/layouts/AppLayout.vue';
 import { Link } from '@inertiajs/vue3';
-import AppButton from '../../components/AppButton.vue';
-import AppCard from '../../components/AppCard.vue';
-import EmptyState from '../../components/EmptyState.vue';
-import AppLayout from '../../layouts/AppLayout.vue';
+import { Plus } from '@lucide/vue';
 
 defineOptions({ layout: AppLayout });
 
@@ -21,9 +22,11 @@ function formatLastEvent(value: string | null, timeZone: string) {
 </script>
 
 <template>
-    <div class="mb-6 flex items-center justify-between gap-4">
+    <div class="flex items-center justify-between gap-4">
         <h1 class="text-2xl font-semibold">Sites</h1>
-        <AppButton v-if="sites.length" href="/sites/create">Ajouter un site</AppButton>
+        <Button v-if="sites.length" as-child>
+            <Link href="/sites/create"><Plus /> Ajouter un site</Link>
+        </Button>
     </div>
 
     <EmptyState
@@ -31,24 +34,26 @@ function formatLastEvent(value: string | null, timeZone: string) {
         title="Aucun site pour le moment"
         description="Ajoutez votre premier site pour commencer à mesurer son audience."
     >
-        <AppButton href="/sites/create">Ajouter un site</AppButton>
+        <Button as-child>
+            <Link href="/sites/create"><Plus /> Ajouter un site</Link>
+        </Button>
     </EmptyState>
 
     <ul v-else class="space-y-3">
         <li v-for="site in sites" :key="site.id">
-            <AppCard>
-                <div class="flex items-center justify-between gap-4">
+            <Card class="transition hover:ring-primary/50">
+                <CardContent class="flex items-center justify-between gap-4">
                     <div class="min-w-0">
-                        <Link :href="`/sites/${site.id}/edit`" class="font-medium hover:text-accent">{{
+                        <Link :href="`/sites/${site.id}/edit`" class="font-medium hover:text-primary">{{
                             site.name
                         }}</Link>
-                        <p class="truncate text-sm text-muted">{{ site.domain }}</p>
+                        <p class="truncate text-sm text-muted-foreground">{{ site.domain }}</p>
                     </div>
-                    <p class="shrink-0 text-right text-xs text-muted">
+                    <p class="shrink-0 text-right text-xs text-muted-foreground">
                         {{ formatLastEvent(site.lastEventAt, site.timezone) }}
                     </p>
-                </div>
-            </AppCard>
+                </CardContent>
+            </Card>
         </li>
     </ul>
 </template>

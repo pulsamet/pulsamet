@@ -1,17 +1,19 @@
 <script setup lang="ts">
+import FormField from '@/components/FormField.vue';
+import { Button } from '@/components/ui/button';
+import GuestLayout from '@/layouts/GuestLayout.vue';
 import { Form, Link } from '@inertiajs/vue3';
-import AppButton from '../../components/AppButton.vue';
-import FormField from '../../components/FormField.vue';
-import GuestLayout from '../../layouts/GuestLayout.vue';
 
 defineOptions({ layout: GuestLayout });
 </script>
 
 <template>
-    <h1 class="text-xl font-semibold">Mot de passe oublié</h1>
-    <p class="mt-1 mb-6 text-sm text-muted">
-        Saisissez votre adresse e-mail pour recevoir un lien de réinitialisation.
-    </p>
+    <div class="mb-6 space-y-1">
+        <h1 class="text-xl font-semibold">Mot de passe oublié</h1>
+        <p class="text-sm text-muted-foreground">
+            Saisissez votre adresse e-mail pour recevoir un lien de réinitialisation.
+        </p>
+    </div>
 
     <Form action="/forgot-password" method="post" class="space-y-5" #default="{ errors, processing }">
         <FormField
@@ -22,10 +24,10 @@ defineOptions({ layout: GuestLayout });
             :error="errors.email"
             required
         />
-        <AppButton type="submit" class="w-full" :loading="processing">Envoyer le lien</AppButton>
+        <Button type="submit" class="w-full" :disabled="processing">Envoyer le lien</Button>
     </Form>
 
-    <p class="mt-6 text-center text-sm text-muted">
+    <p class="mt-6 text-center text-sm text-muted-foreground">
         <Link href="/login" class="hover:text-foreground">Retour à la connexion</Link>
     </p>
 </template>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button';
+import { Check, Copy } from '@lucide/vue';
 import { ref } from 'vue';
 
 const props = defineProps<{ code: string }>();
@@ -15,14 +17,11 @@ async function copy() {
 <template>
     <div class="relative">
         <pre
-            class="rounded-lg border border-border bg-background p-4 pr-20 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
+            class="rounded-lg border bg-background p-4 pr-24 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
         ><code>{{ code }}</code></pre>
-        <button
-            type="button"
-            class="absolute top-2 right-2 rounded-md border border-border bg-surface px-2 py-1 text-xs text-muted transition hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            @click="copy"
-        >
+        <Button type="button" variant="outline" size="xs" class="absolute top-2 right-2" @click="copy">
+            <component :is="copied ? Check : Copy" />
             {{ copied ? 'Copié' : 'Copier' }}
-        </button>
+        </Button>
     </div>
 </template>

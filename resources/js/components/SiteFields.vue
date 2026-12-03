@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import FormField from '@/components/FormField.vue';
+import type { SiteFormValues } from '@/types';
 import { computed } from 'vue';
-import type { SiteFormValues } from '../types';
-import FormField from './FormField.vue';
 
 const props = defineProps<{ site: SiteFormValues; errors: Partial<Record<string, string>> }>();
 

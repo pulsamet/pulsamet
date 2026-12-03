@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="T extends object">
 import { Deferred } from '@inertiajs/vue3';
-import type { Unavailable } from '../types/dashboard';
-import SkeletonBlock from './SkeletonBlock.vue';
-import UnavailableNotice from './UnavailableNotice.vue';
+import SkeletonBlock from '@/components/SkeletonBlock.vue';
+import UnavailableNotice from '@/components/UnavailableNotice.vue';
+import type { Unavailable } from '@/types/dashboard';
 
 defineProps<{ name: string; value: T | Unavailable | undefined }>();
 

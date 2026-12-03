@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 
-const props = withDefaults(
+withDefaults(
     defineProps<{
         label: string;
         name: string;
@@ -27,33 +30,35 @@ const props = withDefaults(
         options: () => [],
     },
 );
-
-const controlClasses = computed(() => [
-    'block w-full rounded-lg border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/60',
-    'focus:outline-none focus:ring-2 focus:ring-accent read-only:text-muted',
-    props.error ? 'border-danger' : 'border-border',
-]);
 </script>
 
 <template>
-    <div class="space-y-1.5">
-        <label :for="name" class="block text-sm font-medium">{{ label }}</label>
+    <Field :data-invalid="error ? true : undefined">
+        <FieldLabel :for="name">{{ label }}</FieldLabel>
 
-        <textarea
+        <Textarea
             v-if="type === 'textarea'"
             :id="name"
             :name="name"
             :rows="rows"
             :readonly="readonly"
-            :class="[controlClasses, 'font-mono']"
-            :value="defaultValue"
+            :aria-invalid="error ? true : undefined"
+            class="font-mono read-only:text-muted-foreground"
+            :default-value="defaultValue"
         />
-        <select v-else-if="type === 'select'" :id="name" :name="name" :class="controlClasses">
-            <option v-for="option in options" :key="option" :value="option" :selected="option === defaultValue">
+        <NativeSelect
+            v-else-if="type === 'select'"
+            :id="name"
+            :name="name"
+            class="w-full"
+            :aria-invalid="error ? true : undefined"
+            :model-value="defaultValue"
+        >
+            <NativeSelectOption v-for="option in options" :key="option" :value="option">
                 {{ option }}
-            </option>
-        </select>
-        <input
+            </NativeSelectOption>
+        </NativeSelect>
+        <Input
             v-else
             :id="name"
             :name="name"
@@ -61,11 +66,12 @@ const controlClasses = computed(() => [
             :autocomplete="autocomplete"
             :required="required"
             :readonly="readonly"
-            :class="controlClasses"
-            :value="defaultValue"
+            :aria-invalid="error ? true : undefined"
+            class="read-only:text-muted-foreground"
+            :default-value="defaultValue"
         />
 
-        <p v-if="hint" class="text-xs text-muted">{{ hint }}</p>
-        <p v-if="error" class="text-xs text-danger" role="alert">{{ error }}</p>
-    </div>
+        <FieldDescription v-if="hint">{{ hint }}</FieldDescription>
+        <FieldError v-if="error">{{ error }}</FieldError>
+    </Field>
 </template>

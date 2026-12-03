@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { Link, usePoll } from '@inertiajs/vue3';
+import { Info } from '@lucide/vue';
 import { ref } from 'vue';
-import AppCard from '../../components/AppCard.vue';
-import BreakdownTable from '../../components/BreakdownTable.vue';
-import DashboardHeader from '../../components/DashboardHeader.vue';
-import LineChart from '../../components/LineChart.vue';
-import StatCard from '../../components/StatCard.vue';
-import StatsBoundary from '../../components/StatsBoundary.vue';
-import AppLayout from '../../layouts/AppLayout.vue';
-import { changeBetween, formatDuration, formatNumber, formatPercent } from '../../lib/format';
+import BreakdownTable from '@/components/BreakdownTable.vue';
+import DashboardHeader from '@/components/DashboardHeader.vue';
+import LineChart from '@/components/LineChart.vue';
+import StatCard from '@/components/StatCard.vue';
+import StatsBoundary from '@/components/StatsBoundary.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { changeBetween, formatDuration, formatNumber, formatPercent } from '@/lib/format';
 import type {
     DashboardFilters,
     DashboardPeriod,
@@ -16,7 +19,7 @@ import type {
     Metric,
     OverviewStats,
     Unavailable,
-} from '../../types/dashboard';
+} from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
 
@@ -44,17 +47,16 @@ function metricLabel(key: Metric): string {
 <template>
     <DashboardHeader :site="site" title="Vue d'ensemble" :period="period" :filters="filters" />
 
-    <div
-        v-if="site.lastEventAt === null"
-        class="mb-6 rounded-lg border border-accent/40 bg-accent/10 px-4 py-3 text-sm"
-        role="status"
-    >
-        Aucun événement reçu pour le moment.
-        <Link :href="`/sites/${site.id}/edit`" class="font-medium text-accent hover:underline">
-            Consultez les instructions d'installation
-        </Link>
-        pour commencer la collecte.
-    </div>
+    <Alert v-if="site.lastEventAt === null" role="status">
+        <Info />
+        <AlertDescription>
+            Aucun événement reçu pour le moment.
+            <Link :href="`/sites/${site.id}/edit`" class="font-medium text-primary hover:underline">
+                Consultez les instructions d'installation
+            </Link>
+            pour commencer la collecte.
+        </AlertDescription>
+    </Alert>
 
     <StatsBoundary name="stats" :value="stats">
         <template #default="{ data }">
@@ -99,36 +101,27 @@ function metricLabel(key: Metric): string {
                     />
                 </div>
 
-                <AppCard>
-                    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="text-base font-semibold">Fréquentation</h2>
-                        <div class="flex gap-1" role="tablist" aria-label="Indicateur affiché">
-                            <button
-                                v-for="item in metrics"
-                                :key="item.key"
-                                type="button"
-                                role="tab"
-                                :aria-selected="metric === item.key"
-                                :class="[
-                                    'rounded-lg px-3 py-1 text-xs transition',
-                                    metric === item.key
-                                        ? 'bg-accent/15 text-foreground'
-                                        : 'text-muted hover:text-foreground',
-                                ]"
-                                @click="metric = item.key"
-                            >
-                                {{ item.label }}
-                            </button>
-                        </div>
-                    </div>
-                    <LineChart
-                        :current="data.timeseries.current"
-                        :previous="data.timeseries.previous"
-                        :metric="metric"
-                        :metric-label="metricLabel(metric)"
-                        :interval="period.interval"
-                    />
-                </AppCard>
+                <Card>
+                    <CardHeader class="flex flex-wrap items-center justify-between gap-2">
+                        <CardTitle>Fréquentation</CardTitle>
+                        <Tabs v-model="metric">
+                            <TabsList aria-label="Indicateur affiché">
+                                <TabsTrigger v-for="item in metrics" :key="item.key" :value="item.key">
+                                    {{ item.label }}
+                                </TabsTrigger>
+                            </TabsList>
+                        </Tabs>
+                    </CardHeader>
+                    <CardContent>
+                        <LineChart
+                            :current="data.timeseries.current"
+                            :previous="data.timeseries.previous"
+                            :metric="metric"
+                            :metric-label="metricLabel(metric)"
+                            :interval="period.interval"
+                        />
+                    </CardContent>
+                </Card>
 
                 <div class="grid gap-6 md:grid-cols-2">
                     <BreakdownTable

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { formatBucket, formatNumber } from '../lib/format';
-import type { Metric, SeriesPoint } from '../types/dashboard';
+import { formatBucket, formatNumber } from '@/lib/format';
+import type { Metric, SeriesPoint } from '@/types/dashboard';
 
 const props = defineProps<{
     current: SeriesPoint[];
@@ -107,14 +107,20 @@ const tooltip = computed(() => {
         >
             <defs>
                 <linearGradient id="line-area" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.35" />
-                    <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0" />
+                    <stop offset="0%" stop-color="var(--chart-1)" stop-opacity="0.35" />
+                    <stop offset="100%" stop-color="var(--chart-1)" stop-opacity="0" />
                 </linearGradient>
             </defs>
 
             <g v-for="tick in yTicks" :key="tick">
-                <line :x1="margin.left" :x2="width - margin.right" :y1="y(tick)" :y2="y(tick)" stroke="#27272a" />
-                <text :x="margin.left - 8" :y="y(tick) + 4" text-anchor="end" font-size="11" fill="#a1a1aa">
+                <line :x1="margin.left" :x2="width - margin.right" :y1="y(tick)" :y2="y(tick)" stroke="var(--border)" />
+                <text
+                    :x="margin.left - 8"
+                    :y="y(tick) + 4"
+                    text-anchor="end"
+                    font-size="11"
+                    fill="var(--muted-foreground)"
+                >
                     {{ formatNumber(Math.round(tick)) }}
                 </text>
             </g>
@@ -126,7 +132,7 @@ const tooltip = computed(() => {
                 :y="height - 8"
                 :text-anchor="label.position === 0 ? 'start' : label.position === current.length - 1 ? 'end' : 'middle'"
                 font-size="11"
-                fill="#a1a1aa"
+                fill="var(--muted-foreground)"
             >
                 {{ label.text }}
             </text>
@@ -135,12 +141,12 @@ const tooltip = computed(() => {
             <path
                 :d="previousPath"
                 fill="none"
-                stroke="#a1a1aa"
+                stroke="var(--muted-foreground)"
                 stroke-width="1.5"
                 stroke-dasharray="4 4"
                 opacity="0.7"
             />
-            <path :d="currentPath" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linejoin="round" />
+            <path :d="currentPath" fill="none" stroke="var(--chart-1)" stroke-width="2" stroke-linejoin="round" />
 
             <g v-if="tooltip && hovered !== null">
                 <line
@@ -148,10 +154,10 @@ const tooltip = computed(() => {
                     :x2="x(hovered, current.length)"
                     :y1="margin.top"
                     :y2="margin.top + plotHeight"
-                    stroke="#a1a1aa"
+                    stroke="var(--muted-foreground)"
                     stroke-dasharray="2 3"
                 />
-                <circle :cx="x(hovered, current.length)" :cy="y(values[hovered] ?? 0)" r="4" fill="#8b5cf6" />
+                <circle :cx="x(hovered, current.length)" :cy="y(values[hovered] ?? 0)" r="4" fill="var(--chart-1)" />
             </g>
 
             <rect
@@ -171,17 +177,19 @@ const tooltip = computed(() => {
             :style="{ left: `clamp(80px, ${tooltip.left}%, calc(100% - 80px))` }"
         >
             <p class="font-medium text-foreground">{{ tooltip.current.label }}</p>
-            <p class="text-accent tabular-nums">{{ metricLabel }} : {{ formatNumber(tooltip.current.value) }}</p>
+            <p class="text-chart-1 tabular-nums">{{ metricLabel }} : {{ formatNumber(tooltip.current.value) }}</p>
             <template v-if="tooltip.previous">
-                <p class="mt-1 text-muted">{{ tooltip.previous.label }}</p>
-                <p class="text-muted tabular-nums">{{ metricLabel }} : {{ formatNumber(tooltip.previous.value) }}</p>
+                <p class="mt-1 text-muted-foreground">{{ tooltip.previous.label }}</p>
+                <p class="text-muted-foreground tabular-nums">
+                    {{ metricLabel }} : {{ formatNumber(tooltip.previous.value) }}
+                </p>
             </template>
         </div>
 
-        <div class="mt-2 flex items-center gap-4 text-xs text-muted">
-            <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-accent" />Période</span>
+        <div class="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
+            <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-chart-1" />Période</span>
             <span class="flex items-center gap-1.5"
-                ><span class="h-0.5 w-4 border-t border-dashed border-muted" />Période précédente</span
+                ><span class="h-0.5 w-4 border-t border-dashed border-muted-foreground" />Période précédente</span
             >
         </div>
     </div>

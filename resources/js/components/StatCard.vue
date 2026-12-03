@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { formatChange } from '../lib/format';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatChange } from '@/lib/format';
 
 const props = withDefaults(
     defineProps<{
@@ -14,20 +15,24 @@ const props = withDefaults(
 
 const tone = computed(() => {
     if (props.change === undefined || props.change === null || props.change === 0) {
-        return 'text-muted';
+        return 'text-muted-foreground';
     }
 
-    return props.change > 0 !== props.lowerIsBetter ? 'text-success' : 'text-danger';
+    return props.change > 0 !== props.lowerIsBetter ? 'text-success' : 'text-destructive';
 });
 </script>
 
 <template>
-    <div class="rounded-xl border border-border bg-surface p-4">
-        <p class="text-xs font-medium text-muted">{{ label }}</p>
-        <p class="mt-2 text-2xl font-semibold tabular-nums">{{ value }}</p>
-        <p v-if="change !== undefined" :class="['mt-1 text-xs tabular-nums', tone]">
-            {{ formatChange(change) }}
-            <span class="text-muted">vs période précédente</span>
-        </p>
-    </div>
+    <Card size="sm">
+        <CardHeader>
+            <CardTitle class="text-sm font-medium text-muted-foreground">{{ label }}</CardTitle>
+        </CardHeader>
+        <CardContent>
+            <p class="text-2xl font-semibold tabular-nums">{{ value }}</p>
+            <p v-if="change !== undefined" :class="['mt-1 text-xs tabular-nums', tone]">
+                {{ formatChange(change) }}
+                <span class="text-muted-foreground">vs période précédente</span>
+            </p>
+        </CardContent>
+    </Card>
 </template>

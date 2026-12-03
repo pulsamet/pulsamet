@@ -1,12 +1,29 @@
 <script setup lang="ts">
-import AppLogo from '../components/AppLogo.vue';
+import AppLogo from '@/components/AppLogo.vue';
+import StatusAlert from '@/components/StatusAlert.vue';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarHeader,
+    SidebarInset,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+    SidebarProvider,
+    SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { navigation } from '@/navigation';
+import type { SharedProps } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
-import { navigation } from '../navigation';
-import type { SharedProps } from '../types';
+import { Globe, LogOut } from '@lucide/vue';
+import { computed } from 'vue';
 
 const page = usePage<SharedProps>();
-const menuOpen = ref(false);
 
 const sites = computed(() => page.props.sites);
 const user = computed(() => page.props.auth.user);
@@ -19,102 +36,92 @@ const currentSite = computed(() => {
 });
 
 const items = computed(() =>
-    navigation.map((item) => {
-        const href = currentSite.value ? item.href(currentSite.value) : undefined;
+    currentSite.value
+        ? navigation.map((item) => {
+              const href = item.href(currentSite.value!);
 
-        return { label: item.label, href, active: href !== undefined && page.url.startsWith(href) };
-    }),
+              return { label: item.label, icon: item.icon, href, active: page.url.startsWith(href) };
+          })
+        : [],
 );
 
-function switchSite(event: Event) {
-    const id = (event.target as HTMLSelectElement).value;
+function switchSite(id: unknown) {
     const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|edit)/.exec(page.url)?.[1];
 
-    menuOpen.value = false;
-    router.visit(`/sites/${id}/${section ?? 'overview'}`);
+    router.visit(`/sites/${String(id)}/${section ?? 'overview'}`);
 }
 </script>
 
 <template>
-    <div class="min-h-screen lg:flex">
-        <header class="flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
-            <AppLogo />
-            <button
-                type="button"
-                class="rounded-lg border border-border px-3 py-1.5 text-sm"
-                :aria-expanded="menuOpen"
-                aria-controls="sidebar"
-                @click="menuOpen = !menuOpen"
-            >
-                Menu
-            </button>
-        </header>
+    <SidebarProvider>
+        <Sidebar>
+            <SidebarHeader class="gap-4 p-4">
+                <Link href="/sites"><AppLogo /></Link>
 
-        <aside
-            id="sidebar"
-            :class="[
-                'w-full shrink-0 flex-col border-b border-border bg-surface p-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:border-r lg:border-b-0',
-                menuOpen ? 'flex' : 'hidden',
-            ]"
-        >
-            <p class="mb-6 hidden lg:block"><AppLogo /></p>
-
-            <div v-if="sites.length" class="mb-6">
-                <label for="site-switcher" class="mb-1.5 block text-xs font-medium text-muted">Site</label>
-                <select
-                    id="site-switcher"
-                    class="block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:outline-none"
-                    :value="currentSite?.id"
-                    @change="switchSite"
-                >
-                    <option v-for="site in sites" :key="site.id" :value="site.id">{{ site.name }}</option>
-                </select>
-            </div>
-
-            <nav class="flex-1 space-y-1" aria-label="Navigation principale">
-                <template v-for="item in items" :key="item.label">
-                    <Link
-                        v-if="item.href"
-                        :href="item.href"
-                        :class="[
-                            'block rounded-lg px-3 py-2 text-sm transition',
-                            item.active
-                                ? 'bg-accent/15 text-foreground'
-                                : 'text-muted hover:bg-background hover:text-foreground',
-                        ]"
-                        @click="menuOpen = false"
+                <div v-if="sites.length" class="space-y-1.5">
+                    <label for="site-switcher" class="text-xs font-medium text-muted-foreground">Site</label>
+                    <NativeSelect
+                        id="site-switcher"
+                        class="w-full"
+                        :model-value="currentSite?.id"
+                        @update:model-value="switchSite"
                     >
-                        {{ item.label }}
-                    </Link>
-                    <span
-                        v-else
-                        class="block cursor-not-allowed rounded-lg px-3 py-2 text-sm text-muted/50"
-                        aria-disabled="true"
-                    >
-                        {{ item.label }}
-                    </span>
-                </template>
-                <Link
-                    href="/sites"
-                    class="mt-4 block rounded-lg px-3 py-2 text-sm text-muted transition hover:bg-background hover:text-foreground"
-                    @click="menuOpen = false"
-                >
-                    Tous les sites
-                </Link>
-            </nav>
+                        <NativeSelectOption v-for="site in sites" :key="site.id" :value="site.id">
+                            {{ site.name }}
+                        </NativeSelectOption>
+                    </NativeSelect>
+                </div>
+            </SidebarHeader>
 
-            <div class="mt-6 border-t border-border pt-4">
-                <p v-if="user" class="truncate text-sm font-medium">{{ user.name }}</p>
-                <p v-if="user" class="truncate text-xs text-muted">{{ user.email }}</p>
-                <Link
-                    href="/logout"
-                    method="post"
-                    as="button"
-                    class="mt-3 text-sm text-muted transition hover:text-foreground"
-                >
-                    Se déconnecter
-                </Link>
-                <p v-if="page.props.geoipAttribution" class="mt-4 text-xs text-muted">
+            <SidebarContent>
+                <SidebarGroup v-if="items.length">
+                    <SidebarGroupLabel>Statistiques</SidebarGroupLabel>
+                    <SidebarGroupContent>
+                        <SidebarMenu>
+                            <SidebarMenuItem v-for="item in items" :key="item.label">
+                                <SidebarMenuButton as-child :is-active="item.active">
+                                    <Link :href="item.href">
+                                        <component :is="item.icon" />
+                                        <span>{{ item.label }}</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                        </SidebarMenu>
+                    </SidebarGroupContent>
+                </SidebarGroup>
+
+                <SidebarGroup>
+                    <SidebarGroupContent>
+                        <SidebarMenu>
+                            <SidebarMenuItem>
+                                <SidebarMenuButton as-child :is-active="page.url === '/sites'">
+                                    <Link href="/sites">
+                                        <Globe />
+                                        <span>Tous les sites</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                        </SidebarMenu>
+                    </SidebarGroupContent>
+                </SidebarGroup>
+            </SidebarContent>
+
+            <SidebarFooter class="gap-3 p-4">
+                <div v-if="user" class="min-w-0">
+                    <p class="truncate text-sm font-medium">{{ user.name }}</p>
+                    <p class="truncate text-xs text-muted-foreground">{{ user.email }}</p>
+                </div>
+                <SidebarMenu>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton as-child>
+                            <Link href="/logout" method="post" as="button">
+                                <LogOut />
+                                <span>Se déconnecter</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                </SidebarMenu>
+                <p v-if="page.props.geoipAttribution" class="text-xs text-muted-foreground">
                     Géolocalisation IP par
                     <a
                         href="https://db-ip.com"
@@ -124,21 +131,22 @@ function switchSite(event: Event) {
                         >DB-IP</a
                     >
                 </p>
-            </div>
-        </aside>
+            </SidebarFooter>
+        </Sidebar>
 
-        <main class="min-w-0 flex-1 px-4 py-8 sm:px-8">
-            <div :class="['mx-auto', isDashboard ? 'max-w-6xl' : 'max-w-4xl']">
-                <p
-                    v-if="page.props.status"
-                    class="mb-6 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success"
-                    role="status"
-                >
-                    {{ page.props.status }}
-                </p>
+        <SidebarInset>
+            <header class="flex h-12 items-center gap-2 border-b px-4 md:hidden">
+                <SidebarTrigger />
+                <AppLogo />
+            </header>
 
-                <slot />
-            </div>
-        </main>
-    </div>
+            <main class="min-w-0 flex-1 px-4 py-8 sm:px-8">
+                <div :class="['mx-auto space-y-6', isDashboard ? 'max-w-6xl' : 'max-w-4xl']">
+                    <StatusAlert />
+
+                    <slot />
+                </div>
+            </main>
+        </SidebarInset>
+    </SidebarProvider>
 </template>

@@ -1,13 +1,13 @@
 <script setup lang="ts">
+import CodeBlock from '@/components/CodeBlock.vue';
+import IntegrationExamples from '@/components/IntegrationExamples.vue';
+import SiteFields from '@/components/SiteFields.vue';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import AppLayout from '@/layouts/AppLayout.vue';
+import type { SiteFormValues } from '@/types';
 import { Form } from '@inertiajs/vue3';
 import { ref } from 'vue';
-import AppButton from '../../components/AppButton.vue';
-import AppCard from '../../components/AppCard.vue';
-import CodeBlock from '../../components/CodeBlock.vue';
-import IntegrationExamples from '../../components/IntegrationExamples.vue';
-import SiteFields from '../../components/SiteFields.vue';
-import AppLayout from '../../layouts/AppLayout.vue';
-import type { SiteFormValues } from '../../types';
 
 defineOptions({ layout: AppLayout });
 
@@ -32,40 +32,58 @@ function formatLastEvent(value: string | null) {
 </script>
 
 <template>
-    <div class="mb-6">
+    <div>
         <h1 class="text-2xl font-semibold">{{ site.name }}</h1>
-        <p class="text-sm text-muted">{{ site.domain }}</p>
+        <p class="text-sm text-muted-foreground">{{ site.domain }}</p>
     </div>
 
-    <div class="space-y-6">
-        <AppCard title="Installation">
-            <p class="mb-3 text-sm text-muted">
-                Collez ce script dans la balise &lt;head&gt; de chaque page de votre site.
-            </p>
+    <Card>
+        <CardHeader>
+            <CardTitle>Installation</CardTitle>
+            <CardDescription
+                >Collez ce script dans la balise &lt;head&gt; de chaque page de votre site.</CardDescription
+            >
+        </CardHeader>
+        <CardContent class="space-y-3">
             <CodeBlock :code="snippet" />
-            <p class="mt-3 text-sm" :class="site.lastEventAt ? 'text-success' : 'text-muted'" role="status">
+            <p class="text-sm" :class="site.lastEventAt ? 'text-success' : 'text-muted-foreground'" role="status">
                 {{ formatLastEvent(site.lastEventAt) }}
             </p>
-        </AppCard>
+        </CardContent>
+    </Card>
 
-        <AppCard title="Exemples d'intégration">
+    <Card>
+        <CardHeader>
+            <CardTitle>Exemples d'intégration</CardTitle>
+        </CardHeader>
+        <CardContent>
             <IntegrationExamples :snippet="snippet" :engagement-events="site.engagementEvents" />
-        </AppCard>
+        </CardContent>
+    </Card>
 
-        <AppCard title="Paramètres">
+    <Card>
+        <CardHeader>
+            <CardTitle>Paramètres</CardTitle>
+        </CardHeader>
+        <CardContent>
             <Form :action="`/sites/${site.id}`" method="put" class="space-y-6" #default="{ errors, processing }">
                 <SiteFields :site="site" :errors="errors" />
-                <AppButton type="submit" :loading="processing">Enregistrer</AppButton>
+                <Button type="submit" :disabled="processing">Enregistrer</Button>
             </Form>
-        </AppCard>
+        </CardContent>
+    </Card>
 
-        <AppCard title="Zone dangereuse">
-            <p class="mb-4 text-sm text-muted">
+    <Card class="border-destructive/40">
+        <CardHeader>
+            <CardTitle class="text-destructive">Zone dangereuse</CardTitle>
+            <CardDescription>
                 La suppression du site est définitive et son script cessera de collecter des données.
-            </p>
-            <AppButton v-if="!confirmingDeletion" variant="danger" @click="confirmingDeletion = true">
+            </CardDescription>
+        </CardHeader>
+        <CardContent>
+            <Button v-if="!confirmingDeletion" variant="destructive" @click="confirmingDeletion = true">
                 Supprimer le site
-            </AppButton>
+            </Button>
             <Form
                 v-else
                 :action="`/sites/${site.id}`"
@@ -73,9 +91,9 @@ function formatLastEvent(value: string | null) {
                 class="flex items-center gap-3"
                 #default="{ processing }"
             >
-                <AppButton type="submit" variant="danger" :loading="processing">Confirmer la suppression</AppButton>
-                <AppButton variant="secondary" @click="confirmingDeletion = false">Annuler</AppButton>
+                <Button type="submit" variant="destructive" :disabled="processing">Confirmer la suppression</Button>
+                <Button type="button" variant="secondary" @click="confirmingDeletion = false">Annuler</Button>
             </Form>
-        </AppCard>
-    </div>
+        </CardContent>
+    </Card>
 </template>

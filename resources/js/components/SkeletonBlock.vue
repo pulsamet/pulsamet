@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { Skeleton } from '@/components/ui/skeleton';
+
 withDefaults(defineProps<{ height?: string }>(), { height: 'h-32' });
 </script>
 
 <template>
-    <div :class="['animate-pulse rounded-xl border border-border bg-surface', height]" aria-hidden="true" />
+    <Skeleton :class="['rounded-xl', height]" aria-hidden="true" />
 </template>

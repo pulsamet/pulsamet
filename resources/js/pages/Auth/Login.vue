@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import FormField from '@/components/FormField.vue';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import GuestLayout from '@/layouts/GuestLayout.vue';
 import { Form, Link } from '@inertiajs/vue3';
-import AppButton from '../../components/AppButton.vue';
-import FormField from '../../components/FormField.vue';
-import GuestLayout from '../../layouts/GuestLayout.vue';
 
 defineOptions({ layout: GuestLayout });
 
@@ -10,7 +11,10 @@ defineProps<{ canRegister: boolean }>();
 </script>
 
 <template>
-    <h1 class="mb-6 text-xl font-semibold">Connexion</h1>
+    <div class="mb-6 space-y-1">
+        <h1 class="text-xl font-semibold">Connexion</h1>
+        <p class="text-sm text-muted-foreground">Connectez-vous pour accéder à vos statistiques.</p>
+    </div>
 
     <Form
         action="/login"
@@ -35,14 +39,14 @@ defineProps<{ canRegister: boolean }>();
             :error="errors.password"
             required
         />
-        <label class="flex items-center gap-2 text-sm text-muted">
-            <input type="checkbox" name="remember" value="true" class="size-4 rounded border-border accent-accent" />
+        <Label class="font-normal text-muted-foreground">
+            <input type="checkbox" name="remember" value="true" class="size-4 rounded border-input accent-primary" />
             Rester connecté
-        </label>
-        <AppButton type="submit" class="w-full" :loading="processing">Se connecter</AppButton>
+        </Label>
+        <Button type="submit" class="w-full" :disabled="processing">Se connecter</Button>
     </Form>
 
-    <p class="mt-6 text-center text-sm text-muted">
+    <p class="mt-6 text-center text-sm text-muted-foreground">
         <Link href="/forgot-password" class="hover:text-foreground">Mot de passe oublié ?</Link>
         <template v-if="canRegister">
             <span class="mx-2" aria-hidden="true">·</span>

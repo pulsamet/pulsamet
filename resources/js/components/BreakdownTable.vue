@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import { countryName, formatNumber } from '../lib/format';
-import { urlWith } from '../lib/url';
-import type { FilterKey, Metric, RankedRow } from '../types/dashboard';
-import AppCard from './AppCard.vue';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { countryName, formatNumber } from '@/lib/format';
+import { urlWith } from '@/lib/url';
+import type { FilterKey, Metric, RankedRow } from '@/types/dashboard';
 
 const props = withDefaults(
     defineProps<{
@@ -55,42 +56,49 @@ function width(row: RankedRow): string {
 </script>
 
 <template>
-    <AppCard :title="title">
-        <p v-if="!rows.length" class="py-8 text-center text-sm text-muted">Aucune donnée sur cette période.</p>
+    <Card>
+        <CardHeader>
+            <CardTitle>{{ title }}</CardTitle>
+        </CardHeader>
+        <CardContent>
+            <p v-if="!rows.length" class="py-8 text-center text-sm text-muted-foreground">
+                Aucune donnée sur cette période.
+            </p>
 
-        <table v-else class="w-full text-sm">
-            <thead>
-                <tr class="text-left text-xs text-muted">
-                    <th scope="col" class="pb-2 font-medium">{{ label }}</th>
-                    <th v-for="column in columns" :key="column" scope="col" class="pb-2 pl-3 text-right font-medium">
-                        {{ columnLabels[column] }}
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr v-for="row in rows" :key="row.value" class="group">
-                    <td class="relative max-w-0 py-1.5">
-                        <span
-                            class="absolute inset-y-1 left-0 rounded bg-accent/15"
-                            :style="{ width: width(row) }"
-                            aria-hidden="true"
-                        />
-                        <Link
-                            v-if="href(row)"
-                            :href="href(row) ?? ''"
-                            preserve-scroll
-                            class="relative block truncate px-2 hover:text-accent"
-                            :title="`Filtrer sur ${display(row.value)}`"
-                        >
-                            {{ display(row.value) }}
-                        </Link>
-                        <span v-else class="relative block truncate px-2">{{ display(row.value) }}</span>
-                    </td>
-                    <td v-for="column in columns" :key="column" class="py-1.5 pl-3 text-right tabular-nums">
-                        {{ formatNumber(row[column]) }}
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </AppCard>
+            <Table v-else>
+                <TableHeader>
+                    <TableRow class="hover:bg-transparent">
+                        <TableHead>{{ label }}</TableHead>
+                        <TableHead v-for="column in columns" :key="column" class="text-right">
+                            {{ columnLabels[column] }}
+                        </TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    <TableRow v-for="row in rows" :key="row.value">
+                        <TableCell class="relative w-full max-w-0">
+                            <span
+                                class="absolute inset-y-1 left-0 rounded bg-primary/10"
+                                :style="{ width: width(row) }"
+                                aria-hidden="true"
+                            />
+                            <Link
+                                v-if="href(row)"
+                                :href="href(row) ?? ''"
+                                preserve-scroll
+                                class="relative block truncate px-1 hover:text-primary"
+                                :title="`Filtrer sur ${display(row.value)}`"
+                            >
+                                {{ display(row.value) }}
+                            </Link>
+                            <span v-else class="relative block truncate px-1">{{ display(row.value) }}</span>
+                        </TableCell>
+                        <TableCell v-for="column in columns" :key="column" class="text-right tabular-nums">
+                            {{ formatNumber(row[column]) }}
+                        </TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>
+        </CardContent>
+    </Card>
 </template>

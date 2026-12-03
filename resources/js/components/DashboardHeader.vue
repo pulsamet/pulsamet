@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
+import { X } from '@lucide/vue';
 import { computed } from 'vue';
-import { countryName, formatDate } from '../lib/format';
-import { urlWith } from '../lib/url';
-import type { DashboardFilters, DashboardPeriod, DashboardSite, FilterKey, PeriodKey } from '../types/dashboard';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { countryName, formatDate } from '@/lib/format';
+import { urlWith } from '@/lib/url';
+import type { DashboardFilters, DashboardPeriod, DashboardSite, FilterKey, PeriodKey } from '@/types/dashboard';
 
 const props = defineProps<{
     site: DashboardSite;
@@ -64,9 +68,7 @@ function visit(changes: Record<string, string | null>) {
     router.get(urlWith(page.url, changes), {}, { preserveScroll: true });
 }
 
-function selectPeriod(event: Event) {
-    const key = (event.target as HTMLSelectElement).value;
-
+function selectPeriod(key: PeriodKey) {
     if (key === 'custom' && props.period) {
         visit({ period: key, from: props.period.from, to: props.period.to });
     } else {
@@ -84,11 +86,11 @@ function selectDate(name: 'from' | 'to', event: Event) {
 </script>
 
 <template>
-    <header class="mb-6">
+    <header class="space-y-4">
         <div class="flex flex-wrap items-end justify-between gap-4">
             <div class="min-w-0">
-                <h1 class="truncate text-2xl font-semibold">{{ title }}</h1>
-                <p class="truncate text-sm text-muted">
+                <h1 class="truncate text-2xl font-semibold tracking-tight">{{ title }}</h1>
+                <p class="truncate text-sm text-muted-foreground">
                     {{ site.name }} · {{ site.domain }}<template v-if="range"> · {{ range }}</template>
                 </p>
             </div>
@@ -96,45 +98,43 @@ function selectDate(name: 'from' | 'to', event: Event) {
             <div v-if="period" class="flex flex-wrap items-center gap-2">
                 <template v-if="period.key === 'custom'">
                     <label class="sr-only" for="period-from">Du</label>
-                    <input
+                    <Input
                         id="period-from"
                         type="date"
-                        :value="period.from"
-                        class="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:outline-none"
+                        :model-value="period.from"
+                        class="w-auto"
                         @change="selectDate('from', $event)"
                     />
                     <label class="sr-only" for="period-to">Au</label>
-                    <input
+                    <Input
                         id="period-to"
                         type="date"
-                        :value="period.to"
-                        class="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:outline-none"
+                        :model-value="period.to"
+                        class="w-auto"
                         @change="selectDate('to', $event)"
                     />
                 </template>
                 <label class="sr-only" for="period-select">Période</label>
-                <select
+                <NativeSelect
                     id="period-select"
-                    :value="period.key"
-                    class="rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:ring-2 focus:ring-accent focus:outline-none"
-                    @change="selectPeriod"
+                    :model-value="period.key"
+                    @update:model-value="selectPeriod($event as PeriodKey)"
                 >
-                    <option v-for="item in periods" :key="item.key" :value="item.key">{{ item.label }}</option>
-                </select>
+                    <NativeSelectOption v-for="item in periods" :key="item.key" :value="item.key">
+                        {{ item.label }}
+                    </NativeSelectOption>
+                </NativeSelect>
             </div>
         </div>
 
-        <ul v-if="chips.length" class="mt-4 flex flex-wrap gap-2" aria-label="Filtres actifs">
+        <ul v-if="chips.length" class="flex flex-wrap gap-2" aria-label="Filtres actifs">
             <li v-for="chip in chips" :key="chip.key">
-                <Link
-                    :href="chip.href"
-                    preserve-scroll
-                    class="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs hover:bg-accent/20"
-                    :aria-label="`Retirer le filtre ${chip.text}`"
-                >
-                    {{ chip.text }}
-                    <span aria-hidden="true">×</span>
-                </Link>
+                <Badge as-child variant="secondary" class="h-6 px-2.5">
+                    <Link :href="chip.href" preserve-scroll :aria-label="`Retirer le filtre ${chip.text}`">
+                        {{ chip.text }}
+                        <X class="size-3" aria-hidden="true" />
+                    </Link>
+                </Badge>
             </li>
         </ul>
     </header>

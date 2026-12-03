@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
-import AppButton from './AppButton.vue';
-import EmptyState from './EmptyState.vue';
+import EmptyState from '@/components/EmptyState.vue';
+import { Button } from '@/components/ui/button';
 </script>
 
 <template>
@@ -9,6 +9,6 @@ import EmptyState from './EmptyState.vue';
         title="Les statistiques sont momentanément indisponibles"
         description="La base d'analyse ne répond pas. Réessayez dans quelques instants."
     >
-        <AppButton variant="secondary" @click="router.reload()">Réessayer</AppButton>
+        <Button variant="secondary" @click="router.reload()">Réessayer</Button>
     </EmptyState>
 </template>

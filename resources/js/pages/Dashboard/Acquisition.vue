@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import BreakdownTable from '../../components/BreakdownTable.vue';
-import DashboardHeader from '../../components/DashboardHeader.vue';
-import StatsBoundary from '../../components/StatsBoundary.vue';
-import AppLayout from '../../layouts/AppLayout.vue';
+import BreakdownTable from '@/components/BreakdownTable.vue';
+import DashboardHeader from '@/components/DashboardHeader.vue';
+import StatsBoundary from '@/components/StatsBoundary.vue';
+import AppLayout from '@/layouts/AppLayout.vue';
 import type {
     AcquisitionStats,
     DashboardFilters,
     DashboardPeriod,
     DashboardSite,
     Unavailable,
-} from '../../types/dashboard';
+} from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
 

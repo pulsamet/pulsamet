@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import FormField from '@/components/FormField.vue';
+import { Button } from '@/components/ui/button';
+import GuestLayout from '@/layouts/GuestLayout.vue';
 import { Form } from '@inertiajs/vue3';
-import AppButton from '../components/AppButton.vue';
-import FormField from '../components/FormField.vue';
-import GuestLayout from '../layouts/GuestLayout.vue';
 
 defineOptions({ layout: GuestLayout });
 </script>
 
 <template>
-    <h1 class="text-xl font-semibold">Bienvenue sur Pulsamet</h1>
-    <p class="mt-1 mb-6 text-sm text-muted">Créez le compte administrateur pour terminer l'installation.</p>
+    <div class="mb-6 space-y-1">
+        <h1 class="text-xl font-semibold">Bienvenue sur Pulsamet</h1>
+        <p class="text-sm text-muted-foreground">Créez le compte administrateur pour terminer l'installation.</p>
+    </div>
 
     <Form action="/setup" method="post" class="space-y-5" #default="{ errors, processing }">
         <FormField label="Nom" name="name" autocomplete="name" :error="errors.name" required />
@@ -38,6 +40,6 @@ defineOptions({ layout: GuestLayout });
             :error="errors.password_confirmation"
             required
         />
-        <AppButton type="submit" class="w-full" :loading="processing">Créer l'administrateur</AppButton>
+        <Button type="submit" class="w-full" :disabled="processing">Créer l'administrateur</Button>
     </Form>
 </template>
