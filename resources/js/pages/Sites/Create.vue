@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import SiteFields from '@/components/SiteFields.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { SiteFormValues } from '@/types';
 import { Form, Link } from '@inertiajs/vue3';
@@ -12,19 +11,18 @@ defineProps<{ site: SiteFormValues }>();
 </script>
 
 <template>
-    <h1 class="text-2xl font-semibold">Ajouter un site</h1>
+    <header>
+        <h1 class="text-xl font-semibold tracking-tight">Ajouter un site</h1>
+        <p class="text-sm text-muted-foreground">Le script de suivi sera disponible juste après la création.</p>
+    </header>
 
-    <Card>
-        <CardContent>
-            <Form action="/sites" method="post" class="space-y-6" #default="{ errors, processing }">
-                <SiteFields :site="site" :errors="errors" />
-                <div class="flex gap-3">
-                    <Button type="submit" :disabled="processing">Créer le site</Button>
-                    <Button as-child variant="secondary">
-                        <Link href="/sites">Annuler</Link>
-                    </Button>
-                </div>
-            </Form>
-        </CardContent>
-    </Card>
+    <Form action="/sites" method="post" class="space-y-8 pt-2" #default="{ errors, processing }">
+        <SiteFields :site="site" :errors="errors" />
+        <div class="flex gap-3 border-t pt-6">
+            <Button type="submit" :disabled="processing">Créer le site</Button>
+            <Button as-child variant="ghost">
+                <Link href="/sites">Annuler</Link>
+            </Button>
+        </div>
+    </Form>
 </template>

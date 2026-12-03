@@ -23,7 +23,7 @@ const values = computed(() => props.current.map((point) => point[props.metric]))
 const previousValues = computed(() => props.previous.map((point) => point[props.metric]));
 
 const top = computed(() => {
-    const maximum = Math.max(1, ...values.value, ...previousValues.value);
+    const maximum = Math.max(4, ...values.value, ...previousValues.value);
     const magnitude = 10 ** Math.floor(Math.log10(maximum));
     const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => maximum / candidate <= 5);
 

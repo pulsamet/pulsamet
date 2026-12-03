@@ -2,7 +2,6 @@
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { X } from '@lucide/vue';
 import { computed } from 'vue';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { countryName, formatDate } from '@/lib/format';
@@ -87,12 +86,10 @@ function selectDate(name: 'from' | 'to', event: Event) {
 
 <template>
     <header class="space-y-4">
-        <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <div class="min-w-0">
-                <h1 class="truncate text-2xl font-semibold tracking-tight">{{ title }}</h1>
-                <p class="truncate text-sm text-muted-foreground">
-                    {{ site.name }} · {{ site.domain }}<template v-if="range"> · {{ range }}</template>
-                </p>
+                <h1 class="text-xl font-semibold tracking-tight">{{ title }}</h1>
+                <p v-if="range" class="text-sm text-muted-foreground">{{ range }}</p>
             </div>
 
             <div v-if="period" class="flex flex-wrap items-center gap-2">
@@ -117,6 +114,7 @@ function selectDate(name: 'from' | 'to', event: Event) {
                 <label class="sr-only" for="period-select">Période</label>
                 <NativeSelect
                     id="period-select"
+                    class="min-w-44"
                     :model-value="period.key"
                     @update:model-value="selectPeriod($event as PeriodKey)"
                 >
@@ -129,12 +127,15 @@ function selectDate(name: 'from' | 'to', event: Event) {
 
         <ul v-if="chips.length" class="flex flex-wrap gap-2" aria-label="Filtres actifs">
             <li v-for="chip in chips" :key="chip.key">
-                <Badge as-child variant="secondary" class="h-6 px-2.5">
-                    <Link :href="chip.href" preserve-scroll :aria-label="`Retirer le filtre ${chip.text}`">
-                        {{ chip.text }}
-                        <X class="size-3" aria-hidden="true" />
-                    </Link>
-                </Badge>
+                <Link
+                    :href="chip.href"
+                    preserve-scroll
+                    class="inline-flex h-7 items-center gap-1.5 rounded-full bg-primary/10 pr-2 pl-3 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+                    :aria-label="`Retirer le filtre ${chip.text}`"
+                >
+                    {{ chip.text }}
+                    <X class="size-3.5" aria-hidden="true" />
+                </Link>
             </li>
         </ul>
     </header>

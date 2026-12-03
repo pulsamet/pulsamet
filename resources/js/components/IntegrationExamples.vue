@@ -12,8 +12,12 @@ const selectedKey = ref('event');
 
 <template>
     <Tabs v-model="selectedKey">
-        <TabsList class="h-auto! flex-wrap justify-start" aria-label="Exemples d'intégration">
-            <TabsTrigger v-for="example in examples" :key="example.key" :value="example.key">
+        <TabsList
+            variant="line"
+            class="h-auto! w-full flex-wrap justify-start gap-x-1 border-b pb-1"
+            aria-label="Exemples d'intégration"
+        >
+            <TabsTrigger v-for="example in examples" :key="example.key" :value="example.key" class="flex-none">
                 {{ example.label }}
             </TabsTrigger>
         </TabsList>

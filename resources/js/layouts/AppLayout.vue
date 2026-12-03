@@ -20,10 +20,14 @@ import {
 import { navigation } from '@/navigation';
 import type { SharedProps } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Globe, LogOut } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { useTheme } from '@/composables/useTheme';
+import { ExternalLink, Globe, LogOut, Moon, Sun } from '@lucide/vue';
 import { computed } from 'vue';
 
 const page = usePage<SharedProps>();
+const { isDark, toggle: toggleTheme } = useTheme();
 
 const sites = computed(() => page.props.sites);
 const user = computed(() => page.props.auth.user);
@@ -45,6 +49,15 @@ const items = computed(() =>
         : [],
 );
 
+const initials = computed(() =>
+    (user.value?.name ?? '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => word[0]?.toUpperCase())
+        .join(''),
+);
+
 function switchSite(id: unknown) {
     const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|edit)/.exec(page.url)?.[1];
 
@@ -54,12 +67,12 @@ function switchSite(id: unknown) {
 
 <template>
     <SidebarProvider>
-        <Sidebar>
-            <SidebarHeader class="gap-4 p-4">
-                <Link href="/sites"><AppLogo /></Link>
+        <Sidebar variant="inset">
+            <SidebarHeader class="gap-5 px-3 pt-4">
+                <Link href="/sites" class="px-1" aria-label="Tous les sites"><AppLogo /></Link>
 
-                <div v-if="sites.length" class="space-y-1.5">
-                    <label for="site-switcher" class="text-xs font-medium text-muted-foreground">Site</label>
+                <div v-if="sites.length">
+                    <label for="site-switcher" class="sr-only">Site affiché</label>
                     <NativeSelect
                         id="site-switcher"
                         class="w-full"
@@ -90,7 +103,7 @@ function switchSite(id: unknown) {
                     </SidebarGroupContent>
                 </SidebarGroup>
 
-                <SidebarGroup>
+                <SidebarGroup class="mt-auto">
                     <SidebarGroupContent>
                         <SidebarMenu>
                             <SidebarMenuItem>
@@ -106,26 +119,37 @@ function switchSite(id: unknown) {
                 </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter class="gap-3 p-4">
-                <div v-if="user" class="min-w-0">
-                    <p class="truncate text-sm font-medium">{{ user.name }}</p>
-                    <p class="truncate text-xs text-muted-foreground">{{ user.email }}</p>
+            <SidebarFooter class="px-3 pb-4">
+                <div v-if="user" class="flex items-center gap-2.5 rounded-lg p-1">
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary"
+                        aria-hidden="true"
+                        >{{ initials }}</span
+                    >
+                    <div class="min-w-0 flex-1 leading-tight">
+                        <p class="truncate text-sm font-medium">{{ user.name }}</p>
+                        <p class="truncate text-xs text-muted-foreground">{{ user.email }}</p>
+                    </div>
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        :aria-label="isDark ? 'Passer en thème clair' : 'Passer en thème sombre'"
+                        @click="toggleTheme"
+                    >
+                        <Sun v-if="isDark" />
+                        <Moon v-else />
+                    </Button>
+                    <Button variant="ghost" size="icon-sm" as-child>
+                        <Link href="/logout" method="post" as="button" aria-label="Se déconnecter">
+                            <LogOut />
+                        </Link>
+                    </Button>
                 </div>
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <SidebarMenuButton as-child>
-                            <Link href="/logout" method="post" as="button">
-                                <LogOut />
-                                <span>Se déconnecter</span>
-                            </Link>
-                        </SidebarMenuButton>
-                    </SidebarMenuItem>
-                </SidebarMenu>
-                <p v-if="page.props.geoipAttribution" class="text-xs text-muted-foreground">
+                <p v-if="page.props.geoipAttribution" class="px-1 text-xs text-muted-foreground">
                     Géolocalisation IP par
                     <a
                         href="https://db-ip.com"
-                        class="underline transition hover:text-foreground"
+                        class="underline underline-offset-2 hover:text-foreground"
                         target="_blank"
                         rel="noopener noreferrer"
                         >DB-IP</a
@@ -134,13 +158,26 @@ function switchSite(id: unknown) {
             </SidebarFooter>
         </Sidebar>
 
-        <SidebarInset>
-            <header class="flex h-12 items-center gap-2 border-b px-4 md:hidden">
-                <SidebarTrigger />
-                <AppLogo />
+        <SidebarInset class="bg-card md:ring-1 md:ring-border">
+            <header class="flex h-14 shrink-0 items-center gap-2 border-b px-4 sm:px-6">
+                <SidebarTrigger class="-ml-1" />
+                <Separator orientation="vertical" class="mr-1 h-4!" />
+                <template v-if="currentSite && /^\/sites\/\d+/.test(page.url)">
+                    <span class="truncate text-sm font-medium">{{ currentSite.name }}</span>
+                    <a
+                        :href="`https://${currentSite.domain}`"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="hidden items-center gap-1 truncate text-sm text-muted-foreground hover:text-foreground sm:inline-flex"
+                    >
+                        {{ currentSite.domain }}
+                        <ExternalLink class="size-3" aria-hidden="true" />
+                    </a>
+                </template>
+                <span v-else class="text-sm font-medium">Sites</span>
             </header>
 
-            <main class="min-w-0 flex-1 px-4 py-8 sm:px-8">
+            <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
                 <div :class="['mx-auto space-y-6', isDashboard ? 'max-w-6xl' : 'max-w-4xl']">
                     <StatusAlert />
 

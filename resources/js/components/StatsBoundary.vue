@@ -17,10 +17,7 @@ function isUnavailable(value: T | Unavailable): value is Unavailable {
     <Deferred :data="name">
         <template #fallback>
             <div class="space-y-6" role="status" aria-label="Chargement des statistiques">
-                <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
-                    <SkeletonBlock v-for="index in 5" :key="index" height="h-24" />
-                </div>
-                <SkeletonBlock height="h-72" />
+                <SkeletonBlock height="h-96" />
                 <div class="grid gap-6 md:grid-cols-2">
                     <SkeletonBlock height="h-64" />
                     <SkeletonBlock height="h-64" />

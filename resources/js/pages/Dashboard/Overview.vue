@@ -8,8 +8,6 @@ import LineChart from '@/components/LineChart.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { changeBetween, formatDuration, formatNumber, formatPercent } from '@/lib/format';
 import type {
@@ -61,58 +59,58 @@ function metricLabel(key: Metric): string {
     <StatsBoundary name="stats" :value="stats">
         <template #default="{ data }">
             <div class="space-y-6">
-                <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
-                    <StatCard
-                        :label="
-                            data.summary.current.uniqueVisitorsIsDailySum
-                                ? 'Somme des visiteurs uniques journaliers'
-                                : 'Visiteurs uniques'
-                        "
-                        :value="formatNumber(data.summary.current.uniqueVisitors)"
-                        :change="
-                            changeBetween(data.summary.current.uniqueVisitors, data.summary.previous.uniqueVisitors)
-                        "
-                    />
-                    <StatCard
-                        label="Visites"
-                        :value="formatNumber(data.summary.current.visits)"
-                        :change="changeBetween(data.summary.current.visits, data.summary.previous.visits)"
-                    />
-                    <StatCard
-                        label="Pages vues"
-                        :value="formatNumber(data.summary.current.pageviews)"
-                        :change="changeBetween(data.summary.current.pageviews, data.summary.previous.pageviews)"
-                    />
-                    <StatCard
-                        label="Taux de rebond"
-                        :value="formatPercent(data.summary.current.bounceRate)"
-                        :change="changeBetween(data.summary.current.bounceRate, data.summary.previous.bounceRate)"
-                        lower-is-better
-                    />
-                    <StatCard
-                        label="Durée moyenne estimée"
-                        :value="formatDuration(data.summary.current.avgVisitDurationSeconds)"
-                        :change="
-                            changeBetween(
-                                data.summary.current.avgVisitDurationSeconds,
-                                data.summary.previous.avgVisitDurationSeconds,
-                            )
-                        "
-                    />
-                </div>
+                <section class="overflow-hidden rounded-xl border bg-card" aria-label="Fréquentation">
+                    <div class="grid grid-cols-2 gap-px border-b bg-border lg:grid-cols-5">
+                        <StatCard
+                            class="col-span-2 lg:col-span-1"
+                            :label="
+                                data.summary.current.uniqueVisitorsIsDailySum
+                                    ? 'Visiteurs (somme journalière)'
+                                    : 'Visiteurs uniques'
+                            "
+                            :value="formatNumber(data.summary.current.uniqueVisitors)"
+                            :change="
+                                changeBetween(data.summary.current.uniqueVisitors, data.summary.previous.uniqueVisitors)
+                            "
+                            selectable
+                            :selected="metric === 'visitors'"
+                            @select="metric = 'visitors'"
+                        />
+                        <StatCard
+                            label="Visites"
+                            :value="formatNumber(data.summary.current.visits)"
+                            :change="changeBetween(data.summary.current.visits, data.summary.previous.visits)"
+                            selectable
+                            :selected="metric === 'visits'"
+                            @select="metric = 'visits'"
+                        />
+                        <StatCard
+                            label="Pages vues"
+                            :value="formatNumber(data.summary.current.pageviews)"
+                            :change="changeBetween(data.summary.current.pageviews, data.summary.previous.pageviews)"
+                            selectable
+                            :selected="metric === 'pageviews'"
+                            @select="metric = 'pageviews'"
+                        />
+                        <StatCard
+                            label="Taux de rebond"
+                            :value="formatPercent(data.summary.current.bounceRate)"
+                            :change="changeBetween(data.summary.current.bounceRate, data.summary.previous.bounceRate)"
+                            lower-is-better
+                        />
+                        <StatCard
+                            label="Durée moyenne estimée"
+                            :value="formatDuration(data.summary.current.avgVisitDurationSeconds)"
+                            :change="
+                                changeBetween(
+                                    data.summary.current.avgVisitDurationSeconds,
+                                    data.summary.previous.avgVisitDurationSeconds,
+                                )
+                            "
+                        />
+                    </div>
 
-                <Card>
-                    <CardHeader class="flex flex-wrap items-center justify-between gap-2">
-                        <CardTitle>Fréquentation</CardTitle>
-                        <Tabs v-model="metric">
-                            <TabsList aria-label="Indicateur affiché">
-                                <TabsTrigger v-for="item in metrics" :key="item.key" :value="item.key">
-                                    {{ item.label }}
-                                </TabsTrigger>
-                            </TabsList>
-                        </Tabs>
-                    </CardHeader>
-                    <CardContent>
+                    <div class="px-3 pt-5 pb-3 sm:px-5">
                         <LineChart
                             :current="data.timeseries.current"
                             :previous="data.timeseries.previous"
@@ -120,8 +118,8 @@ function metricLabel(key: Metric): string {
                             :metric-label="metricLabel(metric)"
                             :interval="period.interval"
                         />
-                    </CardContent>
-                </Card>
+                    </div>
+                </section>
 
                 <div class="grid gap-6 md:grid-cols-2">
                     <BreakdownTable

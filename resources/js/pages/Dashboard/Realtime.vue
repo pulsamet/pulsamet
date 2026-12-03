@@ -45,7 +45,15 @@ function details(event: RecentEvent): string {
                 <div class="grid gap-6 md:grid-cols-3">
                     <Card>
                         <CardHeader>
-                            <CardTitle class="text-sm font-medium text-muted-foreground">Visiteurs actifs</CardTitle>
+                            <CardTitle class="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                                <span class="relative flex size-2" aria-hidden="true">
+                                    <span
+                                        class="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping"
+                                    />
+                                    <span class="relative inline-flex size-2 rounded-full bg-success" />
+                                </span>
+                                Visiteurs actifs
+                            </CardTitle>
                         </CardHeader>
                         <CardContent>
                             <p class="text-4xl font-semibold tabular-nums" aria-live="polite">
