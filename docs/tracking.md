@@ -67,6 +67,18 @@ pulsamet.consent(false);  // suspend l'envoi
 
 Pulsamet ne fournit pas de bandeau de consentement. Voir `docs/privacy.md` pour ce qui est collecté.
 
+## Campagnes UTM
+
+Les paramètres `utm_source`, `utm_medium`, `utm_campaign`, `utm_term` et `utm_content` de l'URL de la page sont lus automatiquement, sans configuration :
+
+```
+https://example.com/offre?utm_source=newsletter&utm_medium=email&utm_campaign=noel
+```
+
+- Ils sont rattachés à toute la visite : ceux de la première page comptent pour les pages suivantes et les événements personnalisés de la même visite.
+- `utm_source` et `utm_medium` sont mis en minuscules, pour que `Newsletter` et `newsletter` soient regroupés. Les autres gardent leur casse.
+- La page Acquisition les répartit par campagne, source, medium, terme et contenu. Cliquer sur une valeur filtre tout le tableau de bord.
+
 ## Domaines autorisés et chemins exclus
 
 Dans les réglages du site :

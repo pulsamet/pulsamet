@@ -38,6 +38,30 @@ pub struct Filters {
     /// Navigateur et version majeure, sous la forme « Chrome 131 ».
     pub browser_version: Option<String>,
     pub os: Option<String>,
+    pub utm_source: Option<String>,
+    pub utm_medium: Option<String>,
+    pub utm_campaign: Option<String>,
+    pub utm_term: Option<String>,
+    pub utm_content: Option<String>,
+}
+
+impl Filters {
+    /// Filtres d'égalité stricte : expression SQL, nom du paramètre et valeur.
+    fn exact_matches(&self) -> [(&'static str, &'static str, Option<&String>); 11] {
+        [
+            ("path", "page", self.page.as_ref()),
+            ("country", "country", self.country.as_ref()),
+            ("device", "device", self.device.as_ref()),
+            ("browser", "browser", self.browser.as_ref()),
+            (BROWSER_VERSION, "browser_version", self.browser_version.as_ref()),
+            ("os", "os", self.os.as_ref()),
+            ("utm_source", "utm_source", self.utm_source.as_ref()),
+            ("utm_medium", "utm_medium", self.utm_medium.as_ref()),
+            ("utm_campaign", "utm_campaign", self.utm_campaign.as_ref()),
+            ("utm_term", "utm_term", self.utm_term.as_ref()),
+            ("utm_content", "utm_content", self.utm_content.as_ref()),
+        ]
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -77,34 +101,21 @@ pub(crate) fn scoped(client: &Client, sql: &str, scope: &Scope) -> Result<Query>
     scope.range.validate()?;
     let filters = &scope.filters;
     let mut conditions = vec![
-        "site_id = {site_id:UInt64}",
-        "occurred_at >= toDateTime64({from:String}, 3, 'UTC') - INTERVAL 1 DAY",
-        "occurred_at < toDateTime64({to:String}, 3, 'UTC') + INTERVAL 2 DAY",
-        "toDate(occurred_at, {tz:String}) BETWEEN toDate({from:String}) AND toDate({to:String})",
+        "site_id = {site_id:UInt64}".to_owned(),
+        "occurred_at >= toDateTime64({from:String}, 3, 'UTC') - INTERVAL 1 DAY".to_owned(),
+        "occurred_at < toDateTime64({to:String}, 3, 'UTC') + INTERVAL 2 DAY".to_owned(),
+        "toDate(occurred_at, {tz:String}) BETWEEN toDate({from:String}) AND toDate({to:String})".to_owned(),
     ];
-    if filters.page.is_some() {
-        conditions.push("path = {page:String}");
-    }
     match filters.source.as_deref() {
-        Some("Direct") => conditions.push("referrer_domain = ''"),
-        Some(_) => conditions.push("referrer_domain = {source:String}"),
+        Some("Direct") => conditions.push("referrer_domain = ''".to_owned()),
+        Some(_) => conditions.push("referrer_domain = {source:String}".to_owned()),
         None => {}
     }
-    if filters.country.is_some() {
-        conditions.push("country = {country:String}");
-    }
-    if filters.device.is_some() {
-        conditions.push("device = {device:String}");
-    }
-    if filters.browser.is_some() {
-        conditions.push("browser = {browser:String}");
-    }
-    let browser_version_condition = format!("{BROWSER_VERSION} = {{browser_version:String}}");
-    if filters.browser_version.is_some() {
-        conditions.push(&browser_version_condition);
-    }
-    if filters.os.is_some() {
-        conditions.push("os = {os:String}");
+    let exact_matches = filters.exact_matches();
+    for (expression, name, value) in &exact_matches {
+        if value.is_some() {
+            conditions.push(format!("{expression} = {{{name}:String}}"));
+        }
     }
 
     let mut query = client
@@ -114,26 +125,13 @@ pub(crate) fn scoped(client: &Client, sql: &str, scope: &Scope) -> Result<Query>
         .param("to", scope.range.to.to_string())
         .param("tz", &scope.range.timezone)
         .param("engagement", &scope.engagement_events);
-    if let Some(page) = &filters.page {
-        query = query.param("page", page);
-    }
     if let Some(source) = filters.source.as_deref().filter(|s| *s != "Direct") {
         query = query.param("source", source);
     }
-    if let Some(country) = &filters.country {
-        query = query.param("country", country);
-    }
-    if let Some(device) = &filters.device {
-        query = query.param("device", device);
-    }
-    if let Some(browser) = &filters.browser {
-        query = query.param("browser", browser);
-    }
-    if let Some(browser_version) = &filters.browser_version {
-        query = query.param("browser_version", browser_version);
-    }
-    if let Some(os) = &filters.os {
-        query = query.param("os", os);
+    for (_, name, value) in exact_matches {
+        if let Some(value) = value {
+            query = query.param(name, value);
+        }
     }
     Ok(query)
 }

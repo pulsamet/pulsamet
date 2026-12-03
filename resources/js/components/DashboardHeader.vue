@@ -36,6 +36,11 @@ const filterLabels: Record<FilterKey, string> = {
     browser: 'Navigateur',
     browser_version: 'Version',
     os: 'Système',
+    utm_source: 'Source UTM',
+    utm_medium: 'Medium UTM',
+    utm_campaign: 'Campagne UTM',
+    utm_term: 'Terme UTM',
+    utm_content: 'Contenu UTM',
 };
 
 const chips = computed(() =>

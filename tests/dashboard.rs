@@ -225,6 +225,71 @@ async fn a_filter_restricts_every_figure(app: Application) -> laravel::Result<()
 }
 
 #[laravel::test]
+async fn acquisition_lists_utm_terms_and_filters_on_a_campaign(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    let campaign = |campaign: &'static str, term: &'static str| {
+        move |row: &mut EventRow| {
+            row.utm_source = "newsletter".to_owned();
+            row.utm_campaign = campaign.to_owned();
+            row.utm_term = term.to_owned();
+        }
+    };
+    Seed::new(&site)
+        .event(
+            1,
+            "pageview",
+            "pageview",
+            "/",
+            "2026-03-10T08:00:00Z",
+            campaign("noel", "cinema"),
+        )
+        .event(
+            2,
+            "pageview",
+            "pageview",
+            "/",
+            "2026-03-10T09:00:00Z",
+            campaign("noel", "series"),
+        )
+        .event(
+            3,
+            "pageview",
+            "pageview",
+            "/",
+            "2026-03-10T10:00:00Z",
+            campaign("soldes", ""),
+        )
+        .pageview(4, "/", "2026-03-10T11:00:00Z")
+        .insert(&clickhouse)
+        .await;
+    let user = owner(&site).await?;
+
+    app.get(format!("/sites/{}/acquisition?period=today", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .has_count("stats.utmCampaigns", 2)
+        .has_count("stats.utmTerms", 2);
+
+    app.get(format!("/sites/{}/acquisition?period=today&utm_campaign=noel", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("filters.utm_campaign", "noel")
+        .load_deferred_props()
+        .await
+        .has_count("stats.utmCampaigns", 1)
+        .equals("stats.utmSources.0.visitors", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_audience_can_be_narrowed_to_a_browser_version(app: Application) -> laravel::Result<()> {
     let clickhouse = TestClickhouse::start(&app).await;
     let site = site().await?;

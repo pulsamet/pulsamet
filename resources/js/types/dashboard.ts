@@ -1,6 +1,18 @@
 export type PeriodKey = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'last_month' | '12m' | 'custom';
 
-export type FilterKey = 'page' | 'source' | 'country' | 'device' | 'browser' | 'browser_version' | 'os';
+export type FilterKey =
+    | 'page'
+    | 'source'
+    | 'country'
+    | 'device'
+    | 'browser'
+    | 'browser_version'
+    | 'os'
+    | 'utm_source'
+    | 'utm_medium'
+    | 'utm_campaign'
+    | 'utm_term'
+    | 'utm_content';
 
 export interface DashboardSite {
     id: number;
@@ -70,6 +82,8 @@ export interface AcquisitionStats {
     utmSources: RankedRow[];
     utmMediums: RankedRow[];
     utmCampaigns: RankedRow[];
+    utmTerms: RankedRow[];
+    utmContents: RankedRow[];
 }
 
 export interface AudienceStats {

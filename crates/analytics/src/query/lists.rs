@@ -24,6 +24,8 @@ pub enum Dimension {
     UtmSource,
     UtmMedium,
     UtmCampaign,
+    UtmTerm,
+    UtmContent,
     Browser,
     BrowserVersion,
     Os,
@@ -53,6 +55,8 @@ impl Dimension {
             Self::UtmSource => "utm_source",
             Self::UtmMedium => "utm_medium",
             Self::UtmCampaign => "utm_campaign",
+            Self::UtmTerm => "utm_term",
+            Self::UtmContent => "utm_content",
             Self::Browser => "browser",
             Self::BrowserVersion => BROWSER_VERSION,
             Self::Os => "os",
@@ -63,7 +67,10 @@ impl Dimension {
     }
 
     fn hides_empty_values(self) -> bool {
-        matches!(self, Self::UtmSource | Self::UtmMedium | Self::UtmCampaign)
+        matches!(
+            self,
+            Self::UtmSource | Self::UtmMedium | Self::UtmCampaign | Self::UtmTerm | Self::UtmContent
+        )
     }
 }
 

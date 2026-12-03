@@ -37,11 +37,13 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope) -> Value {
     let client = clickhouse.client();
 
     let loaded = async {
-        let (sources, utm_sources, utm_mediums, utm_campaigns) = tokio::try_join!(
+        let (sources, utm_sources, utm_mediums, utm_campaigns, utm_terms, utm_contents) = tokio::try_join!(
             query::breakdown(client, scope, Dimension::Source, LIST_LIMIT),
             query::breakdown(client, scope, Dimension::UtmSource, LIST_LIMIT),
             query::breakdown(client, scope, Dimension::UtmMedium, LIST_LIMIT),
             query::breakdown(client, scope, Dimension::UtmCampaign, LIST_LIMIT),
+            query::breakdown(client, scope, Dimension::UtmTerm, LIST_LIMIT),
+            query::breakdown(client, scope, Dimension::UtmContent, LIST_LIMIT),
         )?;
 
         Ok(json!({
@@ -49,6 +51,8 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope) -> Value {
             "utmSources": dashboard::ranked_json(&utm_sources),
             "utmMediums": dashboard::ranked_json(&utm_mediums),
             "utmCampaigns": dashboard::ranked_json(&utm_campaigns),
+            "utmTerms": dashboard::ranked_json(&utm_terms),
+            "utmContents": dashboard::ranked_json(&utm_contents),
         }))
     };
 

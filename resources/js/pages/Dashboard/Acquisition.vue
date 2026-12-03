@@ -35,10 +35,32 @@ defineProps<{
                     filter-key="source"
                     :columns="['visitors', 'visits']"
                 />
+                <BreakdownTable
+                    title="Campagnes UTM"
+                    label="Campagne"
+                    :rows="data.utmCampaigns"
+                    filter-key="utm_campaign"
+                />
                 <div class="grid gap-6 md:grid-cols-2">
-                    <BreakdownTable title="Campagnes UTM" label="Campagne" :rows="data.utmCampaigns" />
-                    <BreakdownTable title="Sources UTM" label="Source" :rows="data.utmSources" />
-                    <BreakdownTable title="Médiums UTM" label="Medium" :rows="data.utmMediums" />
+                    <BreakdownTable
+                        title="Sources UTM"
+                        label="Source"
+                        :rows="data.utmSources"
+                        filter-key="utm_source"
+                    />
+                    <BreakdownTable
+                        title="Médiums UTM"
+                        label="Medium"
+                        :rows="data.utmMediums"
+                        filter-key="utm_medium"
+                    />
+                    <BreakdownTable title="Termes UTM" label="Terme" :rows="data.utmTerms" filter-key="utm_term" />
+                    <BreakdownTable
+                        title="Contenus UTM"
+                        label="Contenu"
+                        :rows="data.utmContents"
+                        filter-key="utm_content"
+                    />
                 </div>
             </div>
         </template>

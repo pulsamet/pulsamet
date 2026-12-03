@@ -53,6 +53,11 @@ pub struct DashboardQuery {
     browser: Option<String>,
     browser_version: Option<String>,
     os: Option<String>,
+    utm_source: Option<String>,
+    utm_medium: Option<String>,
+    utm_campaign: Option<String>,
+    utm_term: Option<String>,
+    utm_content: Option<String>,
     event: Option<String>,
 }
 
@@ -83,6 +88,11 @@ impl Dashboard {
             browser: query.browser,
             browser_version: query.browser_version,
             os: query.os,
+            utm_source: query.utm_source,
+            utm_medium: query.utm_medium,
+            utm_campaign: query.utm_campaign,
+            utm_term: query.utm_term,
+            utm_content: query.utm_content,
         };
         let filters_json = json!({
             "page": filters.page,
@@ -92,6 +102,11 @@ impl Dashboard {
             "browser": filters.browser,
             "browser_version": filters.browser_version,
             "os": filters.os,
+            "utm_source": filters.utm_source,
+            "utm_medium": filters.utm_medium,
+            "utm_campaign": filters.utm_campaign,
+            "utm_term": filters.utm_term,
+            "utm_content": filters.utm_content,
         });
 
         let scope = |from: Date, to: Date| -> laravel::Result<Scope> {
