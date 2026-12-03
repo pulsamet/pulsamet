@@ -36,18 +36,22 @@ RUN this_month="$(date -u +%Y-%m)" \
     done \
     && gunzip -c /tmp/dbip.mmdb.gz > /dbip-country-lite.mmdb
 
-FROM debian:trixie-slim AS runtime
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin pulsamet
+# Distroless brings only glibc, libgcc and CA certificates. A static busybox adds the `sh` and
+# `wget` used by the healthcheck and the migrate service.
+FROM busybox:1.37-musl AS tools
+RUN mkdir -p /tools /app/storage/app /app/storage/logs \
+    && cp /bin/busybox /tools/busybox \
+    && ln -s busybox /tools/sh \
+    && ln -s busybox /tools/wget
 
+FROM gcr.io/distroless/cc-debian13 AS runtime
 WORKDIR /app
+COPY --from=tools /tools /usr/local/bin/
 COPY --from=builder /app/target/release/pulsamet /usr/local/bin/pulsamet
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
 COPY --from=geoip /dbip-country-lite.mmdb /usr/share/pulsamet/dbip-country-lite.mmdb
-RUN mkdir -p storage/app storage/logs && chown -R pulsamet:pulsamet storage
+COPY --from=tools --chown=nonroot:nonroot /app/storage ./storage
 
 ENV APP_ENV=production \
     APP_DEBUG=false \
@@ -56,10 +60,10 @@ ENV APP_ENV=production \
     SERVER_PORT=8000 \
     GEOIP_DATABASE=/usr/share/pulsamet/dbip-country-lite.mmdb
 
-USER pulsamet
+USER nonroot
 EXPOSE 8000
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \
-    CMD curl -fsS "http://127.0.0.1:${SERVER_PORT}/up" || exit 1
+    CMD ["sh", "-c", "wget -qO /dev/null http://127.0.0.1:${SERVER_PORT}/up"]
 
 CMD ["pulsamet"]
