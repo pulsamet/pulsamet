@@ -10,10 +10,10 @@ defineProps<{ token: string; email: string }>();
 </script>
 
 <template>
-    <div class="mb-6 space-y-1">
-        <h1 class="text-xl font-semibold">Nouveau mot de passe</h1>
+    <header class="space-y-1.5">
+        <h1 class="text-2xl font-semibold tracking-tight">Nouveau mot de passe</h1>
         <p class="text-sm text-muted-foreground">Choisissez un nouveau mot de passe pour votre compte.</p>
-    </div>
+    </header>
 
     <Form action="/reset-password" method="post" class="space-y-5" #default="{ errors, processing }">
         <input type="hidden" name="token" :value="token" />
@@ -43,6 +43,6 @@ defineProps<{ token: string; email: string }>();
             :error="errors.password_confirmation"
             required
         />
-        <Button type="submit" class="w-full" :disabled="processing">Réinitialiser le mot de passe</Button>
+        <Button type="submit" size="lg" class="w-full" :disabled="processing">Réinitialiser le mot de passe</Button>
     </Form>
 </template>

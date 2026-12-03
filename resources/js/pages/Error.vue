@@ -11,15 +11,13 @@ defineProps<{
 </script>
 
 <template>
-    <div class="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-foreground">
-        <main class="flex items-center gap-4">
-            <span class="border-r border-border pr-4 text-lg font-medium text-primary">
-                {{ error.status }}
-            </span>
-            <p class="text-sm text-muted-foreground">{{ error.message }}</p>
-        </main>
+    <main
+        class="flex min-h-screen flex-col items-center justify-center gap-6 bg-background px-6 text-center text-foreground"
+    >
+        <p class="text-6xl font-semibold tracking-tight text-primary tabular-nums">{{ error.status }}</p>
+        <p class="max-w-sm text-muted-foreground">{{ error.message }}</p>
         <Button as-child variant="outline">
             <Link href="/">Retour à l'accueil</Link>
         </Button>
-    </div>
+    </main>
 </template>

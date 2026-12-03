@@ -8,10 +8,10 @@ defineOptions({ layout: GuestLayout });
 </script>
 
 <template>
-    <div class="mb-6 space-y-1">
-        <h1 class="text-xl font-semibold">Créer un compte</h1>
+    <header class="space-y-1.5">
+        <h1 class="text-2xl font-semibold tracking-tight">Créer un compte</h1>
         <p class="text-sm text-muted-foreground">Renseignez vos informations pour commencer.</p>
-    </div>
+    </header>
 
     <Form action="/register" method="post" class="space-y-5" #default="{ errors, processing }">
         <FormField label="Nom" name="name" autocomplete="name" :error="errors.name" required />
@@ -40,10 +40,11 @@ defineOptions({ layout: GuestLayout });
             :error="errors.password_confirmation"
             required
         />
-        <Button type="submit" class="w-full" :disabled="processing">Créer le compte</Button>
+        <Button type="submit" size="lg" class="w-full" :disabled="processing">Créer le compte</Button>
     </Form>
 
-    <p class="mt-6 text-center text-sm text-muted-foreground">
-        <Link href="/login" class="hover:text-foreground">Déjà un compte ? Se connecter</Link>
+    <p class="text-center text-sm text-muted-foreground">
+        Déjà un compte ?
+        <Link href="/login" class="font-medium text-foreground underline-offset-4 hover:underline">Se connecter</Link>
     </p>
 </template>

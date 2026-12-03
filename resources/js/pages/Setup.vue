@@ -8,10 +8,10 @@ defineOptions({ layout: GuestLayout });
 </script>
 
 <template>
-    <div class="mb-6 space-y-1">
-        <h1 class="text-xl font-semibold">Bienvenue sur Pulsamet</h1>
+    <header class="space-y-1.5">
+        <h1 class="text-2xl font-semibold tracking-tight">Bienvenue sur Pulsamet</h1>
         <p class="text-sm text-muted-foreground">Créez le compte administrateur pour terminer l'installation.</p>
-    </div>
+    </header>
 
     <Form action="/setup" method="post" class="space-y-5" #default="{ errors, processing }">
         <FormField label="Nom" name="name" autocomplete="name" :error="errors.name" required />
@@ -40,6 +40,6 @@ defineOptions({ layout: GuestLayout });
             :error="errors.password_confirmation"
             required
         />
-        <Button type="submit" class="w-full" :disabled="processing">Créer l'administrateur</Button>
+        <Button type="submit" size="lg" class="w-full" :disabled="processing">Créer l'administrateur</Button>
     </Form>
 </template>

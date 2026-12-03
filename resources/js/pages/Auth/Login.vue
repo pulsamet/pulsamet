@@ -11,10 +11,10 @@ defineProps<{ canRegister: boolean }>();
 </script>
 
 <template>
-    <div class="mb-6 space-y-1">
-        <h1 class="text-xl font-semibold">Connexion</h1>
+    <header class="space-y-1.5">
+        <h1 class="text-2xl font-semibold tracking-tight">Connexion</h1>
         <p class="text-sm text-muted-foreground">Connectez-vous pour accéder à vos statistiques.</p>
-    </div>
+    </header>
 
     <Form
         action="/login"
@@ -39,18 +39,25 @@ defineProps<{ canRegister: boolean }>();
             :error="errors.password"
             required
         />
-        <Label class="font-normal text-muted-foreground">
-            <input type="checkbox" name="remember" value="true" class="size-4 rounded border-input accent-primary" />
-            Rester connecté
-        </Label>
-        <Button type="submit" class="w-full" :disabled="processing">Se connecter</Button>
+        <div class="flex items-center justify-between gap-4">
+            <Label class="font-normal text-muted-foreground">
+                <input type="checkbox" name="remember" value="true" class="size-4 accent-primary" />
+                Rester connecté
+            </Label>
+            <Link
+                href="/forgot-password"
+                class="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+                Mot de passe oublié ?
+            </Link>
+        </div>
+        <Button type="submit" size="lg" class="w-full" :disabled="processing">Se connecter</Button>
     </Form>
 
-    <p class="mt-6 text-center text-sm text-muted-foreground">
-        <Link href="/forgot-password" class="hover:text-foreground">Mot de passe oublié ?</Link>
-        <template v-if="canRegister">
-            <span class="mx-2" aria-hidden="true">·</span>
-            <Link href="/register" class="hover:text-foreground">Créer un compte</Link>
-        </template>
+    <p v-if="canRegister" class="text-center text-sm text-muted-foreground">
+        Pas encore de compte ?
+        <Link href="/register" class="font-medium text-foreground underline-offset-4 hover:underline"
+            >Créer un compte</Link
+        >
     </p>
 </template>
