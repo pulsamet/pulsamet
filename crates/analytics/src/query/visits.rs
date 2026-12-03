@@ -107,6 +107,30 @@ pub async fn instant_visits_count(client: &Client, scope: &Scope) -> Result<u64>
     Ok(scoped(client, &sql, scope)?.fetch_one().await?)
 }
 
+/// Supprime les visites de 0 s du périmètre et renvoie leur nombre.
+pub async fn delete_instant_visits(client: &Client, scope: &Scope) -> Result<u64> {
+    let sql = format!(
+        "SELECT toString(visit_id)
+        FROM events FINAL
+        WHERE {VISITS_IN_SCOPE}
+        GROUP BY visit_id
+        HAVING max(occurred_at) = min(occurred_at)"
+    );
+    let visit_ids: Vec<String> = scoped(client, &sql, scope)?.fetch_all().await?;
+    if visit_ids.is_empty() {
+        return Ok(0);
+    }
+
+    client
+        .query("DELETE FROM events WHERE site_id = {site_id:UInt64} AND visit_id IN {visit_ids:Array(UUID)}")
+        .param("site_id", scope.site_id)
+        .param("visit_ids", &visit_ids)
+        .execute()
+        .await?;
+
+    Ok(visit_ids.len() as u64)
+}
+
 const VISITS_IN_SCOPE: &str = "site_id = {site_id:UInt64}
     AND occurred_at >= toDateTime64({from:String}, 3, 'UTC') - INTERVAL 1 DAY
     AND occurred_at < toDateTime64({to:String}, 3, 'UTC') + INTERVAL 2 DAY

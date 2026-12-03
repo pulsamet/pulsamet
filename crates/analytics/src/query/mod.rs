@@ -10,7 +10,9 @@ pub use lists::{
 pub use realtime::{RecentEvent, active_visitors, pageviews_per_minute, recent_events};
 pub use summary::{Summary, summary};
 pub use timeseries::{Interval, Point, timeseries};
-pub use visits::{Visit, VisitEvent, instant_visits_count, visit, visit_events, visitor_visits, visits};
+pub use visits::{
+    Visit, VisitEvent, delete_instant_visits, instant_visits_count, visit, visit_events, visitor_visits, visits,
+};
 
 use crate::error::{Error, Result};
 use clickhouse::Client;

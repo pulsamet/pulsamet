@@ -360,6 +360,45 @@ async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn the_instant_sessions_of_the_period_can_be_cleared(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    let visit = laravel::str::uuid();
+    Seed::new(&site)
+        .event(1, "pageview", "pageview", "/home", "2026-03-10T08:00:00Z", move |row| {
+            row.visit_id = visit
+        })
+        .event(1, "pageview", "pageview", "/docs", "2026-03-10T08:02:00Z", move |row| {
+            row.visit_id = visit
+        })
+        .pageview(1, "/blog", "2026-03-10T09:00:00Z")
+        .pageview(2, "/blog", "2026-03-10T10:00:00Z")
+        .insert(&clickhouse)
+        .await;
+    let path = format!("/sites/{}/instant-sessions?period=today", site.id);
+
+    let intruder = User::factory().create().await?;
+    app.delete(&path).acting_as(&intruder).await.assert_not_found();
+
+    let user = owner(&site).await?;
+    app.delete(&path).acting_as(&user).await.assert_redirect();
+
+    app.get(format!("/sites/{}/sessions?period=today&instant=true", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .has_count("stats.visits", 1)
+        .equals("stats.visits.0.id", visit.to_string())
+        .equals("stats.instantCount", 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_audience_can_be_narrowed_to_a_browser_version(app: Application) -> laravel::Result<()> {
     let clickhouse = TestClickhouse::start(&app).await;
     let site = site().await?;

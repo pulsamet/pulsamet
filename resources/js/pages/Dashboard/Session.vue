@@ -23,6 +23,18 @@ function day(timestamp: number): string {
     return formatDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+function topPages(journey: Journey): { path: string; views: number }[] {
+    const views = new Map<string, number>();
+
+    for (const event of journey.events) {
+        if (event.kind === 'pageview') {
+            views.set(event.path, (views.get(event.path) ?? 0) + 1);
+        }
+    }
+
+    return [...views].map(([path, count]) => ({ path, views: count })).sort((a, b) => b.views - a.views);
+}
+
 function details(journey: Journey): { label: string; value: string }[] {
     const visit = journey.visit;
 
@@ -129,6 +141,22 @@ function details(journey: Journey): { label: string; value: string }[] {
                                 <dd class="min-w-0 truncate text-right font-medium">{{ detail.value }}</dd>
                             </div>
                         </dl>
+                    </section>
+
+                    <section
+                        v-if="journey.visit.pageviews"
+                        class="rounded-xl border bg-card px-5 py-4"
+                        aria-labelledby="top-pages-title"
+                    >
+                        <h2 id="top-pages-title" class="pb-2 text-sm font-semibold">Top pages</h2>
+                        <ol class="space-y-2 text-sm">
+                            <li v-for="page in topPages(journey)" :key="page.path" class="flex justify-between gap-4">
+                                <span class="min-w-0 truncate" :title="page.path">{{ page.path }}</span>
+                                <span class="shrink-0 font-medium tabular-nums">
+                                    {{ page.views }} vue{{ page.views > 1 ? 's' : '' }}
+                                </span>
+                            </li>
+                        </ol>
                     </section>
 
                     <section class="rounded-xl border bg-card px-5 py-4" aria-labelledby="same-day-title">

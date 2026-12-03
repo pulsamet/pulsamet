@@ -40,6 +40,7 @@ pub fn routes(route: &mut Router) {
         route.get("/sites/{site}/events", sites::events::show);
         route.get("/sites/{site}/sessions", sites::sessions::index);
         route.get("/sites/{site}/sessions/{session}", sites::sessions::show);
+        route.delete("/sites/{site}/instant-sessions", sites::instant_sessions::destroy);
     });
 
     route.fallback(async || laravel::abort(404));

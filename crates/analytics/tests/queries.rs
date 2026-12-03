@@ -1,8 +1,8 @@
 mod support;
 
 use pulsamet_analytics::query::{
-    Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, event_properties,
-    instant_visits_count, pages, summary, timeseries, visit, visit_events, visitor_visits, visits,
+    Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, delete_instant_visits,
+    event_properties, instant_visits_count, pages, summary, timeseries, visit, visit_events, visitor_visits, visits,
 };
 use pulsamet_analytics::{Error, insert_events};
 use support::*;
@@ -277,6 +277,24 @@ async fn visits_are_listed_newest_first_and_described_in_full() {
         let lasting: Vec<_> = lasting.iter().map(|v| v.visit_id.as_u128()).collect();
         assert_eq!(lasting, [4, 3, 1]);
         assert_eq!(instant_visits_count(&client, &scope(15, 15, "UTC")).await.unwrap(), 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn only_the_instant_visits_of_the_scope_are_deleted() {
+    with_database(|client| async move {
+        insert_events(&client, &reference_events()).await.unwrap();
+
+        let mut elsewhere = scope(15, 15, "UTC");
+        elsewhere.filters.country = Some("ZZ".into());
+        assert_eq!(delete_instant_visits(&client, &elsewhere).await.unwrap(), 0);
+
+        assert_eq!(delete_instant_visits(&client, &scope(15, 15, "UTC")).await.unwrap(), 1);
+        assert_eq!(instant_visits_count(&client, &scope(15, 15, "UTC")).await.unwrap(), 0);
+        let remaining = visits(&client, &scope(15, 15, "UTC"), true, 10, 0).await.unwrap();
+        let remaining: Vec<_> = remaining.iter().map(|v| v.visit_id.as_u128()).collect();
+        assert_eq!(remaining, [4, 3, 1]);
     })
     .await;
 }

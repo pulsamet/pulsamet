@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Form, Link, usePage } from '@inertiajs/vue3';
 import { ChevronRight } from '@lucide/vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -16,6 +16,7 @@ import type {
     VisitsStats,
     VisitSummary,
 } from '@/types/dashboard';
+import { ref } from 'vue';
 
 defineOptions({ layout: AppLayout });
 
@@ -27,6 +28,11 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
+const confirmingClear = ref(false);
+
+function clearUrl(): string {
+    return `/sites/${props.site.id}/instant-sessions${new URL(page.url, window.location.origin).search}`;
+}
 
 function pageUrl(offset: number): string {
     return urlWith(page.url, { offset: offset > 0 ? String(offset) : null });
@@ -68,11 +74,32 @@ function origin(visit: VisitSummary): string {
                             : robots probables ou départs immédiats.
                         </template>
                     </p>
-                    <Button variant="outline" size="sm" as-child>
-                        <Link :href="instantUrl(!data.includeInstant)" preserve-scroll>
-                            {{ data.includeInstant ? 'Masquer les sessions de 0 s' : 'Voir les robots potentiels' }}
-                        </Link>
-                    </Button>
+                    <Form
+                        v-if="confirmingClear"
+                        :action="clearUrl()"
+                        method="delete"
+                        class="flex flex-wrap items-center gap-2"
+                        #default="{ processing }"
+                        @success="confirmingClear = false"
+                    >
+                        <span class="text-muted-foreground">Suppression définitive.</span>
+                        <Button type="submit" variant="destructive" size="sm" :disabled="processing">
+                            Supprimer {{ data.instantCount }} session{{ data.instantCount > 1 ? 's' : '' }}
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" @click="confirmingClear = false"
+                            >Annuler</Button
+                        >
+                    </Form>
+                    <div v-else class="flex flex-wrap items-center gap-2">
+                        <Button v-if="data.instantCount > 0" variant="ghost" size="sm" @click="confirmingClear = true">
+                            Supprimer les sessions de 0 s
+                        </Button>
+                        <Button variant="outline" size="sm" as-child>
+                            <Link :href="instantUrl(!data.includeInstant)" preserve-scroll>
+                                {{ data.includeInstant ? 'Masquer les sessions de 0 s' : 'Voir les robots potentiels' }}
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <EmptyState
