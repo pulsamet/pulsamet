@@ -21,6 +21,7 @@ const props = defineProps<{ sites: SiteSummary[]; current: SiteSummary | undefin
 const emit = defineEmits<{ select: [id: number] }>();
 
 const searchTerm = ref('');
+const missingFavicons = ref(new Set<number>());
 
 const normalize = (value: string) =>
     value
@@ -35,8 +36,12 @@ const filtered = computed(() => {
     return query ? props.sites.filter((site) => normalize(`${site.name} ${site.domain}`).includes(query)) : props.sites;
 });
 
-function initial(site: SiteSummary): string {
-    return site.name.trim().charAt(0).toUpperCase() || '?';
+function faviconUrl(site: SiteSummary): string | null {
+    return missingFavicons.value.has(site.id) ? null : `https://${site.domain}/favicon.ico`;
+}
+
+function forgetFavicon(site: SiteSummary) {
+    missingFavicons.value = new Set(missingFavicons.value).add(site.id);
 }
 
 function select(value: AcceptableValue) {
@@ -50,14 +55,16 @@ function select(value: AcceptableValue) {
     <Combobox :model-value="current?.id" ignore-filter @update:model-value="select" @update:open="searchTerm = ''">
         <ComboboxAnchor as-child>
             <ComboboxTrigger
-                class="flex w-full items-center gap-2.5 rounded-lg border bg-background p-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30 dark:hover:bg-input/50"
+                class="flex w-full items-center gap-2.5 rounded-lg border bg-background px-2.5 py-1.5 text-left transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-input/30 dark:hover:bg-input/50"
                 aria-label="Changer de site"
             >
-                <span
-                    class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/12 text-sm font-semibold text-primary"
-                    aria-hidden="true"
-                    >{{ current ? initial(current) : '?' }}</span
-                >
+                <img
+                    v-if="current && faviconUrl(current)"
+                    :src="faviconUrl(current)!"
+                    alt=""
+                    class="size-5 shrink-0 rounded-sm"
+                    @error="forgetFavicon(current)"
+                />
                 <span class="min-w-0 flex-1 leading-tight">
                     <span class="block truncate text-sm font-medium">{{ current?.name ?? 'Aucun site' }}</span>
                     <span class="block truncate text-xs text-muted-foreground">{{ current?.domain }}</span>
@@ -76,11 +83,14 @@ function select(value: AcceptableValue) {
             <ComboboxEmpty>Aucun site trouvé.</ComboboxEmpty>
             <ComboboxViewport>
                 <ComboboxItem v-for="site in filtered" :key="site.id" :value="site.id" class="gap-2.5">
-                    <span
-                        class="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-xs font-semibold"
-                        aria-hidden="true"
-                        >{{ initial(site) }}</span
-                    >
+                    <img
+                        v-if="faviconUrl(site)"
+                        :src="faviconUrl(site)!"
+                        alt=""
+                        class="size-4 shrink-0 rounded-sm"
+                        @error="forgetFavicon(site)"
+                    />
+                    <span v-else class="size-4 shrink-0" aria-hidden="true" />
                     <span class="min-w-0 flex-1 leading-tight">
                         <span class="block truncate">{{ site.name }}</span>
                         <span class="block truncate text-xs text-muted-foreground">{{ site.domain }}</span>
