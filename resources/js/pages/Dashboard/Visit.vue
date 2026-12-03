@@ -47,14 +47,14 @@ function details(journey: Journey): { label: string; value: string }[] {
             class="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
             <ArrowLeft class="size-4" aria-hidden="true" />
-            Toutes les visites
+            Toutes les sessions
         </Link>
 
         <UnavailableNotice v-if="isUnavailable(journey)" />
 
         <template v-else>
             <header class="space-y-1">
-                <h1 class="text-xl font-semibold tracking-tight">Visite du {{ day(journey.visit.startedAt) }}</h1>
+                <h1 class="text-xl font-semibold tracking-tight">Session du {{ day(journey.visit.startedAt) }}</h1>
                 <p class="text-sm text-muted-foreground">
                     Visiteur {{ journey.visit.visitor }}, arrivé à
                     {{ formatClock(journey.visit.startedAt, site.timezone) }}
@@ -132,7 +132,7 @@ function details(journey: Journey): { label: string; value: string }[] {
                     </section>
 
                     <section class="rounded-xl border bg-card px-5 py-4" aria-labelledby="same-day-title">
-                        <h2 id="same-day-title" class="text-sm font-semibold">Visites de ce visiteur ce jour-là</h2>
+                        <h2 id="same-day-title" class="text-sm font-semibold">Sessions de ce visiteur ce jour-là</h2>
                         <p class="pb-2 text-xs text-muted-foreground">
                             Le visiteur n'est pas reconnu d'un jour à l'autre.
                         </p>
@@ -144,7 +144,7 @@ function details(journey: Journey): { label: string; value: string }[] {
                                     aria-current="page"
                                 >
                                     <span class="tabular-nums">{{ formatClock(other.startedAt, site.timezone) }}</span>
-                                    <span class="truncate">Cette visite</span>
+                                    <span class="truncate">Cette session</span>
                                 </span>
                                 <Link
                                     v-else

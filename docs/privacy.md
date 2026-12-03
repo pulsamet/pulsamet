@@ -31,7 +31,7 @@ Conséquences :
 - Un même visiteur dont l'IP ou le navigateur change en cours de journée est compté plusieurs fois.
 - Il n'y a aucun suivi d'un jour à l'autre : le lendemain, le même visiteur reçoit une clé différente. Les visiteurs uniques sur plusieurs jours sont la somme des visiteurs uniques de chaque jour, pas un compte de personnes distinctes.
 - Une visite est regroupée par clé visiteur : plus de 30 minutes sans événement, ou une nouvelle clé, ouvre une nouvelle visite. Une arrivée par un autre référent ou une autre campagne UTM en ouvre une aussi.
-- La page Visites montre le parcours de chaque visite (pages et événements dans l'ordre) et les autres visites portant la même clé ce jour-là. Comme la clé change chaque jour, ce regroupement s'arrête à la journée : aucun historique d'un visiteur ne peut être reconstitué d'un jour à l'autre. Un parcours ne contient que ce qui est listé plus haut (chemins, événements, propriétés) ; veillez à ne pas envoyer de données personnelles dans les propriétés d'événements.
+- La page Sessions montre le parcours de chaque visite (pages et événements dans l'ordre) et les autres visites portant la même clé ce jour-là. Comme la clé change chaque jour, ce regroupement s'arrête à la journée : aucun historique d'un visiteur ne peut être reconstitué d'un jour à l'autre. Un parcours ne contient que ce qui est listé plus haut (chemins, événements, propriétés) ; veillez à ne pas envoyer de données personnelles dans les propriétés d'événements.
 
 ## Conservation
 

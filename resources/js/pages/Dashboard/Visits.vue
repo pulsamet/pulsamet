@@ -44,14 +44,14 @@ function origin(visit: VisitSummary): string {
 </script>
 
 <template>
-    <DashboardHeader :site="props.site" title="Visites" :period="period" :filters="filters" />
+    <DashboardHeader :site="props.site" title="Sessions" :period="period" :filters="filters" />
 
     <StatsBoundary name="stats" :value="stats">
         <template #default="{ data }">
             <EmptyState
                 v-if="!data.visits.length"
-                title="Aucune visite sur cette période"
-                description="Changez de période ou retirez un filtre pour voir d'autres visites."
+                title="Aucune session sur cette période"
+                description="Changez de période ou retirez un filtre pour voir d'autres sessions."
             />
 
             <div v-else class="space-y-4">
@@ -99,7 +99,7 @@ function origin(visit: VisitSummary): string {
                 <nav
                     v-if="data.offset > 0 || data.hasMore"
                     class="flex items-center justify-between"
-                    aria-label="Pagination des visites"
+                    aria-label="Pagination des sessions"
                 >
                     <Button v-if="data.offset > 0" variant="outline" size="sm" as-child>
                         <Link :href="pageUrl(Math.max(0, data.offset - data.perPage))" preserve-scroll>
