@@ -2,6 +2,8 @@ use super::{BROWSER_VERSION, SOURCE, Scope, scoped};
 use crate::error::Result;
 use clickhouse::{Client, Row};
 use serde::Deserialize;
+use time::OffsetDateTime;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Row, Deserialize)]
 pub struct Ranked {
@@ -46,6 +48,19 @@ pub struct EventProperty {
     pub key: String,
     pub value: String,
     pub occurrences: u64,
+    /// Occurrences de l'événement portant cette propriété, quelle qu'en soit la valeur.
+    pub key_occurrences: u64,
+    pub key_values: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Row, Deserialize)]
+pub struct EventOccurrence {
+    #[serde(with = "clickhouse::serde::time::datetime64::millis")]
+    pub occurred_at: OffsetDateTime,
+    pub path: String,
+    #[serde(with = "clickhouse::serde::uuid")]
+    pub visit_id: Uuid,
+    pub props: Vec<(String, String)>,
 }
 
 impl Dimension {
@@ -139,14 +154,35 @@ pub async fn custom_events(client: &Client, scope: &Scope, limit: u64) -> Result
     Ok(scoped(client, SQL, scope)?.param("limit", limit).fetch_all().await?)
 }
 
-pub async fn event_properties(client: &Client, scope: &Scope, name: &str, limit: u64) -> Result<Vec<EventProperty>> {
+/// Les valeurs les plus fréquentes de chaque propriété de l'événement, `per_key` au plus par propriété.
+pub async fn event_properties(client: &Client, scope: &Scope, name: &str, per_key: u64) -> Result<Vec<EventProperty>> {
     const SQL: &str = "
-        SELECT key, value, count() AS occurrences
+        SELECT
+            key,
+            value,
+            count() AS occurrences,
+            sum(count()) OVER (PARTITION BY key) AS key_occurrences,
+            count() OVER (PARTITION BY key) AS key_values
         FROM events FINAL
         ARRAY JOIN mapKeys(props) AS key, mapValues(props) AS value
         WHERE __SCOPE__ AND type = 'custom' AND name = {event_name:String}
         GROUP BY key, value
-        ORDER BY occurrences DESC, key, value
+        ORDER BY key_occurrences DESC, key, occurrences DESC, value
+        LIMIT {per_key:UInt64} BY key";
+    Ok(scoped(client, SQL, scope)?
+        .param("event_name", name)
+        .param("per_key", per_key)
+        .fetch_all()
+        .await?)
+}
+
+/// Les dernières occurrences de l'événement, avec leurs propriétés et la session qui les porte.
+pub async fn event_occurrences(client: &Client, scope: &Scope, name: &str, limit: u64) -> Result<Vec<EventOccurrence>> {
+    const SQL: &str = "
+        SELECT occurred_at, path, visit_id, props
+        FROM events FINAL
+        WHERE __SCOPE__ AND type = 'custom' AND name = {event_name:String}
+        ORDER BY occurred_at DESC, event_id
         LIMIT {limit:UInt64}";
     Ok(scoped(client, SQL, scope)?
         .param("event_name", name)

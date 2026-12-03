@@ -2,7 +2,8 @@ mod support;
 
 use pulsamet_analytics::query::{
     Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, delete_instant_visits,
-    event_properties, instant_visits_count, pages, summary, timeseries, visit, visit_events, visitor_visits, visits,
+    event_occurrences, event_properties, instant_visits_count, pages, summary, timeseries, visit, visit_events,
+    visitor_visits, visits,
 };
 use pulsamet_analytics::{Error, insert_events, server_usage};
 use support::*;
@@ -375,11 +376,49 @@ async fn custom_events_and_their_properties_are_aggregated() {
         assert_eq!(names, [("signup", 3, 2), ("download", 1, 1)]);
         let properties: Vec<_> = properties
             .iter()
-            .map(|p| (p.key.as_str(), p.value.as_str(), p.occurrences))
+            .map(|p| {
+                (
+                    p.key.as_str(),
+                    p.value.as_str(),
+                    p.occurrences,
+                    p.key_occurrences,
+                    p.key_values,
+                )
+            })
             .collect();
         assert_eq!(
             properties,
-            [("plan", "pro", 2), ("plan", "free", 1), ("source", "ad", 1)]
+            [
+                ("plan", "pro", 2, 3, 2),
+                ("plan", "free", 1, 3, 2),
+                ("source", "ad", 1, 1, 1)
+            ]
+        );
+
+        let most_frequent = event_properties(&client, &scope, "signup", 1).await.unwrap();
+        let most_frequent: Vec<_> = most_frequent
+            .iter()
+            .map(|p| (p.key.as_str(), p.value.as_str()))
+            .collect();
+        assert_eq!(most_frequent, [("plan", "pro"), ("source", "ad")]);
+
+        let occurrences = event_occurrences(&client, &scope, "signup", 2).await.unwrap();
+        let occurrences: Vec<_> = occurrences
+            .iter()
+            .map(|o| (o.visit_id.as_u128(), o.props.clone()))
+            .collect();
+        assert_eq!(
+            occurrences,
+            [
+                (2, vec![("plan".to_owned(), "free".to_owned())]),
+                (
+                    2,
+                    vec![
+                        ("plan".to_owned(), "pro".to_owned()),
+                        ("source".to_owned(), "ad".to_owned())
+                    ]
+                ),
+            ]
         );
     })
     .await;

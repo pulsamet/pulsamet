@@ -535,8 +535,11 @@ async fn the_events_page_lists_custom_events_and_the_properties_of_one(app: Appl
         .has_count("stats.properties", 2)
         .contains(
             "stats.properties",
-            json!({ "key": "plan", "value": "pro", "occurrences": 1 }),
-        );
+            json!({ "key": "plan", "value": "pro", "occurrences": 1, "keyOccurrences": 2, "keyValues": 2 }),
+        )
+        .has_count("stats.occurrences", 2)
+        .equals("stats.occurrences.0.path", "/")
+        .equals("stats.occurrences.0.props.0.value", "free");
 
     Ok(())
 }

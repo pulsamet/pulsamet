@@ -105,11 +105,21 @@ export interface EventPropertyRow {
     key: string;
     value: string;
     occurrences: number;
+    keyOccurrences: number;
+    keyValues: number;
+}
+
+export interface EventOccurrence {
+    occurredAt: number;
+    path: string;
+    visitId: string;
+    props: { key: string; value: string }[];
 }
 
 export interface EventsStats {
     events: CustomEventRow[];
     properties: EventPropertyRow[] | null;
+    occurrences: EventOccurrence[] | null;
 }
 
 export interface RecentEvent {

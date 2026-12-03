@@ -5,7 +5,8 @@ mod timeseries;
 mod visits;
 
 pub use lists::{
-    CustomEvent, Dimension, EventProperty, PageList, Ranked, breakdown, custom_events, event_properties, pages,
+    CustomEvent, Dimension, EventOccurrence, EventProperty, PageList, Ranked, breakdown, custom_events,
+    event_occurrences, event_properties, pages,
 };
 pub use realtime::{RecentEvent, active_visitors, pageviews_per_minute, recent_events};
 pub use summary::{Summary, summary};

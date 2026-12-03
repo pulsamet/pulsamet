@@ -10,6 +10,8 @@ use crate::models::{Site, SitePolicy, User};
 use crate::services::clickhouse::Clickhouse;
 
 const LIST_LIMIT: u64 = 50;
+const VALUES_PER_PROPERTY: u64 = 10;
+const RECENT_OCCURRENCES: u64 = 20;
 
 pub async fn show(
     Authenticated(user): Authenticated<User>,
@@ -40,9 +42,15 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope, selected: Option<&str>) -
 
     let loaded = async {
         let events = query::custom_events(client, scope, LIST_LIMIT).await?;
-        let properties = match selected {
-            Some(name) => Some(query::event_properties(client, scope, name, LIST_LIMIT).await?),
-            None => None,
+        let (properties, occurrences) = match selected {
+            Some(name) => {
+                let (properties, occurrences) = tokio::try_join!(
+                    query::event_properties(client, scope, name, VALUES_PER_PROPERTY),
+                    query::event_occurrences(client, scope, name, RECENT_OCCURRENCES),
+                )?;
+                (Some(properties), Some(occurrences))
+            }
+            None => (None, None),
         };
 
         Ok(json!({
@@ -54,6 +62,23 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope, selected: Option<&str>) -
                         "key": property.key,
                         "value": property.value,
                         "occurrences": property.occurrences,
+                        "keyOccurrences": property.key_occurrences,
+                        "keyValues": property.key_values,
+                    }))
+                    .collect::<Vec<_>>()
+            }),
+            "occurrences": occurrences.map(|occurrences| {
+                occurrences
+                    .into_iter()
+                    .map(|occurrence| json!({
+                        "occurredAt": dashboard::millis(occurrence.occurred_at),
+                        "path": occurrence.path,
+                        "visitId": occurrence.visit_id.to_string(),
+                        "props": occurrence
+                            .props
+                            .into_iter()
+                            .map(|(key, value)| json!({ "key": key, "value": value }))
+                            .collect::<Vec<_>>(),
                     }))
                     .collect::<Vec<_>>()
             }),
