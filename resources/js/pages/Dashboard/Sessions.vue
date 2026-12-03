@@ -32,6 +32,10 @@ function pageUrl(offset: number): string {
     return urlWith(page.url, { offset: offset > 0 ? String(offset) : null });
 }
 
+function instantUrl(include: boolean): string {
+    return urlWith(page.url, { instant: include ? 'true' : null, offset: null });
+}
+
 function pagesLabel(visit: VisitSummary): string {
     const pages = `${visit.pageviews} page${visit.pageviews > 1 ? 's' : ''}`;
 
@@ -48,14 +52,36 @@ function origin(visit: VisitSummary): string {
 
     <StatsBoundary name="stats" :value="stats">
         <template #default="{ data }">
-            <EmptyState
-                v-if="!data.visits.length"
-                title="Aucune session sur cette période"
-                description="Changez de période ou retirez un filtre pour voir d'autres sessions."
-            />
+            <div class="space-y-4">
+                <div
+                    v-if="data.includeInstant || data.instantCount > 0"
+                    class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border bg-muted/40 px-4 py-2.5 text-sm"
+                >
+                    <p class="text-muted-foreground">
+                        <template v-if="data.includeInstant">
+                            Les sessions de 0 s sont affichées : robots probables ou départs immédiats.
+                        </template>
+                        <template v-else>
+                            {{ data.instantCount }} session{{ data.instantCount > 1 ? 's' : '' }} de 0 s masquée{{
+                                data.instantCount > 1 ? 's' : ''
+                            }}
+                            : robots probables ou départs immédiats.
+                        </template>
+                    </p>
+                    <Button variant="outline" size="sm" as-child>
+                        <Link :href="instantUrl(!data.includeInstant)" preserve-scroll>
+                            {{ data.includeInstant ? 'Masquer les sessions de 0 s' : 'Voir les robots potentiels' }}
+                        </Link>
+                    </Button>
+                </div>
 
-            <div v-else class="space-y-4">
-                <ul class="divide-y rounded-xl border bg-card">
+                <EmptyState
+                    v-if="!data.visits.length"
+                    title="Aucune session sur cette période"
+                    description="Changez de période ou retirez un filtre pour voir d'autres sessions."
+                />
+
+                <ul v-else class="divide-y rounded-xl border bg-card">
                     <li v-for="visit in data.visits" :key="visit.id">
                         <Link
                             :href="`/sites/${site.id}/sessions/${visit.id}`"

@@ -151,6 +151,8 @@ export interface VisitsStats {
     offset: number;
     perPage: number;
     hasMore: boolean;
+    includeInstant: boolean;
+    instantCount: number;
 }
 
 export interface JourneyEvent {

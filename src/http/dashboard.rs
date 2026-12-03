@@ -60,11 +60,13 @@ pub struct DashboardQuery {
     utm_content: Option<String>,
     event: Option<String>,
     offset: Option<u64>,
+    instant: Option<bool>,
 }
 
 pub struct Dashboard {
     pub scope: Scope,
     pub offset: u64,
+    pub include_instant: bool,
     pub previous: Scope,
     pub interval: Interval,
     pub event: Option<String>,
@@ -132,6 +134,7 @@ impl Dashboard {
             interval,
             event: query.event,
             offset: query.offset.unwrap_or_default(),
+            include_instant: query.instant.unwrap_or_default(),
             site: site_props(site),
             period: json!({
                 "key": period.key(),

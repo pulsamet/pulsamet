@@ -1,8 +1,8 @@
 mod support;
 
 use pulsamet_analytics::query::{
-    Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, event_properties, pages, summary,
-    timeseries, visit, visit_events, visitor_visits, visits,
+    Dimension, Filters, Interval, PageList, Range, Scope, breakdown, custom_events, event_properties,
+    instant_visits_count, pages, summary, timeseries, visit, visit_events, visitor_visits, visits,
 };
 use pulsamet_analytics::{Error, insert_events};
 use support::*;
@@ -249,7 +249,7 @@ async fn visits_are_listed_newest_first_and_described_in_full() {
     with_database(|client| async move {
         insert_events(&client, &reference_events()).await.unwrap();
 
-        let all = visits(&client, &scope(15, 15, "UTC"), 10, 0).await.unwrap();
+        let all = visits(&client, &scope(15, 15, "UTC"), true, 10, 0).await.unwrap();
         let starts: Vec<_> = all.iter().map(|v| v.entry_page.as_str()).collect();
         assert_eq!(starts, ["/home", "/pricing", "/home", "/home"]);
 
@@ -260,7 +260,7 @@ async fn visits_are_listed_newest_first_and_described_in_full() {
 
         let mut contact = scope(15, 15, "UTC");
         contact.filters.page = Some("/contact".into());
-        let filtered = visits(&client, &contact, 10, 0).await.unwrap();
+        let filtered = visits(&client, &contact, true, 10, 0).await.unwrap();
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].pageviews, 3);
 
@@ -268,10 +268,15 @@ async fn visits_are_listed_newest_first_and_described_in_full() {
         american.filters.country = Some("US".into());
         american.filters.browser = Some("Firefox".into());
         american.filters.source = Some("Direct".into());
-        assert_eq!(visits(&client, &american, 10, 0).await.unwrap().len(), 1);
+        assert_eq!(visits(&client, &american, true, 10, 0).await.unwrap().len(), 1);
 
-        let page_two = visits(&client, &scope(15, 15, "UTC"), 2, 2).await.unwrap();
+        let page_two = visits(&client, &scope(15, 15, "UTC"), true, 2, 2).await.unwrap();
         assert_eq!(page_two.len(), 2);
+
+        let lasting = visits(&client, &scope(15, 15, "UTC"), false, 10, 0).await.unwrap();
+        let lasting: Vec<_> = lasting.iter().map(|v| v.visit_id.as_u128()).collect();
+        assert_eq!(lasting, [4, 3, 1]);
+        assert_eq!(instant_visits_count(&client, &scope(15, 15, "UTC")).await.unwrap(), 1);
     })
     .await;
 }

@@ -324,9 +324,18 @@ async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Resu
         .assert_inertia()
         .load_deferred_props()
         .await
+        .has_count("stats.visits", 1)
+        .equals("stats.visits.0.id", visit.to_string())
+        .equals("stats.visits.0.customEvents", 1)
+        .equals("stats.instantCount", 2);
+
+    app.get(format!("/sites/{}/sessions?period=today&instant=true", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
         .has_count("stats.visits", 3)
-        .equals("stats.visits.2.id", visit.to_string())
-        .equals("stats.visits.2.customEvents", 1)
         .equals("stats.hasMore", false);
 
     app.get(format!("/sites/{}/sessions/{visit}", site.id))

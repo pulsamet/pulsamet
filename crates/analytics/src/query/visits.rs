@@ -59,15 +59,27 @@ fn visit_columns() -> String {
 
 /// Les visites ayant au moins un événement dans le périmètre, de la plus récente à la plus ancienne.
 /// Une visite retenue est décrite en entier, y compris ses événements hors filtre.
-pub async fn visits(client: &Client, scope: &Scope, limit: u64, offset: u64) -> Result<Vec<Visit>> {
+///
+/// Sans `include_instant`, les visites de 0 s (un seul instant, souvent un robot ou un départ
+/// immédiat) sont écartées.
+pub async fn visits(
+    client: &Client,
+    scope: &Scope,
+    include_instant: bool,
+    limit: u64,
+    offset: u64,
+) -> Result<Vec<Visit>> {
+    let having = if include_instant {
+        ""
+    } else {
+        "HAVING ended_at > started_at"
+    };
     let sql = format!(
         "SELECT {columns}
         FROM events FINAL
-        WHERE site_id = {{site_id:UInt64}}
-          AND occurred_at >= toDateTime64({{from:String}}, 3, 'UTC') - INTERVAL 1 DAY
-          AND occurred_at < toDateTime64({{to:String}}, 3, 'UTC') + INTERVAL 2 DAY
-          AND visit_id IN (SELECT visit_id FROM events FINAL WHERE __SCOPE__)
+        WHERE {VISITS_IN_SCOPE}
         GROUP BY visit_id
+        {having}
         ORDER BY started_at DESC, visit_id
         LIMIT {{limit:UInt64}} OFFSET {{offset:UInt64}}",
         columns = visit_columns(),
@@ -79,6 +91,26 @@ pub async fn visits(client: &Client, scope: &Scope, limit: u64, offset: u64) -> 
         .fetch_all()
         .await?)
 }
+
+/// Le nombre de visites de 0 s du périmètre, que `visits` écarte par défaut.
+pub async fn instant_visits_count(client: &Client, scope: &Scope) -> Result<u64> {
+    let sql = format!(
+        "SELECT count() FROM (
+            SELECT visit_id
+            FROM events FINAL
+            WHERE {VISITS_IN_SCOPE}
+            GROUP BY visit_id
+            HAVING max(occurred_at) = min(occurred_at)
+        )"
+    );
+
+    Ok(scoped(client, &sql, scope)?.fetch_one().await?)
+}
+
+const VISITS_IN_SCOPE: &str = "site_id = {site_id:UInt64}
+    AND occurred_at >= toDateTime64({from:String}, 3, 'UTC') - INTERVAL 1 DAY
+    AND occurred_at < toDateTime64({to:String}, 3, 'UTC') + INTERVAL 2 DAY
+    AND visit_id IN (SELECT visit_id FROM events FINAL WHERE __SCOPE__)";
 
 pub async fn visit(client: &Client, site_id: u64, visit_id: Uuid) -> Result<Option<Visit>> {
     let sql = format!(

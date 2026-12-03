@@ -23,6 +23,7 @@ pub async fn index(
     let dashboard = Dashboard::new(&site, params)?;
     let scope = dashboard.scope.clone();
     let offset = dashboard.offset;
+    let include_instant = dashboard.include_instant;
 
     Ok(inertia::render(
         "Dashboard/Sessions",
@@ -30,7 +31,7 @@ pub async fn index(
             site => dashboard.site(),
             period => dashboard.period(),
             filters => dashboard.filters(),
-            stats => inertia::defer(async move || list(&clickhouse, &scope, offset).await),
+            stats => inertia::defer(async move || list(&clickhouse, &scope, include_instant, offset).await),
         },
     ))
 }
@@ -80,9 +81,14 @@ pub async fn show(
     ))
 }
 
-async fn list(clickhouse: &Clickhouse, scope: &Scope, offset: u64) -> Value {
+async fn list(clickhouse: &Clickhouse, scope: &Scope, include_instant: bool, offset: u64) -> Value {
+    let client = clickhouse.client();
+
     let loaded = async {
-        let mut visits = query::visits(clickhouse.client(), scope, PER_PAGE + 1, offset).await?;
+        let (mut visits, instant_count) = tokio::try_join!(
+            query::visits(client, scope, include_instant, PER_PAGE + 1, offset),
+            query::instant_visits_count(client, scope),
+        )?;
         let has_more = visits.len() as u64 > PER_PAGE;
         visits.truncate(PER_PAGE as usize);
 
@@ -91,6 +97,8 @@ async fn list(clickhouse: &Clickhouse, scope: &Scope, offset: u64) -> Value {
             "offset": offset,
             "perPage": PER_PAGE,
             "hasMore": has_more,
+            "includeInstant": include_instant,
+            "instantCount": instant_count,
         }))
     };
 
