@@ -5,7 +5,7 @@ use laravel::{Application, inertia, model};
 
 use crate::config::pulsamet::Pulsamet;
 use crate::config::smtp::Smtp;
-use crate::http::middleware::{HandleInertiaRequests, redirect_to_setup};
+use crate::http::middleware::{HandleInertiaRequests, cache_built_assets, redirect_to_setup};
 use crate::ingestion;
 use crate::models::User;
 use crate::monitoring;
@@ -51,6 +51,8 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, config| {
+            middleware.append(cache_built_assets);
+
             let proxies = config.section::<Pulsamet>().trusted_proxies();
             if !proxies.is_empty() {
                 middleware.trust_proxies(proxies);
