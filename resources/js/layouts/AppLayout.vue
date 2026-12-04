@@ -59,6 +59,7 @@ const administration = [
     { label: 'Utilisateurs', href: '/users' },
     { label: 'Ressources', href: '/usage' },
     { label: 'Sauvegardes', href: '/backups' },
+    { label: 'Nouveautés', href: '/changelog' },
 ];
 
 const isAdministrationSection = (href: string) => {

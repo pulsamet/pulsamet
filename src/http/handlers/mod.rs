@@ -1,4 +1,5 @@
 pub mod backups;
+pub mod changelog;
 pub mod collected_events;
 pub mod invitations;
 pub mod password_reset_links;
