@@ -3,6 +3,8 @@ mod buffer;
 mod flush;
 mod salts;
 
+use laravel::config::Section;
+use laravel::container::Inject;
 use laravel::db;
 use laravel::time::ToSpan;
 
@@ -11,7 +13,20 @@ pub use buffer::record;
 pub use flush::{BATCH_SIZE, flush};
 pub use salts::current_salt;
 
+use crate::backups;
+use crate::config::pulsamet::Pulsamet;
 use crate::services::clickhouse::Clickhouse;
+
+/// Envoie le tampon vers ClickHouse. Pendant une restauration, le tampon est remplacé : il ne doit
+/// pas être vidé.
+pub async fn flush_buffer(clickhouse: Inject<Clickhouse>, settings: Section<Pulsamet>) -> laravel::Result<()> {
+    if backups::restoring(&settings).await {
+        return Ok(());
+    }
+    flush(&clickhouse).await?;
+
+    Ok(())
+}
 
 /// Drops the bookkeeping that only matters for a short time: deduplication rows, rotated salts and stale visits.
 pub async fn prune() -> laravel::Result<()> {

@@ -17,15 +17,9 @@ fn schedule(schedule: &mut Schedule) {
     schedule.use_cache("database");
 
     schedule
-        .call(flush_events)
-        .name("events-flush")
-        .every_second()
-        .without_overlapping_for(laravel::time::ToSpan::minutes(5));
-
-    schedule
         .call(monitoring::record_scheduler)
         .name("scheduler-usage")
-        .every_thirty_seconds();
+        .every_minute();
 
     schedule
         .call(ingestion::prune)
@@ -44,16 +38,6 @@ fn schedule(schedule: &mut Schedule) {
         .name("events-purge")
         .daily()
         .on_one_runner();
-}
-
-/// Pendant une restauration, le tampon d'événements est remplacé : il ne doit pas être vidé.
-async fn flush_events(clickhouse: Inject<Clickhouse>, settings: Section<Pulsamet>) -> laravel::Result<()> {
-    if backups::restoring(&settings).await {
-        return Ok(());
-    }
-    ingestion::flush(&clickhouse).await?;
-
-    Ok(())
 }
 
 async fn purge_expired_events(clickhouse: Inject<Clickhouse>, settings: Section<Pulsamet>) -> laravel::Result<()> {

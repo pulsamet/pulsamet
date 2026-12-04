@@ -26,7 +26,7 @@ async fn flushing_moves_buffered_events_to_clickhouse(app: Application) -> larav
     collect(&app, pageview(&site, &page_url(&site, "/"))).await;
     collect(&app, pageview(&site, &page_url(&site, "/pricing"))).await;
 
-    assert_eq!(ingestion::flush(&clickhouse.service).await?, 2);
+    app.tick("events-flush").await?;
     assert_eq!(ingestion::flush(&clickhouse.service).await?, 0);
 
     assert_eq!(clickhouse.count(&format!("site_id = {}", site.id)).await, 2);

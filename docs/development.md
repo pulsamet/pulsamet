@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-`npm run dev` lance le serveur, le worker de file, le planificateur (qui transfère les événements vers ClickHouse chaque seconde) et Vite. Le premier transfert peut attendre le début de la minute suivante. Pour vider le tampon tout de suite : `cargo run -- events:flush`.
+`npm run dev` lance le serveur (qui transfère les événements vers ClickHouse chaque seconde), le worker de file, le planificateur et Vite. Pour vider le tampon à la main : `cargo run -- events:flush`.
 
 ## Tests
 

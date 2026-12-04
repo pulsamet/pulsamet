@@ -127,7 +127,7 @@ Ajoutez `-it` si votre version de Compose n'alloue pas de terminal pour la saisi
 
 ## Si ClickHouse est indisponible
 
-La collecte continue : chaque événement est écrit dans la table `event_buffer` de PostgreSQL avant la réponse `202`. Le planificateur retente le transfert chaque seconde. Les lignes ne sont marquées comme transférées qu'après acceptation du lot par ClickHouse. Le tableau de bord ne peut pas afficher de données pendant la panne.
+La collecte continue : chaque événement est écrit dans la table `event_buffer` de PostgreSQL avant la réponse `202`. Le serveur web retente le transfert chaque seconde. Les lignes ne sont marquées comme transférées qu'après acceptation du lot par ClickHouse. Le tableau de bord ne peut pas afficher de données pendant la panne.
 
 Une fois ClickHouse rétabli, le rattrapage est automatique. Pour le forcer et voir le nombre d'événements transférés :
 
@@ -153,7 +153,7 @@ docker compose exec app pulsamet events:purge
 
 Avec `0`, la commande indique que la rétention est illimitée et ne supprime rien.
 
-Tâches planifiées (planificateur du conteneur `app`) : transfert vers ClickHouse chaque seconde, nettoyage horaire du tampon (lignes transférées de plus de 24 heures, états de visite de plus de 2 jours, sels périmés), purge quotidienne selon la rétention.
+Le serveur web transfère les événements vers ClickHouse chaque seconde, et une dernière fois à son arrêt. Tâches planifiées (planificateur du conteneur `app`) : nettoyage horaire du tampon (lignes transférées de plus de 24 heures, états de visite de plus de 2 jours, sels périmés), purge quotidienne selon la rétention.
 
 ## Arrêt propre
 
@@ -164,7 +164,6 @@ Le conteneur `app` exécute `pulsamet start`, qui fait tourner le serveur web (`
 - Laravel for Rust 0.2 est en beta : suivez les versions du framework et sauvegardez avant chaque mise à jour.
 - Les filtres du tableau de bord s'appliquent par événement. Un filtre de page influence donc aussi le taux de rebond affiché.
 - Les messages de validation et l'e-mail de réinitialisation de mot de passe sont en anglais. Le gabarit de l'e-mail peut être remplacé en copiant `resources/views/auth/reset-password.html` du paquet `laravel-rust` 0.2.0 (dans `~/.cargo/registry/src/.../laravel-rust-0.2.0/`) vers `resources/views/vendor/laravel/auth/reset-password.html` du projet. Le gabarit reçoit `url` et `minutes`. Dans l'image Docker, les vues sont copiées dans `/app/resources/views` : il faut donc reconstruire l'image ou monter votre fichier à cet emplacement (non vérifié).
-- Le planificateur démarre ses tâches au début de chaque minute : après un (re)démarrage, le premier transfert vers ClickHouse peut attendre jusqu'à une minute, puis il a lieu chaque seconde.
 - La page Temps réel ignore la période et les filtres. Les navigateurs, systèmes, langues et paramètres UTM ne sont pas utilisables comme filtres.
 - Le chiffrement de l'historique de navigation (protection du bouton Précédent après déconnexion) n'est actif que si `APP_URL` commence par `https://`.
 - Aucune mesure de performance n'a encore été faite (voir `docs/benchmarks.md`).

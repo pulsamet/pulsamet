@@ -6,6 +6,7 @@ use laravel::{Application, inertia, model};
 use crate::config::pulsamet::Pulsamet;
 use crate::config::smtp::Smtp;
 use crate::http::middleware::{HandleInertiaRequests, redirect_to_setup};
+use crate::ingestion;
 use crate::models::User;
 use crate::monitoring;
 use crate::routes;
@@ -33,6 +34,14 @@ pub fn configure() -> ApplicationBuilder {
                 .every(30.seconds(), monitoring::record_current_host)
                 .name("record-process-usage")
                 .immediately();
+
+            // Dans le serveur plutôt que le planificateur : celui-ci n'a plus de tâche à la seconde
+            // et son processus `schedule:run` s'arrête aussitôt ses tâches de la minute faites.
+            ticks
+                .every(1.seconds(), ingestion::flush_buffer)
+                .name("events-flush")
+                .when(|host| host.is_server())
+                .run_on_shutdown();
         })
         .with_routing(|routing, _| {
             routing

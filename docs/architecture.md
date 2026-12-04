@@ -8,7 +8,7 @@ Ce document décrit les choix techniques du MVP et les contrats entre les compos
 flowchart TD
     A[Site web / pulsamet.js] -->|POST /api/v1/p| B[Application Laravel Rust]
     B -->|normalisation + écriture durable| C[(PostgreSQL : event_buffer)]
-    D[Planificateur : events:flush chaque seconde] --> C
+    D[Serveur web : transfert chaque seconde] --> C
     D -->|sessionisation + insertion par lots| E[(ClickHouse : events)]
     F[Dashboard Vue / Inertia] --> B
     B -->|requêtes analytiques| E
@@ -34,7 +34,7 @@ L'application reste à la racine du workspace plutôt que dans `crates/community
 2. `POST /api/v1/p` (ou `/api/v1/collect`, l'ancienne adresse toujours acceptée) lit le corps brut (8 Kio maximum), applique une limite de débit par IP, résout le site par son identifiant public, vérifie que le domaine de la page est autorisé, met de côté les robots (table `bot_hits`, onglet Bots) et ignore les chemins exclus.
 3. L'IP et le user-agent servent uniquement à calculer la clé visiteur (voir Confidentialité). L'IP brute n'est jamais stockée.
 4. L'événement normalisé est inséré dans `event_buffer` (PostgreSQL) avec une contrainte d'unicité `(site_id, event_id)`. Un renvoi du même événement est ignoré. La réponse `202` n'est envoyée qu'après l'écriture.
-5. La tâche `events:flush`, planifiée chaque seconde sur un seul exécuteur et sans chevauchement, lit le tampon par ordre d'arrivée, attribue les visites, insère le lot dans ClickHouse puis marque les lignes comme transférées. En cas d'échec de ClickHouse, les lignes restent dans le tampon et sont retentées.
+5. Chaque seconde, le serveur web transfère le tampon (tâche `events-flush`, protégée par un verrou PostgreSQL pour ne jamais tourner deux fois en même temps). Elle lit le tampon par ordre d'arrivée, attribue les visites, insère le lot dans ClickHouse puis marque les lignes comme transférées. En cas d'échec de ClickHouse, les lignes restent dans le tampon et sont retentées.
 6. Les lignes transférées sont conservées 24 heures pour la déduplication, puis purgées.
 
 La file native de Laravel Rust (driver `database`) sert aux travaux ponctuels, comme la suppression des données d'un site. Elle n'est pas utilisée pour chaque événement, car ClickHouse exige des insertions par lots.
