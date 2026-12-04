@@ -1,6 +1,6 @@
 # Installation
 
-Pulsamet se déploie avec Docker Compose : une image unique (application, worker, planificateur), PostgreSQL et ClickHouse.
+Pulsamet se déploie avec Docker Compose, en trois conteneurs : l'application (`app`, qui réunit le serveur web, le worker et le planificateur), PostgreSQL et ClickHouse.
 
 ## Prérequis
 
@@ -57,7 +57,7 @@ Autres variables utiles :
 docker compose up -d
 ```
 
-Le service `migrate` applique les migrations PostgreSQL (`pulsamet migrate --force`) puis celles de ClickHouse (`pulsamet clickhouse:migrate`). L'application, le worker (`queue:work`) et le planificateur (`schedule:work`) démarrent une fois la migration terminée. Les bases ne publient aucun port.
+Au démarrage, le conteneur `app` applique les migrations PostgreSQL (`pulsamet migrate --force`) puis celles de ClickHouse (`pulsamet clickhouse:migrate`). Il lance ensuite le serveur web, le worker (`queue:work`) et le planificateur (`schedule:work`). Les bases ne publient aucun port.
 
 Vérifiez l'état :
 

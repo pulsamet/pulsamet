@@ -1,54 +1,33 @@
 name: pulsamet
 
-x-app: &app
-    image: ${PULSAMET_IMAGE:-ghcr.io/pulsamet/pulsamet}:${PULSAMET_VERSION:-latest}
-    restart: unless-stopped
-    env_file: .env
-    environment:
-        APP_NAME: Pulsamet
-        APP_ENV: production
-        APP_DEBUG: 'false'
-        APP_KEY: ${APP_KEY:?Set APP_KEY in .env (see .env.production.example)}
-        APP_URL: ${APP_URL:?Set APP_URL in .env}
-        DATABASE_URL: postgres://pulsamet:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pulsamet
-        CLICKHOUSE_URL: http://clickhouse:8123
-        CLICKHOUSE_USER: pulsamet
-        CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
-        CLICKHOUSE_DATABASE: pulsamet
-        QUEUE_CONNECTION: database
-        CACHE_STORE: database
-        SESSION_DRIVER: database
-        TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-    volumes:
-        - backups:/app/storage/app/backups
-    depends_on:
-        migrate:
-            condition: service_completed_successfully
-
 services:
+    # Une seule image pour tout Pulsamet : `pulsamet start` applique les migrations, puis fait tourner
+    # le serveur web, le worker et le planificateur, et relance celui qui s'arrêterait.
     app:
-        <<: *app
+        image: ${PULSAMET_IMAGE:-ghcr.io/pulsamet/pulsamet}:${PULSAMET_VERSION:-latest}
+        command: ['pulsamet', 'start']
+        restart: unless-stopped
+        stop_grace_period: 30s
+        env_file: .env
+        environment:
+            APP_NAME: Pulsamet
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: ${APP_KEY:?Set APP_KEY in .env (see .env.production.example)}
+            APP_URL: ${APP_URL:?Set APP_URL in .env}
+            DATABASE_URL: postgres://pulsamet:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pulsamet
+            CLICKHOUSE_URL: http://clickhouse:8123
+            CLICKHOUSE_USER: pulsamet
+            CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
+            CLICKHOUSE_DATABASE: pulsamet
+            QUEUE_CONNECTION: database
+            CACHE_STORE: database
+            SESSION_DRIVER: database
+            TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
         ports:
             - ${PULSAMET_BIND:-127.0.0.1}:${PULSAMET_PORT:-8000}:8000
-
-    worker:
-        <<: *app
-        command: ['pulsamet', 'queue:work']
-        healthcheck:
-            disable: true
-
-    scheduler:
-        <<: *app
-        command: ['pulsamet', 'schedule:work']
-        healthcheck:
-            disable: true
-
-    migrate:
-        <<: *app
-        restart: 'no'
-        command: ['sh', '-c', 'pulsamet migrate --force && pulsamet clickhouse:migrate']
-        healthcheck:
-            disable: true
+        volumes:
+            - backups:/app/storage/app/backups
         depends_on:
             postgres:
                 condition: service_healthy

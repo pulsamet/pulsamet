@@ -48,7 +48,7 @@ docker compose exec -T postgres pg_dump -U pulsamet -d pulsamet -Fc > pulsamet-$
 Restauration dans une base vide (arrêtez d'abord les services applicatifs pour qu'ils n'écrivent pas pendant la restauration) :
 
 ```bash
-docker compose stop app worker scheduler
+docker compose stop app
 docker compose exec -T postgres pg_restore -U pulsamet -d pulsamet --clean --if-exists < pulsamet-2026-01-01.dump
 docker compose up -d
 ```
@@ -95,7 +95,9 @@ docker compose pull
 docker compose up -d
 ```
 
-Le service `migrate` exécute automatiquement `pulsamet migrate --force` puis `pulsamet clickhouse:migrate` avant le redémarrage de l'application, du worker et du planificateur. Si votre planificateur exécute encore la version précédente, `docker compose exec scheduler pulsamet schedule:interrupt` arrête les répétitions de tâches de la minute en cours (commande décrite dans la documentation de déploiement de Laravel for Rust). Le conteneur du planificateur est de toute façon recréé par `up -d`.
+Au démarrage, le conteneur `app` applique les migrations (`pulsamet migrate --force` puis `pulsamet clickhouse:migrate`) avant de lancer le serveur web, le worker et le planificateur.
+
+Jusqu'à la 0.1.10, Pulsamet tournait dans quatre conteneurs (`app`, `worker`, `scheduler` et `migrate`). En passant à une version plus récente, reprenez le `compose.yaml` de la nouvelle version, puis lancez `docker compose up -d --remove-orphans` pour supprimer les anciens conteneurs. Les volumes de données ne changent pas.
 
 ## Récupération d'accès
 
@@ -151,11 +153,11 @@ docker compose exec app pulsamet events:purge
 
 Avec `0`, la commande indique que la rétention est illimitée et ne supprime rien.
 
-Tâches planifiées (service `scheduler`) : transfert vers ClickHouse chaque seconde, nettoyage horaire du tampon (lignes transférées de plus de 24 heures, états de visite de plus de 2 jours, sels périmés), purge quotidienne selon la rétention.
+Tâches planifiées (planificateur du conteneur `app`) : transfert vers ClickHouse chaque seconde, nettoyage horaire du tampon (lignes transférées de plus de 24 heures, états de visite de plus de 2 jours, sels périmés), purge quotidienne selon la rétention.
 
 ## Arrêt propre
 
-Le service `scheduler` exécute `schedule:work`. Pour l'arrêter proprement, utilisez `docker compose stop scheduler` ou `docker compose down`. `schedule:interrupt` sert uniquement à interrompre une exécution `schedule:run` déjà en cours après un déploiement. Un transfert interrompu en cours est sans conséquence : les lignes non confirmées restent dans le tampon, et un lot réinséré est dédoublonné par ClickHouse.
+Le conteneur `app` exécute `pulsamet start`, qui fait tourner le serveur web (`serve`), le worker (`queue:work`) et le planificateur (`schedule:work`) comme trois processus, et relance au bout de 5 secondes celui qui s'arrêterait. `docker compose stop app` ou `docker compose down` les arrête proprement : chacun reçoit `SIGTERM` et dispose de 25 secondes pour finir son travail en cours. Un transfert interrompu en cours est sans conséquence : les lignes non confirmées restent dans le tampon, et un lot réinséré est dédoublonné par ClickHouse.
 
 ## Limites connues
 

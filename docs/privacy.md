@@ -43,7 +43,7 @@ Conséquences :
 
 ## Suppression d'un site
 
-Supprimer un site dans l'interface supprime le site, puis lance une tâche en file (traitée par le service `worker`) qui supprime ses événements dans ClickHouse. Vérifiez que le worker tourne. Les sauvegardes déjà réalisées ne sont pas modifiées.
+Supprimer un site dans l'interface supprime le site, puis lance une tâche en file (traitée par le worker du conteneur `app`) qui supprime ses événements dans ClickHouse. Les sauvegardes déjà réalisées ne sont pas modifiées.
 
 ## Reverse proxy et logs
 

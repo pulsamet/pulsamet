@@ -1,4 +1,5 @@
 mod analytics;
+mod start;
 mod users;
 
 use laravel::config::Section;
