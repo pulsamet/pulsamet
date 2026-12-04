@@ -78,16 +78,35 @@ async fn unwanted_events_are_acknowledged_but_not_stored(app: Application) -> la
     let foreign = pageview(&site, "https://evil.test/");
     let excluded = pageview(&site, &page_url(&site, "/admin/users"));
     let unknown_site = pageview(&site, &page_url(&site, "/")).replace(&site.public_id, "nosuchsite");
-    let from_bot = pageview(&site, &page_url(&site, "/"));
 
     collect(&app, foreign, FIREFOX).await.assert_status(202);
     collect(&app, excluded, FIREFOX).await.assert_status(202);
     collect(&app, unknown_site, FIREFOX).await.assert_status(202);
-    collect(&app, from_bot, "Mozilla/5.0 (compatible; Googlebot/2.1)")
+
+    app.assert_database_count("event_buffer", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn bots_are_kept_apart_from_the_statistics(app: Application) -> laravel::Result<()> {
+    let site = site().await?;
+    let googlebot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+
+    collect(&app, pageview(&site, &page_url(&site, "/docs?page=2")), googlebot)
+        .await
+        .assert_status(202);
+    collect(&app, pageview(&site, "https://evil.test/"), googlebot)
         .await
         .assert_status(202);
 
     app.assert_database_count("event_buffer", 0).await;
+    app.assert_database_has(
+        "bot_hits",
+        json!({ "site_id": site.id, "bot": "Googlebot", "path": "/docs" }),
+    )
+    .await;
+    app.assert_database_count("bot_hits", 1).await;
 
     Ok(())
 }

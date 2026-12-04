@@ -13,6 +13,7 @@ use crate::models::{Site, SitePolicy, User};
 
 pub mod acquisition;
 pub mod audience;
+pub mod bots;
 pub mod events;
 pub mod instant_sessions;
 pub mod overview;

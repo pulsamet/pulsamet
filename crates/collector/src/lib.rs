@@ -25,7 +25,7 @@ pub enum Rejection {
     #[error("payload too large")]
     TooLarge,
     #[error("bot traffic")]
-    Bot,
+    Bot(BotHit),
     #[error("domain not allowed")]
     DomainNotAllowed,
     #[error("path excluded")]
@@ -66,6 +66,42 @@ pub struct RawEvent {
     #[serde(rename = "w")]
     pub screen_width: Option<u32>,
     pub props: Option<serde_json::Map<String, serde_json::Value>>,
+    pub bot: Option<Signal>,
+}
+
+/// Indice transmis par le script de suivi quand le navigateur semble piloté par un programme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Signal {
+    Webdriver,
+    Phantom,
+    Nightmare,
+    Selenium,
+    Headless,
+    Idle,
+    #[serde(other)]
+    Other,
+}
+
+impl Signal {
+    fn bot_name(self) -> &'static str {
+        match self {
+            Self::Webdriver => "WebDriver",
+            Self::Phantom => "PhantomJS",
+            Self::Nightmare => "Nightmare",
+            Self::Selenium => "Selenium",
+            Self::Headless => "Navigateur headless",
+            Self::Idle => "Sans interaction",
+            Self::Other => "Navigateur automatisé",
+        }
+    }
+}
+
+/// Passage d'un robot sur une page autorisée, gardé à part des statistiques.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotHit {
+    pub name: String,
+    pub path: String,
 }
 
 pub struct Context<'a> {
@@ -109,10 +145,6 @@ pub fn normalize(raw: RawEvent, ctx: &Context) -> Result<NormalizedEvent, Reject
     let name = event_name(raw.kind, raw.name.as_deref())?;
     let page = parse_page_url(&raw.url)?;
 
-    if agent::is_bot(ctx.user_agent) {
-        return Err(Rejection::Bot);
-    }
-
     let hostname = page.host_str().unwrap_or_default().to_lowercase();
     if !host_allowed(&hostname, ctx.allowed_hosts) {
         return Err(Rejection::DomainNotAllowed);
@@ -120,6 +152,10 @@ pub fn normalize(raw: RawEvent, ctx: &Context) -> Result<NormalizedEvent, Reject
     let path = page_path(&page);
     if path_excluded(&path, ctx.excluded_paths) {
         return Err(Rejection::ExcludedPath);
+    }
+    let bot = agent::bot_name(ctx.user_agent).or_else(|| raw.bot.map(|signal| signal.bot_name().to_string()));
+    if let Some(name) = bot {
+        return Err(Rejection::Bot(BotHit { name, path }));
     }
 
     let client = agent::client(ctx.user_agent);
@@ -295,15 +331,32 @@ mod tests {
     }
 
     #[test]
-    fn rejects_bots_silently() {
+    fn sets_bots_aside_with_their_name_and_page() {
         let bot = "Mozilla/5.0 (compatible; Googlebot/2.1)";
+        let hit = |name: &str| {
+            Rejection::Bot(BotHit {
+                name: name.to_string(),
+                path: "/docs".to_string(),
+            })
+        };
         assert_eq!(
-            run(pageview("https://example.com/"), bot, &[]).unwrap_err(),
-            Rejection::Bot
+            run(pageview("https://example.com/docs?q=1"), bot, &[]).unwrap_err(),
+            hit("Googlebot")
         );
+        assert_eq!(run(pageview("https://example.com/docs"), "", &[]).unwrap_err(), hit(""));
+
+        let flagged = |signal: &str| {
+            let mut payload = pageview("https://example.com/docs");
+            payload["bot"] = json!(signal);
+            run(payload, CHROME, &[]).unwrap_err()
+        };
+        assert_eq!(flagged("webdriver"), hit("WebDriver"));
+        assert_eq!(flagged("idle"), hit("Sans interaction"));
+        assert_eq!(flagged("future-signal"), hit("Navigateur automatisé"));
+
         assert_eq!(
-            run(pageview("https://example.com/"), "", &[]).unwrap_err(),
-            Rejection::Bot
+            run(pageview("https://evil.io/"), bot, &[]).unwrap_err(),
+            Rejection::DomainNotAllowed
         );
     }
 

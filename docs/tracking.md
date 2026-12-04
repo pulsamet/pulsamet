@@ -88,7 +88,12 @@ Dans les réglages du site :
 - Domaines : le domaine principal et des domaines supplémentaires. La comparaison ignore la casse et le préfixe `www.`. Un domaine de la forme `*.example.com` accepte `example.com` et tous ses sous-domaines. Les événements d'une page dont le domaine n'est pas listé sont ignorés.
 - Chemins exclus : un motif par ligne, avec `*` comme joker (par exemple `/admin/*`). Les pages correspondantes ne sont pas comptées.
 
-Le point de collecte répond `202` aux événements ignorés (robot, domaine non autorisé, chemin exclu, site inconnu), pour ne pas révéler la configuration du site. Les robots sont détectés d'après le user-agent (marqueurs comme `bot`, `spider`, `crawl`, `headless`, `lighthouse`, `slurp`, `preview`, ou user-agent vide).
+Le point de collecte répond `202` aux événements ignorés (robot, domaine non autorisé, chemin exclu, site inconnu), pour ne pas révéler la configuration du site. Les robots sont détectés d'après le user-agent (marqueurs comme `bot`, `spider`, `crawl`, `headless`, `lighthouse`, `slurp`, `preview`, ou user-agent vide) ou grâce aux indices que le script envoie dans le champ `bot` :
+
+- `webdriver`, `phantom`, `nightmare`, `selenium`, `headless` : navigateur piloté par un programme (`navigator.webdriver`, traces de PhantomJS, Nightmare ou Selenium, écran absent ou aucune langue déclarée). L'événement part tout de suite avec cet indice.
+- `idle` : la page a été quittée sans aucun geste de la personne. Le script garde en effet ses événements (20 au plus) jusqu'au premier vrai geste (clic, toucher, mouvement de souris, molette ou touche du clavier). Une page quittée sans geste envoie ses événements avec `bot: "idle"`.
+
+Les passages de robots sont exclus des statistiques et listés à part dans l'onglet Bots du site, avec le nom du robot et la page, sans adresse IP.
 
 ## Limites techniques
 

@@ -133,6 +133,13 @@ export interface RecentEvent {
     browser: string;
 }
 
+export interface BotsStats {
+    hits: number;
+    bots: { name: string; hits: number; pages: number; lastSeenAt: number }[];
+    pages: { path: string; hits: number }[];
+    recent: { occurredAt: number; bot: string; path: string }[];
+}
+
 export interface RealtimeStats {
     activeVisitors: number;
     pageviewsPerMinute: { minute: number; pageviews: number }[];

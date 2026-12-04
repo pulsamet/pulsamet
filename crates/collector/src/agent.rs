@@ -3,6 +3,7 @@ use woothee::parser::Parser;
 use crate::Device;
 
 const BOT_MARKERS: [&str; 7] = ["bot", "spider", "crawl", "headless", "lighthouse", "slurp", "preview"];
+const MAX_BOT_NAME_LEN: usize = 60;
 
 pub(crate) struct Client {
     pub device: Device,
@@ -12,14 +13,27 @@ pub(crate) struct Client {
     pub os: String,
 }
 
-pub(crate) fn is_bot(user_agent: &str) -> bool {
-    let lowered = user_agent.trim().to_lowercase();
-    if lowered.is_empty() || BOT_MARKERS.iter().any(|marker| lowered.contains(marker)) {
-        return true;
+/// Nomme le robot derrière un user-agent, ou `None` pour un navigateur ordinaire.
+/// Un user-agent vide donne un nom vide.
+pub(crate) fn bot_name(user_agent: &str) -> Option<String> {
+    let user_agent = user_agent.trim();
+    if user_agent.is_empty() {
+        return Some(String::new());
+    }
+    let marked = user_agent
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '(' | ')' | ',' | '+'))
+        .find(|token| {
+            let lowered = token.to_lowercase();
+            BOT_MARKERS.iter().any(|marker| lowered.contains(marker))
+        });
+    if let Some(token) = marked {
+        let name = token.split('/').next().unwrap_or(token);
+        return Some(name.chars().take(MAX_BOT_NAME_LEN).collect());
     }
     Parser::new()
         .parse(user_agent)
-        .is_some_and(|result| result.category == "crawler")
+        .filter(|result| result.category == "crawler")
+        .map(|result| result.name.to_string())
 }
 
 pub(crate) fn client(user_agent: &str) -> Client {
@@ -115,14 +129,22 @@ mod tests {
     const SAMSUNG_ANDROID: &str = "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36";
 
     #[test]
-    fn detects_bots() {
-        assert!(is_bot(""));
-        assert!(is_bot(
-            "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
-        ));
-        assert!(is_bot("Mozilla/5.0 HeadlessChrome/120.0.0.0 Safari/537.36"));
-        assert!(!is_bot(CHROME_WINDOWS));
-        assert!(!is_bot(SAFARI_IPHONE));
+    fn names_bots() {
+        assert_eq!(bot_name("  ").as_deref(), Some(""));
+        assert_eq!(
+            bot_name("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)").as_deref(),
+            Some("Googlebot")
+        );
+        assert_eq!(
+            bot_name("Mozilla/5.0 HeadlessChrome/120.0.0.0 Safari/537.36").as_deref(),
+            Some("HeadlessChrome")
+        );
+        assert_eq!(
+            bot_name("Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)").as_deref(),
+            Some("AhrefsBot")
+        );
+        assert_eq!(bot_name(CHROME_WINDOWS), None);
+        assert_eq!(bot_name(SAFARI_IPHONE), None);
     }
 
     #[test]

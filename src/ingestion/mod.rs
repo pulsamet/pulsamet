@@ -1,3 +1,4 @@
+mod bots;
 mod buffer;
 mod flush;
 mod salts;
@@ -5,6 +6,7 @@ mod salts;
 use laravel::db;
 use laravel::time::ToSpan;
 
+pub use bots::record_bot;
 pub use buffer::record;
 pub use flush::{BATCH_SIZE, flush};
 pub use salts::current_salt;
@@ -39,6 +41,9 @@ pub async fn purge_expired(clickhouse: &Clickhouse, retention_days: u32) -> lara
         .checked_sub(i64::from(retention_days).days())?
         .timestamp();
     pulsamet_analytics::delete_events_before(clickhouse.client(), to_offset_date_time(cutoff)?).await?;
+    db::query!("DELETE FROM bot_hits WHERE occurred_at < {cutoff}")
+        .delete()
+        .await?;
 
     Ok(())
 }

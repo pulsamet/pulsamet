@@ -9,8 +9,12 @@ interface Payload {
     ref?: string;
     lang?: string;
     w?: number;
+    bot?: Signal;
     props?: Props;
 }
+
+type Signal = 'webdriver' | 'phantom' | 'nightmare' | 'selenium' | 'headless' | 'idle';
+type Draft = Omit<Payload, 'site' | 'id' | 'lang' | 'w' | 'bot'>;
 
 type Method = 'track' | 'pageview' | 'consent';
 
@@ -25,6 +29,24 @@ type Win = Window & typeof globalThis & { pulsamet?: Pulsamet & { q?: ArrayLike<
 
 const RETRY_DELAY_MS = 1000;
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+const INTERACTIONS = ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'wheel'];
+const MAX_PENDING = 20;
+
+function automation(win: Win): Signal | undefined {
+    const globals = win as unknown as Record<string, unknown>;
+    const has = (...names: string[]) => names.some((name) => globals[name] !== undefined);
+    if (win.navigator.webdriver === true) return 'webdriver';
+    if (has('_phantom', 'callPhantom')) return 'phantom';
+    if (has('__nightmare')) return 'nightmare';
+    if (
+        has('domAutomation', 'domAutomationController') ||
+        Object.keys(win.document).some((key) => /^(\$cdc_|__selenium|__webdriver|__driver)/.test(key))
+    ) {
+        return 'selenium';
+    }
+    if (!win.screen?.width || win.navigator.languages?.length === 0) return 'headless';
+    return undefined;
+}
 
 function uuid(win: Win): string {
     const { crypto } = win;
@@ -63,6 +85,12 @@ function start(win: Win, script: HTMLScriptElement | null): void {
     let consent = attr('consent') !== 'required';
     let lastKey: string | null = null;
     let referrerSent = false;
+    const signal = automation(win);
+    // Les robots n'interagissent presque jamais avec la page : les événements attendent un geste
+    // de la personne et, à défaut, partent comme passage de robot quand la page est quittée.
+    let human = false;
+    let reportedIdle = false;
+    const pending: Payload[] = [];
 
     const ignored = () => {
         try {
@@ -86,23 +114,40 @@ function start(win: Win, script: HTMLScriptElement | null): void {
         });
     };
 
-    const send = (payload: Omit<Payload, 'site' | 'id' | 'lang' | 'w'>) => {
-        const body = JSON.stringify({
+    // Pas de sendBeacon : EasyPrivacy bloque tout beacon tiers (`*$ping,third-party`) et la page
+    // n'en sait rien, alors qu'un fetch avec keepalive part tout autant à la fermeture.
+    const deliver = (payload: Payload) => post(JSON.stringify(payload), true);
+
+    const send = (draft: Draft) => {
+        const payload: Payload = {
             site,
             id: uuid(win),
-            ...payload,
+            ...draft,
             lang: win.navigator.language,
             w: win.screen?.width,
-        } satisfies Payload);
-        // Pas de sendBeacon : EasyPrivacy bloque tout beacon tiers (`*$ping,third-party`) et la page
-        // n'en sait rien, alors qu'un fetch avec keepalive part tout autant à la fermeture.
-        post(body, true);
+            bot: signal,
+        };
+        if (human || signal) deliver(payload);
+        else if (pending.length < MAX_PENDING) pending.push(payload);
+    };
+
+    const onInteraction = (event: Event) => {
+        if (!event.isTrusted || human) return;
+        human = true;
+        pending.splice(0).forEach(deliver);
+    };
+
+    const onLeave = (event: Event) => {
+        if (event.type === 'visibilitychange' && doc.visibilityState !== 'hidden') return;
+        if (human || reportedIdle || !pending.length) return;
+        reportedIdle = true;
+        pending.forEach((payload) => deliver({ ...payload, bot: 'idle' }));
     };
 
     const sendPageview = () => {
         const { location } = win;
         lastKey = location.pathname + location.search;
-        const payload: Omit<Payload, 'site' | 'id' | 'lang' | 'w'> = {
+        const payload: Draft = {
             type: 'pageview',
             url: location.href.replace(/#.*$/, ''),
         };
@@ -142,7 +187,7 @@ function start(win: Win, script: HTMLScriptElement | null): void {
 
     const track = (name: string, props?: Props) => {
         if (typeof name !== 'string' || name === '' || !canSend()) return;
-        const payload: Omit<Payload, 'site' | 'id' | 'lang' | 'w'> = {
+        const payload: Draft = {
             type: 'custom',
             name,
             url: win.location.href.replace(/#.*$/, ''),
@@ -174,6 +219,13 @@ function start(win: Win, script: HTMLScriptElement | null): void {
     api.track = guarded(track);
     api.pageview = guarded(pageview);
     api.consent = guarded(setConsent);
+
+    if (!signal) {
+        const interacted = guarded(onInteraction);
+        INTERACTIONS.forEach((type) => win.addEventListener(type, interacted, { capture: true, passive: true }));
+        doc.addEventListener('visibilitychange', guarded(onLeave));
+        win.addEventListener('pagehide', guarded(onLeave));
+    }
 
     const queued = win.pulsamet?.q;
     win.pulsamet = api;

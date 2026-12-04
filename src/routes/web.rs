@@ -51,6 +51,7 @@ pub fn routes(route: &mut Router) {
         route.get("/sites/{site}/audience", sites::audience::show);
         route.get("/sites/{site}/events", sites::events::show);
         route.get("/sites/{site}/sessions", sites::sessions::index);
+        route.get("/sites/{site}/bots", sites::bots::show);
         route.get("/sites/{site}/sessions/{session}", sites::sessions::show);
         route.delete("/sites/{site}/instant-sessions", sites::instant_sessions::destroy);
     });

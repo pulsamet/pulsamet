@@ -11,6 +11,7 @@ function setup(
         referrer?: string;
         prepare?: (w: TestWindow) => void;
         fetchImpl?: () => Promise<unknown>;
+        human?: boolean;
     } = {},
 ) {
     const win = new Window({ url: options.url ?? 'https://shop.test/home?a=1#top' });
@@ -19,6 +20,7 @@ function setup(
         options.fetchImpl ?? (() => Promise.resolve({ ok: true })),
     );
     win.fetch = fetch as unknown as typeof win.fetch;
+    Object.defineProperty(win.navigator, 'webdriver', { value: false, configurable: true });
     options.prepare?.(win);
 
     const script = win.document.createElement('script');
@@ -27,9 +29,21 @@ function setup(
     for (const [name, value] of Object.entries(options.attrs ?? {})) script.setAttribute(`data-${name}`, value);
 
     init(win as never, script as never);
+    if (options.human !== false) interact(win);
 
     const sent = () => fetch.mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body));
     return { win, fetch, sent };
+}
+
+function interact(win: TestWindow, trusted = true) {
+    const event = new win.Event('pointerdown');
+    Object.defineProperty(event, 'isTrusted', { value: trusted });
+    win.dispatchEvent(event);
+}
+
+function hide(win: TestWindow) {
+    Object.defineProperty(win.document, 'visibilityState', { value: 'hidden', configurable: true });
+    win.document.dispatchEvent(new win.Event('visibilitychange'));
 }
 
 describe('pulsamet tracker', () => {
@@ -67,6 +81,35 @@ describe('pulsamet tracker', () => {
         expect(sent().map((event) => event.url)).toEqual(['https://shop.test/home?a=1', 'https://shop.test/pricing']);
         expect(sent()[0].ref).toBe('https://search.test/?q=x');
         expect(sent()[1]).not.toHaveProperty('ref');
+    });
+
+    it('waits for a real interaction before sending', () => {
+        const { win, sent } = setup({ human: false });
+        win.history.pushState({}, '', '/pricing');
+        interact(win, false);
+        expect(sent()).toHaveLength(0);
+
+        interact(win);
+        expect(sent().map((event) => event.url)).toEqual(['https://shop.test/home?a=1', 'https://shop.test/pricing']);
+        expect(sent()[0]).not.toHaveProperty('bot');
+    });
+
+    it('reports a page left without any interaction as idle', () => {
+        const { win, sent } = setup({ human: false });
+
+        hide(win);
+        hide(win);
+
+        expect(sent()).toMatchObject([{ type: 'pageview', bot: 'idle' }]);
+    });
+
+    it('flags browsers driven by automation tools without waiting', () => {
+        const flagged = (prepare: (w: TestWindow) => void) => setup({ human: false, prepare }).sent()[0]?.bot;
+
+        expect(flagged((w) => Object.defineProperty(w.navigator, 'webdriver', { value: true }))).toBe('webdriver');
+        expect(flagged((w) => Object.assign(w, { callPhantom: () => {} }))).toBe('phantom');
+        expect(flagged((w) => Object.assign(w.document, { $cdc_asdjflasutopfhvcZLmcfl_: {} }))).toBe('selenium');
+        expect(flagged((w) => Object.defineProperty(w.navigator, 'languages', { value: [] }))).toBe('headless');
     });
 
     it('sends a pageview when the query changes', () => {

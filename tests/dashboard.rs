@@ -10,7 +10,7 @@ use support::{TestClickhouse, site};
 use time::OffsetDateTime;
 
 const NOW: &str = "2026-03-10T12:00:00Z";
-const SECTIONS: [&str; 7] = [
+const SECTIONS: [&str; 8] = [
     "overview",
     "realtime",
     "pages",
@@ -18,6 +18,7 @@ const SECTIONS: [&str; 7] = [
     "audience",
     "events",
     "sessions",
+    "bots",
 ];
 
 struct Seed<'a> {
@@ -473,6 +474,45 @@ async fn yesterday_follows_the_sites_timezone(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn bots_are_summarised_over_the_period_in_the_sites_timezone(app: Application) -> laravel::Result<()> {
+    let site = tokyo_site().await?;
+    app.travel_to(timestamp(NOW));
+
+    for (bot, path, at) in [
+        ("Googlebot", "/docs", "2026-03-09T10:00:00Z"),
+        ("Googlebot", "/pricing", "2026-03-09T11:00:00Z"),
+        ("Googlebot", "/docs", "2026-03-09T12:00:00Z"),
+        ("HeadlessChrome", "/docs", "2026-03-09T13:00:00Z"),
+        ("Googlebot", "/too-late", "2026-03-09T16:00:00Z"),
+    ] {
+        let (site_id, at) = (site.id, timestamp(at));
+        laravel::db::query!(
+            "INSERT INTO bot_hits (site_id, bot, path, occurred_at) VALUES ({site_id}, {bot}, {path}, {at})"
+        )
+        .insert()
+        .await?;
+    }
+
+    app.get(format!("/sites/{}/bots?period=yesterday", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .component("Dashboard/Bots")
+        .load_deferred_props()
+        .await
+        .equals("stats.hits", 4)
+        .has_count("stats.bots", 2)
+        .equals("stats.bots.0.name", "Googlebot")
+        .equals("stats.bots.0.hits", 3)
+        .equals("stats.bots.0.pages", 2)
+        .equals("stats.pages.0.path", "/docs")
+        .equals("stats.pages.0.hits", 3)
+        .equals("stats.recent.0.bot", "HeadlessChrome");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn unusable_periods_fall_back_and_custom_ranges_are_capped(app: Application) -> laravel::Result<()> {
     let _clickhouse = TestClickhouse::start(&app).await;
     let site = site().await?;
@@ -614,7 +654,7 @@ async fn an_unreachable_clickhouse_renders_the_page_with_an_unavailable_state(ap
     let site = site().await?;
     let user = owner(&site).await?;
 
-    for section in SECTIONS {
+    for section in SECTIONS.into_iter().filter(|section| *section != "bots") {
         let page = app
             .get(format!("/sites/{}/{section}", site.id))
             .acting_as(&user)

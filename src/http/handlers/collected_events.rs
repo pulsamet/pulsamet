@@ -11,6 +11,7 @@ use crate::services::geoip::{self, GeoIp};
 ///
 /// Events that are well formed but not wanted (bots, foreign domains, excluded paths, unknown sites)
 /// get the same `202` so the public endpoint does not reveal a site's configuration.
+/// Bot hits are still kept, apart from the statistics.
 pub async fn store(geoip: Inject<GeoIp>, settings: Section<Pulsamet>, request: Request) -> laravel::Result<StatusCode> {
     let body = request.content().map(|bytes| bytes.as_ref()).unwrap_or_default();
     let raw = match pulsamet_collector::parse(body) {
@@ -31,6 +32,10 @@ pub async fn store(geoip: Inject<GeoIp>, settings: Section<Pulsamet>, request: R
     };
     let event = match pulsamet_collector::normalize(raw, &context) {
         Ok(event) => event,
+        Err(Rejection::Bot(hit)) => {
+            ingestion::record_bot(site.id, &hit).await?;
+            return Ok(StatusCode::ACCEPTED);
+        }
         Err(rejection) => return Ok(status_for(&rejection)),
     };
 
@@ -49,6 +54,6 @@ fn status_for(rejection: &Rejection) -> StatusCode {
     match rejection {
         Rejection::Invalid(_) => StatusCode::BAD_REQUEST,
         Rejection::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-        Rejection::Bot | Rejection::DomainNotAllowed | Rejection::ExcludedPath => StatusCode::ACCEPTED,
+        Rejection::Bot(_) | Rejection::DomainNotAllowed | Rejection::ExcludedPath => StatusCode::ACCEPTED,
     }
 }

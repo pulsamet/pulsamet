@@ -5,6 +5,7 @@ use app::jobs::DeleteSiteEvents;
 use app::models::{Site, User};
 use laravel::queue;
 use laravel::testing::prelude::*;
+use pulsamet_collector::BotHit;
 use support::{FIREFOX, TestClickhouse, page_url, pageview, pageview_from, site};
 
 async fn collect(app: &Application, body: String) {
@@ -150,15 +151,21 @@ async fn pruning_forgets_old_salts_flushed_rows_and_stale_visits(app: Applicatio
 }
 
 #[laravel::test]
-async fn expired_events_are_purged_after_the_retention_period(app: Application) -> laravel::Result<()> {
+async fn expired_events_and_bot_hits_are_purged_after_the_retention_period(app: Application) -> laravel::Result<()> {
     let clickhouse = TestClickhouse::start(&app).await;
     let site = site().await?;
+    let bot = BotHit {
+        name: "Googlebot".to_owned(),
+        path: "/old".to_owned(),
+    };
     collect(&app, pageview(&site, &page_url(&site, "/old"))).await;
     ingestion::flush(&clickhouse.service).await?;
+    ingestion::record_bot(site.id, &bot).await?;
 
     app.travel(91.days());
     collect(&app, pageview(&site, &page_url(&site, "/new"))).await;
     ingestion::flush(&clickhouse.service).await?;
+    ingestion::record_bot(site.id, &bot).await?;
 
     ingestion::purge_expired(&clickhouse.service, 0).await?;
     assert_eq!(clickhouse.count("1").await, 2);
@@ -166,6 +173,7 @@ async fn expired_events_are_purged_after_the_retention_period(app: Application) 
     ingestion::purge_expired(&clickhouse.service, 90).await?;
     assert_eq!(clickhouse.count("path = '/old'").await, 0);
     assert_eq!(clickhouse.count("path = '/new'").await, 1);
+    app.assert_database_count("bot_hits", 1).await;
 
     Ok(())
 }

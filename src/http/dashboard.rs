@@ -65,6 +65,8 @@ pub struct DashboardQuery {
 
 pub struct Dashboard {
     pub scope: Scope,
+    pub from: Date,
+    pub to: Date,
     pub offset: u64,
     pub include_instant: bool,
     pub previous: Scope,
@@ -130,6 +132,8 @@ impl Dashboard {
 
         Ok(Self {
             scope: scope(from, to)?,
+            from,
+            to,
             previous: scope(previous_from, previous_to)?,
             interval,
             event: query.event,
