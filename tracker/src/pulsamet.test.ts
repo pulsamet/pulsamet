@@ -46,6 +46,10 @@ function hide(win: TestWindow) {
     win.document.dispatchEvent(new win.Event('visibilitychange'));
 }
 
+function leave(win: TestWindow) {
+    win.dispatchEvent(new win.Event('pagehide'));
+}
+
 describe('pulsamet tracker', () => {
     beforeEach(() => {
         vi.useFakeTimers();
@@ -97,10 +101,21 @@ describe('pulsamet tracker', () => {
     it('reports a page left without any interaction as idle', () => {
         const { win, sent } = setup({ human: false });
 
-        hide(win);
-        hide(win);
+        leave(win);
+        leave(win);
 
         expect(sent()).toMatchObject([{ type: 'pageview', bot: 'idle' }]);
+    });
+
+    it('counts a visitor who comes back to a hidden tab and interacts only once', () => {
+        const { win, sent } = setup({ human: false });
+
+        hide(win);
+        interact(win);
+        leave(win);
+
+        expect(sent()).toHaveLength(1);
+        expect(sent()[0]).not.toHaveProperty('bot');
     });
 
     it('flags browsers driven by automation tools without waiting', () => {

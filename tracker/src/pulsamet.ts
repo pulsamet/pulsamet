@@ -137,8 +137,9 @@ function start(win: Win, script: HTMLScriptElement | null): void {
         pending.splice(0).forEach(deliver);
     };
 
-    const onLeave = (event: Event) => {
-        if (event.type === 'visibilitychange' && doc.visibilityState !== 'hidden') return;
+    // Seulement à la fermeture de la page : un onglet passé en arrière-plan peut revenir, et la
+    // personne qui interagit ensuite serait comptée à la fois comme robot et comme visite.
+    const onLeave = () => {
         if (human || reportedIdle || !pending.length) return;
         reportedIdle = true;
         pending.forEach((payload) => deliver({ ...payload, bot: 'idle' }));
@@ -223,7 +224,6 @@ function start(win: Win, script: HTMLScriptElement | null): void {
     if (!signal) {
         const interacted = guarded(onInteraction);
         INTERACTIONS.forEach((type) => win.addEventListener(type, interacted, { capture: true, passive: true }));
-        doc.addEventListener('visibilitychange', guarded(onLeave));
         win.addEventListener('pagehide', guarded(onLeave));
     }
 

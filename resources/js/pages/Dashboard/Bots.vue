@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DashboardHeader from '@/components/DashboardHeader.vue';
+import CopyButton from '@/components/CopyButton.vue';
 import MaskedIp from '@/components/MaskedIp.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
@@ -207,8 +208,13 @@ defineProps<{
                                         <TableCell class="max-w-64 truncate" :title="visit.path">
                                             {{ visit.path }}
                                         </TableCell>
-                                        <TableCell class="max-w-80 truncate" :title="visit.userAgent ?? undefined">
-                                            <template v-if="visit.userAgent">{{ visit.userAgent }}</template>
+                                        <TableCell class="max-w-80">
+                                            <div v-if="visit.userAgent" class="flex items-center gap-1">
+                                                <span class="truncate" :title="visit.userAgent">{{
+                                                    visit.userAgent
+                                                }}</span>
+                                                <CopyButton :text="visit.userAgent" label="Copier le user-agent" />
+                                            </div>
                                             <span v-else class="text-muted-foreground">
                                                 {{ visit.userAgent === '' ? 'Vide' : 'Non enregistré' }}
                                             </span>

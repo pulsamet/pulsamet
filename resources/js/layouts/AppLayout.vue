@@ -24,7 +24,8 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/composables/useTheme';
 import { ExternalLink, Globe, LogOut, Moon, Settings, ShieldCheck, Sun } from '@lucide/vue';
-import { computed } from 'vue';
+import { useLocalStorage } from '@vueuse/core';
+import { computed, watch } from 'vue';
 
 const page = usePage<SharedProps>();
 const { isDark, toggle: toggleTheme } = useTheme();
@@ -33,11 +34,16 @@ const sites = computed(() => page.props.sites);
 const user = computed(() => page.props.auth.user);
 const isDashboard = computed(() => page.component.startsWith('Dashboard/'));
 
+// Les pages hors d'un site (administration, liste des sites) gardent le dernier site consulté.
+const lastSiteId = useLocalStorage('pulsamet:last-site', '');
+
 const currentSite = computed(() => {
-    const id = Number(/^\/sites\/(\d+)/.exec(page.url)?.[1]);
+    const id = Number(/^\/sites\/(\d+)/.exec(page.url)?.[1] ?? lastSiteId.value);
 
     return sites.value.find((site) => site.id === id) ?? sites.value[0];
 });
+
+watch(currentSite, (site) => (lastSiteId.value = site ? String(site.id) : ''), { immediate: true });
 
 const items = computed(() =>
     currentSite.value
@@ -196,11 +202,7 @@ function switchSite(id: number) {
 
             <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
                 <div :class="['mx-auto space-y-6', isDashboard ? 'max-w-6xl' : 'max-w-4xl']">
-                    <nav
-                        v-if="isAdministration"
-                        aria-label="Administration"
-                        class="-mt-2 flex gap-1 overflow-x-auto border-b"
-                    >
+                    <nav v-if="isAdministration" aria-label="Administration" class="-mt-2 flex gap-1 border-b">
                         <Link
                             v-for="section in administration"
                             :key="section.href"
