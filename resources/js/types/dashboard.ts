@@ -122,17 +122,6 @@ export interface EventsStats {
     occurrences: EventOccurrence[] | null;
 }
 
-export interface RecentEvent {
-    occurredAt: number;
-    kind: string;
-    name: string;
-    path: string;
-    referrerDomain: string;
-    country: string;
-    device: string;
-    browser: string;
-}
-
 export interface BotsStats {
     hits: number;
     bots: { name: string; hits: number; pages: number; lastSeenAt: number }[];
@@ -141,10 +130,53 @@ export interface BotsStats {
     recent: { occurredAt: number; bot: string; path: string; ip: string | null }[];
 }
 
+export interface ActiveVisit {
+    id: string;
+    startedAt: number;
+    lastSeenAt: number;
+    entryPage: string;
+    currentPage: string;
+    source: string;
+    country: string;
+    device: string;
+    browser: string;
+    pageviews: number;
+}
+
+export interface RealtimeRank {
+    value: string;
+    visitors: number;
+}
+
+export interface RealtimeMinute {
+    minute: number;
+    pageviews: number;
+    visitors: number;
+    previousPageviews: number;
+}
+
+export interface RealtimeEvent {
+    occurredAt: number;
+    kind: 'pageview' | 'custom';
+    name: string;
+    path: string;
+    referrerDomain: string;
+    country: string;
+    device: string;
+    browser: string;
+    visitId: string;
+    fromServer: boolean;
+}
+
 export interface RealtimeStats {
+    updatedAt: number;
     activeVisitors: number;
-    pageviewsPerMinute: { minute: number; pageviews: number }[];
-    recentEvents: RecentEvent[];
+    visitors: ActiveVisit[];
+    topPages: RealtimeRank[];
+    topSources: RealtimeRank[];
+    topCountries: RealtimeRank[];
+    perMinute: RealtimeMinute[];
+    recentEvents: RealtimeEvent[];
 }
 
 export interface VisitSummary {

@@ -38,7 +38,7 @@ pub struct VisitEvent {
     pub props: Vec<(String, String)>,
 }
 
-fn visit_columns() -> String {
+pub(super) fn visit_columns() -> String {
     format!(
         "visit_id,
         any(visitor_key) AS visitor_key,

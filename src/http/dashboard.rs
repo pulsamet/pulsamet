@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 use laravel::time::civil::Date;
-use pulsamet_analytics::query::{CustomEvent, Filters, Interval, Point, Range, Ranked, RecentEvent, Scope, Summary};
+use pulsamet_analytics::query::{CustomEvent, Filters, Interval, Point, Range, Ranked, Scope, Summary};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -274,31 +274,6 @@ pub fn custom_events_json(events: &[CustomEvent]) -> Value {
                 "visitors": event.visitors,
             })
         })
-        .collect()
-}
-
-pub fn recent_events_json(events: &[RecentEvent]) -> Value {
-    events
-        .iter()
-        .map(|event| {
-            json!({
-                "occurredAt": millis(event.occurred_at),
-                "kind": event.kind,
-                "name": event.name,
-                "path": event.path,
-                "referrerDomain": event.referrer_domain,
-                "country": event.country,
-                "device": event.device,
-                "browser": event.browser,
-            })
-        })
-        .collect()
-}
-
-pub fn per_minute_json(minutes: &[(time::OffsetDateTime, u64)]) -> Value {
-    minutes
-        .iter()
-        .map(|(minute, pageviews)| json!({ "minute": millis(*minute), "pageviews": pageviews }))
         .collect()
 }
 

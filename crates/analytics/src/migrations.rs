@@ -10,6 +10,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_add_browser_version",
         include_str!("../migrations/0002_add_browser_version.sql"),
     ),
+    (
+        "0003_add_from_server",
+        include_str!("../migrations/0003_add_from_server.sql"),
+    ),
 ];
 
 const CREATE_TRACKING_TABLE: &str = "CREATE TABLE IF NOT EXISTS pulsamet_migrations (

@@ -82,7 +82,7 @@ pub async fn store(geoip: Inject<GeoIp>, request: Request) -> laravel::Result<Re
         allowed_hosts: &allowed_hosts,
         excluded_paths: &site.excluded_paths,
     };
-    let event = match pulsamet_collector::normalize(raw, &context) {
+    let mut event = match pulsamet_collector::normalize(raw, &context) {
         Ok(event) => event,
         Err(Rejection::Bot(hit)) => {
             ingestion::record_bot(site.id, &hit, ip).await?;
@@ -97,6 +97,8 @@ pub async fn store(geoip: Inject<GeoIp>, request: Request) -> laravel::Result<Re
         }
         Err(rejection) => return Ok(error(StatusCode::UNPROCESSABLE_ENTITY, &rejection.to_string())),
     };
+
+    event.from_server = true;
 
     let salt = ingestion::current_salt().await?;
     let visitor_key = pulsamet_collector::visitor_key(&salt, site.id as u64, &ip.to_string(), &input.user_agent);

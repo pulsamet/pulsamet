@@ -34,6 +34,7 @@ pub struct EventRow {
     pub country: String,
     pub language: String,
     pub props: Vec<(String, String)>,
+    pub from_server: bool,
 }
 
 pub async fn insert_events(client: &Client, events: &[EventRow]) -> Result<()> {

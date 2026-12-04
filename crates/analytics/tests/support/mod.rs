@@ -67,6 +67,7 @@ pub fn pageview(visit: u128, visitor: u64, path: &str, when: OffsetDateTime) -> 
         country: "FR".into(),
         language: "fr".into(),
         props: Vec::new(),
+        from_server: false,
     })
 }
 

@@ -8,7 +8,7 @@ pub use lists::{
     CustomEvent, Dimension, EventOccurrence, EventProperty, PageList, Ranked, breakdown, custom_events,
     event_occurrences, event_properties, pages,
 };
-pub use realtime::{RecentEvent, active_visitors, pageviews_per_minute, recent_events};
+pub use realtime::{MinuteActivity, RecentEvent, active_visitors, active_visits, activity_per_minute, recent_events};
 pub use summary::{Summary, summary};
 pub use timeseries::{Interval, Point, timeseries};
 pub use visits::{

@@ -133,6 +133,8 @@ pub struct NormalizedEvent {
     pub os: String,
     pub language: String,
     pub props: BTreeMap<String, String>,
+    #[serde(default)]
+    pub from_server: bool,
 }
 
 pub fn parse(body: &[u8]) -> Result<RawEvent, Rejection> {
@@ -193,6 +195,7 @@ pub fn normalize(raw: RawEvent, ctx: &Context) -> Result<NormalizedEvent, Reject
         os: client.os,
         language: raw.lang.as_deref().map(normalize_language).unwrap_or_default(),
         props,
+        from_server: false,
     })
 }
 

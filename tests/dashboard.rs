@@ -81,6 +81,7 @@ impl<'a> Seed<'a> {
             country: "FR".to_owned(),
             language: "fr".to_owned(),
             props: Vec::new(),
+            from_server: false,
         };
         customize(&mut row);
         self.rows.push(row);
@@ -602,11 +603,41 @@ async fn realtime_counts_visitors_active_in_the_last_five_minutes(app: Applicati
     let site = site().await?;
     app.travel_to(timestamp(NOW));
 
+    let visit = laravel::str::uuid();
     Seed::new(&site)
-        .pageview(1, "/pricing", "2026-03-10T11:58:00Z")
-        .pageview(1, "/docs", "2026-03-10T11:59:00Z")
+        .event(
+            1,
+            "pageview",
+            "pageview",
+            "/pricing",
+            "2026-03-10T11:30:00Z",
+            move |row| {
+                row.visit_id = visit;
+                row.referrer_domain = "google.com".to_owned();
+                row.country = "BE".to_owned();
+            },
+        )
+        .event(1, "pageview", "pageview", "/docs", "2026-03-10T11:59:00Z", move |row| {
+            row.visit_id = visit;
+            row.referrer_domain = "google.com".to_owned();
+            row.country = "BE".to_owned();
+        })
+        .event(
+            1,
+            "custom",
+            "inscription",
+            "/docs",
+            "2026-03-10T11:59:30Z",
+            move |row| {
+                row.visit_id = visit;
+                row.referrer_domain = "google.com".to_owned();
+                row.country = "BE".to_owned();
+                row.from_server = true;
+            },
+        )
         .pageview(2, "/docs", "2026-03-10T11:57:00Z")
         .pageview(3, "/old", "2026-03-10T11:40:00Z")
+        .pageview(4, "/yesterday", "2026-03-09T11:45:00Z")
         .insert(&clickhouse)
         .await;
 
@@ -620,9 +651,21 @@ async fn realtime_counts_visitors_active_in_the_last_five_minutes(app: Applicati
     page.load_deferred_props()
         .await
         .equals("realtime.activeVisitors", 2)
-        .has_count("realtime.pageviewsPerMinute", 30)
-        .has_count("realtime.recentEvents", 4)
-        .equals("realtime.recentEvents.0.path", "/docs");
+        .has_count("realtime.visitors", 2)
+        .equals("realtime.visitors.0.id", visit.to_string())
+        .equals("realtime.visitors.0.entryPage", "/pricing")
+        .equals("realtime.visitors.0.currentPage", "/docs")
+        .equals("realtime.visitors.0.pageviews", 2)
+        .equals("realtime.topPages.0.value", "/docs")
+        .equals("realtime.topPages.0.visitors", 2)
+        .equals("realtime.topSources.0.value", "Direct")
+        .equals("realtime.topSources.1.value", "google.com")
+        .has_count("realtime.topCountries", 2)
+        .has_count("realtime.perMinute", 30)
+        .equals("realtime.perMinute.14.previousPageviews", 1)
+        .equals("realtime.recentEvents.0.name", "inscription")
+        .equals("realtime.recentEvents.0.fromServer", true)
+        .equals("realtime.recentEvents.0.visitId", visit.to_string());
 
     Ok(())
 }

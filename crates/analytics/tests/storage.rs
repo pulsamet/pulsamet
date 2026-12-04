@@ -73,6 +73,30 @@ async fn active_visitors_only_counts_the_last_five_minutes() {
 }
 
 #[tokio::test]
+async fn active_visits_are_described_from_their_start() {
+    with_database(|client| async move {
+        let now = at(15, 12, 0, 0);
+        let events = rows(vec![
+            pageview(1, 10, "/landing", at(15, 11, 20, 0)),
+            pageview(1, 10, "/pricing", at(15, 11, 58, 0)),
+            pageview(2, 20, "/gone", at(15, 11, 50, 0)),
+            pageview(3, 30, "/blog", at(15, 11, 59, 30)),
+        ]);
+        insert_events(&client, &events).await.unwrap();
+
+        let visits = query::active_visits(&client, SITE, now, 10).await.unwrap();
+
+        let described: Vec<_> = visits
+            .iter()
+            .map(|v| (v.entry_page.as_str(), v.exit_page.as_str(), v.pageviews))
+            .collect();
+        assert_eq!(described, [("/blog", "/blog", 1), ("/landing", "/pricing", 2)]);
+        assert_eq!(visits[1].started_at, at(15, 11, 20, 0));
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn recent_events_are_newest_first() {
     with_database(|client| async move {
         let events = rows(vec![
@@ -94,7 +118,7 @@ async fn recent_events_are_newest_first() {
 }
 
 #[tokio::test]
-async fn pageviews_per_minute_has_no_gaps() {
+async fn activity_per_minute_has_no_gaps() {
     with_database(|client| async move {
         let now = at(15, 12, 4, 30);
         let events = rows(vec![
@@ -106,12 +130,12 @@ async fn pageviews_per_minute_has_no_gaps() {
         ]);
         insert_events(&client, &events).await.unwrap();
 
-        let series = query::pageviews_per_minute(&client, SITE, now, 5).await.unwrap();
+        let series = query::activity_per_minute(&client, SITE, now, 5).await.unwrap();
 
-        let counts: Vec<_> = series.iter().map(|(_, count)| *count).collect();
-        assert_eq!(counts, [2, 0, 0, 1, 0]);
-        assert_eq!(series[0].0, at(15, 12, 0, 0));
-        assert_eq!(series[4].0, at(15, 12, 4, 0));
+        let counts: Vec<_> = series.iter().map(|m| (m.pageviews, m.visitors)).collect();
+        assert_eq!(counts, [(2, 1), (0, 0), (0, 0), (1, 1), (0, 0)]);
+        assert_eq!(series[0].minute, at(15, 12, 0, 0));
+        assert_eq!(series[4].minute, at(15, 12, 4, 0));
     })
     .await;
 }

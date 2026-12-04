@@ -77,6 +77,7 @@ async fn a_backend_event_joins_the_visit_started_in_the_browser(app: Application
     );
     let payload: String = rows[1].try_get("payload")?;
     assert!(payload.contains("\"inscription\"") && payload.contains("\"premium\""));
+    assert!(payload.contains("\"from_server\": true"));
 
     Ok(())
 }

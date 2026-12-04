@@ -190,6 +190,7 @@ fn event_row(event: &BufferedEvent, visit: VisitorState, received_at: Timestamp)
         country: event.country.clone(),
         language: payload.language.clone(),
         props: props(&payload.props),
+        from_server: payload.from_server,
     })
 }
 
