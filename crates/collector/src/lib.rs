@@ -102,8 +102,6 @@ impl Signal {
 pub struct BotHit {
     pub name: String,
     pub path: String,
-    /// Seule l'absence de geste l'a désigné : ce peut être une vraie personne partie sans rien toucher.
-    pub possibly_human: bool,
 }
 
 pub struct Context<'a> {
@@ -157,17 +155,9 @@ pub fn normalize(raw: RawEvent, ctx: &Context) -> Result<NormalizedEvent, Reject
     if path_excluded(&path, ctx.excluded_paths) {
         return Err(Rejection::ExcludedPath);
     }
-    let hit = match (agent::bot_name(ctx.user_agent), raw.bot) {
-        (Some(name), _) => Some((name, false)),
-        (None, Some(signal)) => Some((signal.bot_name().to_string(), signal == Signal::Idle)),
-        (None, None) => None,
-    };
-    if let Some((name, possibly_human)) = hit {
-        return Err(Rejection::Bot(BotHit {
-            name,
-            path,
-            possibly_human,
-        }));
+    let bot = agent::bot_name(ctx.user_agent).or_else(|| raw.bot.map(|signal| signal.bot_name().to_string()));
+    if let Some(name) = bot {
+        return Err(Rejection::Bot(BotHit { name, path }));
     }
 
     let client = agent::client(ctx.user_agent);
@@ -350,7 +340,6 @@ mod tests {
             Rejection::Bot(BotHit {
                 name: name.to_string(),
                 path: "/docs".to_string(),
-                possibly_human: name == "Sans interaction",
             })
         };
         assert_eq!(

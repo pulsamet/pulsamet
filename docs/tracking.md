@@ -93,7 +93,7 @@ Le point de collecte répond `202` aux événements ignorés (robot, domaine non
 - `webdriver`, `phantom`, `nightmare`, `selenium`, `headless` : navigateur piloté par un programme (`navigator.webdriver`, traces de PhantomJS, Nightmare ou Selenium, écran absent ou aucune langue déclarée). L'événement part tout de suite avec cet indice.
 - `idle` : la page a été quittée sans aucun geste de la personne. Le script garde en effet ses événements (20 au plus) jusqu'au premier vrai geste (clic, toucher, mouvement de souris, molette ou touche du clavier). Une page quittée sans geste envoie ses événements avec `bot: "idle"`.
 
-Les passages de robots sont exclus des statistiques et listés à part dans l'onglet Bots du site, avec le nom du robot, la page et l'adresse IP, pour pouvoir bloquer un robot sur le serveur ou le pare-feu. L'adresse IP n'est pas conservée pour les passages « Sans interaction », qui peuvent venir d'une vraie personne. Ces passages sont supprimés au bout de la même durée de conservation que les statistiques.
+Les passages de robots sont exclus des statistiques et listés à part dans l'onglet Bots du site, avec le nom du robot, la page, le user-agent et l'adresse IP, pour pouvoir bloquer un robot sur le serveur ou le pare-feu. Les adresses sont floutées dans l'interface jusqu'à un clic. Elles sont conservées pour tous les passages, y compris « Sans interaction », qui peuvent venir d'une vraie personne. Ces passages sont supprimés au bout de la même durée de conservation que les statistiques.
 
 ## Limites techniques
 

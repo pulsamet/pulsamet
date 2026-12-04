@@ -38,6 +38,7 @@ struct HitRow {
     bot: String,
     path: String,
     ip: Option<String>,
+    user_agent: Option<String>,
     occurred_at: Timestamp,
 }
 
@@ -78,7 +79,7 @@ async fn stats(site_id: i64, timezone: &str, from: Date, to: Date) -> laravel::R
     .select_as::<PageRow>()
     .await?;
     let recent = db::query!(
-        "SELECT bot, path, ip, occurred_at FROM bot_hits WHERE site_id = {site_id} AND (occurred_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone})::date BETWEEN {from} AND {to}
+        "SELECT bot, path, ip, user_agent, occurred_at FROM bot_hits WHERE site_id = {site_id} AND (occurred_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone})::date BETWEEN {from} AND {to}
         ORDER BY occurred_at DESC, id DESC LIMIT {limit}"
     )
     .select_as::<HitRow>()
@@ -116,6 +117,7 @@ async fn stats(site_id: i64, timezone: &str, from: Date, to: Date) -> laravel::R
             "bot": row.bot,
             "path": row.path,
             "ip": row.ip,
+            "userAgent": row.user_agent,
         })).collect::<Vec<_>>(),
     }))
 }

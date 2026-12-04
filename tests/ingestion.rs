@@ -157,16 +157,15 @@ async fn expired_events_and_bot_hits_are_purged_after_the_retention_period(app: 
     let bot = BotHit {
         name: "Googlebot".to_owned(),
         path: "/old".to_owned(),
-        possibly_human: false,
     };
     collect(&app, pageview(&site, &page_url(&site, "/old"))).await;
     ingestion::flush(&clickhouse.service).await?;
-    ingestion::record_bot(site.id, &bot, [203, 0, 113, 7].into()).await?;
+    ingestion::record_bot(site.id, &bot, [203, 0, 113, 7].into(), "Googlebot/2.1").await?;
 
     app.travel(91.days());
     collect(&app, pageview(&site, &page_url(&site, "/new"))).await;
     ingestion::flush(&clickhouse.service).await?;
-    ingestion::record_bot(site.id, &bot, [203, 0, 113, 7].into()).await?;
+    ingestion::record_bot(site.id, &bot, [203, 0, 113, 7].into(), "Googlebot/2.1").await?;
 
     ingestion::purge_expired(&clickhouse.service, 0).await?;
     assert_eq!(clickhouse.count("1").await, 2);

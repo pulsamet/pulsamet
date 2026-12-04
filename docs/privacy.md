@@ -17,7 +17,7 @@ Pour chaque événement (vue de page ou événement personnalisé) :
 ## Données non collectées
 
 - L'adresse IP n'est jamais stockée par Pulsamet, ni en base ni dans ClickHouse. Elle sert uniquement, en mémoire, au calcul de la clé visiteur et à la recherche du pays.
-- Exception : l'adresse IP d'un robot identifié (par son user-agent ou parce que le navigateur est piloté par un programme) est conservée avec son passage, dans l'onglet Bots, pour permettre de le bloquer. Elle ne l'est jamais pour un passage « Sans interaction », qui peut venir d'une personne partie sans toucher la page. Ces passages suivent la durée de conservation des statistiques.
+- Exception : pour chaque passage de robot, l'adresse IP et le user-agent sont conservés dans l'onglet Bots, pour permettre de bloquer le robot. C'est aussi le cas des passages « Sans interaction », qui peuvent venir d'une personne partie sans toucher la page : leur adresse IP est donc une donnée personnelle conservée. Dans l'interface, les adresses sont floutées jusqu'à un clic. Ces passages suivent la durée de conservation des statistiques.
 - Le user-agent brut n'est pas stocké : seuls le navigateur, sa version majeure, le système et le type d'appareil le sont. Les versions complètes (« 131.0.6778.86 ») et les modèles d'appareil sont écartés, car ils rendraient un visiteur trop identifiable.
 - Aucun cookie, aucun stockage navigateur pour identifier un visiteur. (Le script lit seulement la clé `pulsamet:ignore` de `localStorage`, que vous définissez vous-même pour exclure vos visites.)
 - Pas de suivi d'un site à l'autre : la clé dépend de l'identifiant du site.

@@ -85,7 +85,7 @@ pub async fn store(geoip: Inject<GeoIp>, request: Request) -> laravel::Result<Re
     let mut event = match pulsamet_collector::normalize(raw, &context) {
         Ok(event) => event,
         Err(Rejection::Bot(hit)) => {
-            ingestion::record_bot(site.id, &hit, ip).await?;
+            ingestion::record_bot(site.id, &hit, ip, &input.user_agent).await?;
             return Ok(StatusCode::ACCEPTED.into_response());
         }
         Err(Rejection::ExcludedPath) => return Ok(StatusCode::ACCEPTED.into_response()),

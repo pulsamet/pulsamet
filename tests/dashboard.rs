@@ -479,17 +479,43 @@ async fn bots_are_summarised_over_the_period_in_the_sites_timezone(app: Applicat
     let site = tokyo_site().await?;
     app.travel_to(timestamp(NOW));
 
-    for (bot, path, ip, at) in [
-        ("Googlebot", "/docs", Some("66.249.66.1"), "2026-03-09T10:00:00Z"),
-        ("Googlebot", "/pricing", Some("66.249.66.1"), "2026-03-09T11:00:00Z"),
-        ("Googlebot", "/docs", Some("66.249.66.2"), "2026-03-09T12:00:00Z"),
-        ("HeadlessChrome", "/docs", Some("66.249.66.1"), "2026-03-09T13:00:00Z"),
-        ("Sans interaction", "/docs", None, "2026-03-09T13:30:00Z"),
-        ("Googlebot", "/too-late", Some("66.249.66.1"), "2026-03-09T16:00:00Z"),
+    let firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0";
+    for (bot, path, ip, user_agent, at) in [
+        ("Googlebot", "/docs", Some("66.249.66.1"), None, "2026-03-09T10:00:00Z"),
+        (
+            "Googlebot",
+            "/pricing",
+            Some("66.249.66.1"),
+            None,
+            "2026-03-09T11:00:00Z",
+        ),
+        ("Googlebot", "/docs", Some("66.249.66.2"), None, "2026-03-09T12:00:00Z"),
+        (
+            "HeadlessChrome",
+            "/docs",
+            Some("66.249.66.1"),
+            None,
+            "2026-03-09T13:00:00Z",
+        ),
+        (
+            "Sans interaction",
+            "/docs",
+            Some("198.51.100.4"),
+            Some(firefox),
+            "2026-03-09T13:30:00Z",
+        ),
+        (
+            "Googlebot",
+            "/too-late",
+            Some("66.249.66.1"),
+            None,
+            "2026-03-09T16:00:00Z",
+        ),
     ] {
         let (site_id, at) = (site.id, timestamp(at));
         laravel::db::query!(
-            "INSERT INTO bot_hits (site_id, bot, path, ip, occurred_at) VALUES ({site_id}, {bot}, {path}, {ip}, {at})"
+            "INSERT INTO bot_hits (site_id, bot, path, ip, user_agent, occurred_at)
+            VALUES ({site_id}, {bot}, {path}, {ip}, {user_agent}, {at})"
         )
         .insert()
         .await?;
@@ -509,13 +535,15 @@ async fn bots_are_summarised_over_the_period_in_the_sites_timezone(app: Applicat
         .equals("stats.bots.0.pages", 2)
         .equals("stats.pages.0.path", "/docs")
         .equals("stats.pages.0.hits", 4)
-        .has_count("stats.addresses", 2)
+        .has_count("stats.addresses", 3)
         .equals("stats.addresses.0.ip", "66.249.66.1")
         .equals("stats.addresses.0.bots", "Googlebot, HeadlessChrome")
         .equals("stats.addresses.0.hits", 3)
         .equals("stats.recent.0.bot", "Sans interaction")
-        .equals("stats.recent.0.ip", serde_json::Value::Null)
-        .equals("stats.recent.1.ip", "66.249.66.1");
+        .equals("stats.recent.0.ip", "198.51.100.4")
+        .equals("stats.recent.0.userAgent", firefox)
+        .equals("stats.recent.1.ip", "66.249.66.1")
+        .equals("stats.recent.1.userAgent", serde_json::Value::Null);
 
     Ok(())
 }

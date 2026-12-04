@@ -127,7 +127,7 @@ export interface BotsStats {
     bots: { name: string; hits: number; pages: number; lastSeenAt: number }[];
     pages: { path: string; hits: number }[];
     addresses: { ip: string; bots: string; hits: number; lastSeenAt: number }[];
-    recent: { occurredAt: number; bot: string; path: string; ip: string | null }[];
+    recent: { occurredAt: number; bot: string; path: string; ip: string | null; userAgent: string | null }[];
 }
 
 export interface ActiveVisit {

@@ -105,12 +105,12 @@ async fn bots_are_kept_apart_from_the_statistics(app: Application) -> laravel::R
     app.assert_database_count("event_buffer", 0).await;
     app.assert_database_has(
         "bot_hits",
-        json!({ "site_id": site.id, "bot": "Googlebot", "path": "/docs", "ip": "203.0.113.7" }),
+        json!({ "site_id": site.id, "bot": "Googlebot", "path": "/docs", "ip": "203.0.113.7", "user_agent": googlebot }),
     )
     .await;
     app.assert_database_has(
         "bot_hits",
-        json!({ "bot": "Sans interaction", "path": "/pricing", "ip": null }),
+        json!({ "bot": "Sans interaction", "path": "/pricing", "ip": "203.0.113.7", "user_agent": FIREFOX }),
     )
     .await;
     app.assert_database_count("bot_hits", 2).await;
