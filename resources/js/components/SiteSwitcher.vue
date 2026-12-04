@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import {
     Combobox,
     ComboboxAnchor,
@@ -12,7 +12,7 @@ import {
     ComboboxTrigger,
     ComboboxViewport,
 } from '@/components/ui/combobox';
-import type { SiteSummary } from '@/types';
+import type { SharedProps, SiteSummary } from '@/types';
 import { CheckIcon, ChevronsUpDownIcon, Plus } from '@lucide/vue';
 import type { AcceptableValue } from 'reka-ui';
 import { computed, ref } from 'vue';
@@ -20,6 +20,7 @@ import { computed, ref } from 'vue';
 const props = defineProps<{ sites: SiteSummary[]; current: SiteSummary | undefined }>();
 const emit = defineEmits<{ select: [id: number] }>();
 
+const page = usePage<SharedProps>();
 const searchTerm = ref('');
 const missingFavicons = ref(new Set<number>());
 
@@ -100,8 +101,9 @@ function select(value: AcceptableValue) {
                     </ComboboxItemIndicator>
                 </ComboboxItem>
             </ComboboxViewport>
-            <ComboboxSeparator />
+            <ComboboxSeparator v-if="page.props.auth.user?.isAdmin" />
             <Link
+                v-if="page.props.auth.user?.isAdmin"
                 href="/sites/create"
                 class="m-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
             >

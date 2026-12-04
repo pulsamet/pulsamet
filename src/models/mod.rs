@@ -6,6 +6,6 @@ mod user;
 
 pub use installation::{Installation, InstallationFactory};
 pub use process_usage::ProcessUsage;
-pub use site::{Site, SiteFactory, SitePolicy};
+pub use site::{Site, SiteFactory, SiteMember, SitePolicy, SiteRole};
 pub use site_domain::{SiteDomain, SiteDomainFactory};
-pub use user::{User, UserFactory};
+pub use user::{User, UserFactory, UserPolicy};

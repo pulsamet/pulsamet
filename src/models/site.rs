@@ -1,15 +1,16 @@
 use laravel::auth::{Access, policy};
 use laravel::db::Json;
-use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, join_row, model};
+use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{SiteDomain, User};
 
 #[model]
 pub struct Site {
     pub id: i64,
-    pub user_id: i64,
     pub name: String,
     pub domain: String,
     pub public_id: String,
@@ -23,8 +24,8 @@ pub struct Site {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
-    #[belongs_to]
-    pub user: BelongsTo<User>,
+    #[belongs_to_many]
+    pub members: BelongsToMany<User, SiteMember>,
     #[has_many]
     pub domains: HasMany<SiteDomain>,
 }
@@ -45,30 +46,52 @@ impl Site {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteRole {
+    Manager,
+    Viewer,
+}
+
+#[join_row(table = "site_user")]
+pub struct SiteMember {
+    pub role: SiteRole,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
 pub struct SitePolicy;
 
 #[policy]
 impl SitePolicy {
-    pub fn view(user: &User, site: &Site) -> Access {
-        Self::owned_by(user, site)
+    fn before(user: &User) -> Option<bool> {
+        user.is_admin.then_some(true)
     }
 
-    pub fn update(user: &User, site: &Site) -> Access {
-        Self::owned_by(user, site)
+    pub fn create(_user: &User) -> bool {
+        false
     }
 
-    pub fn delete(user: &User, site: &Site) -> Access {
-        Self::owned_by(user, site)
+    pub async fn view(user: &User, site: &Site) -> laravel::Result<Access> {
+        Ok(match user.role_on(site).await? {
+            Some(_) => Access::allow(),
+            None => Access::deny_as_not_found(),
+        })
     }
-}
 
-impl SitePolicy {
-    fn owned_by(user: &User, site: &Site) -> Access {
-        if user.id == site.user_id {
-            Access::allow()
-        } else {
-            Access::deny_as_not_found()
-        }
+    pub async fn update(user: &User, site: &Site) -> laravel::Result<Access> {
+        Ok(match user.role_on(site).await? {
+            Some(SiteRole::Manager) => Access::allow(),
+            Some(SiteRole::Viewer) => Access::deny("Vous pouvez consulter ce site, mais pas le modifier."),
+            None => Access::deny_as_not_found(),
+        })
+    }
+
+    pub async fn delete(user: &User, site: &Site) -> laravel::Result<Access> {
+        Ok(match user.role_on(site).await? {
+            Some(_) => Access::deny("Seul un administrateur peut supprimer un site."),
+            None => Access::deny_as_not_found(),
+        })
     }
 }
 
@@ -78,7 +101,6 @@ pub struct SiteFactory;
 impl SiteFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Site> {
         create!(Site {
-            user: User::factory(),
             name: fake.company(),
             domain: format!("{}.example.test", fake.alphanumeric(10).to_lowercase()),
             public_id: Site::new_public_id(),

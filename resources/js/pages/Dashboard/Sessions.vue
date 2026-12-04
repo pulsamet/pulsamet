@@ -16,7 +16,8 @@ import type {
     VisitsStats,
     VisitSummary,
 } from '@/types/dashboard';
-import { ref } from 'vue';
+import type { SharedProps } from '@/types';
+import { computed, ref } from 'vue';
 
 defineOptions({ layout: AppLayout });
 
@@ -27,7 +28,8 @@ const props = defineProps<{
     stats?: VisitsStats | Unavailable;
 }>();
 
-const page = usePage();
+const page = usePage<SharedProps>();
+const canManage = computed(() => page.props.sites.find((site) => site.id === props.site.id)?.canManage ?? false);
 const confirmingClear = ref(false);
 
 function clearUrl(): string {
@@ -75,7 +77,7 @@ function origin(visit: VisitSummary): string {
                         </template>
                     </p>
                     <Form
-                        v-if="confirmingClear"
+                        v-if="canManage && confirmingClear"
                         :action="clearUrl()"
                         method="delete"
                         class="flex flex-wrap items-center gap-2"
@@ -91,7 +93,12 @@ function origin(visit: VisitSummary): string {
                         >
                     </Form>
                     <div v-else class="flex flex-wrap items-center gap-2">
-                        <Button v-if="data.instantCount > 0" variant="ghost" size="sm" @click="confirmingClear = true">
+                        <Button
+                            v-if="canManage && data.instantCount > 0"
+                            variant="ghost"
+                            size="sm"
+                            @click="confirmingClear = true"
+                        >
                             Supprimer les sessions de 0 s
                         </Button>
                         <Button variant="outline" size="sm" as-child>

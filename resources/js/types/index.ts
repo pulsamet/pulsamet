@@ -9,6 +9,7 @@ export interface SiteSummary {
     id: number;
     name: string;
     domain: string;
+    canManage: boolean;
 }
 
 export interface SharedProps {
@@ -19,6 +20,32 @@ export interface SharedProps {
     status: string | null;
     geoipAttribution: boolean;
     [key: string]: unknown;
+}
+
+export type SiteRole = 'manager' | 'viewer';
+
+export interface UserRow {
+    id: number;
+    name: string;
+    email: string;
+    isAdmin: boolean;
+    isCurrent: boolean;
+    invitationUrl: string | null;
+    sites: { id: number; name: string; role: SiteRole }[];
+}
+
+export interface UserFormValues {
+    name: string;
+    email: string;
+    isAdmin: boolean;
+    isCurrent?: boolean;
+    sites: { siteId: number; role: SiteRole }[];
+}
+
+export interface SiteOption {
+    id: number;
+    name: string;
+    domain: string;
 }
 
 export interface SiteFormValues {

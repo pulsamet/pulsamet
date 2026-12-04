@@ -23,7 +23,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/composables/useTheme';
-import { ExternalLink, Gauge, Globe, LogOut, Moon, Settings, Sun } from '@lucide/vue';
+import { ExternalLink, Gauge, Globe, LogOut, Moon, Settings, Sun, Users } from '@lucide/vue';
 import { computed } from 'vue';
 
 const page = usePage<SharedProps>();
@@ -48,6 +48,14 @@ const items = computed(() =>
           })
         : [],
 );
+
+const pageTitle = computed(() => {
+    if (page.url.startsWith('/usage')) {
+        return 'Ressources';
+    }
+
+    return page.url.startsWith('/users') ? 'Utilisateurs' : 'Sites';
+});
 
 const settingsUrl = computed(() => `/sites/${currentSite.value?.id}/edit`);
 
@@ -109,11 +117,19 @@ function switchSite(id: number) {
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
-                            <SidebarMenuItem v-if="currentSite">
+                            <SidebarMenuItem v-if="currentSite?.canManage">
                                 <SidebarMenuButton as-child :is-active="page.url.startsWith(settingsUrl)">
                                     <Link :href="settingsUrl">
                                         <Settings />
                                         <span>Paramètres</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                            <SidebarMenuItem v-if="user?.isAdmin">
+                                <SidebarMenuButton as-child :is-active="page.url.startsWith('/users')">
+                                    <Link href="/users">
+                                        <Users />
+                                        <span>Utilisateurs</span>
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
@@ -175,9 +191,7 @@ function switchSite(id: number) {
                         <ExternalLink class="size-3" aria-hidden="true" />
                     </a>
                 </template>
-                <span v-else class="text-sm font-medium">{{
-                    page.url.startsWith('/usage') ? 'Ressources' : 'Sites'
-                }}</span>
+                <span v-else class="text-sm font-medium">{{ pageTitle }}</span>
             </header>
 
             <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">

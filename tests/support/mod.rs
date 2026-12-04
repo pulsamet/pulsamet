@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use app::models::{Installation, Site, User};
+use app::models::{Installation, Site, SiteMember, SiteRole, User};
 use app::services::clickhouse::Clickhouse;
-use laravel::model::create;
+use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
 use pulsamet_analytics::Config;
 
@@ -61,12 +61,20 @@ fn env_or(name: &str, default: &str) -> String {
 
 pub async fn site() -> laravel::Result<Site> {
     Installation::factory().create().await?;
-    let user = User::factory().create().await?;
-    let site = Site::factory().for_(Site::user, &user).create().await?;
+    let site = Site::factory().create().await?;
+    member(&site, SiteRole::Manager).await?;
 
     create!(site.domains() { domain: "*.example.org" }).await?;
 
     Ok(site)
+}
+
+/// A new user who may open the site with the given role.
+pub async fn member(site: &Site, role: SiteRole) -> laravel::Result<User> {
+    let user = User::factory().create().await?;
+    site.members().attach((&user, joined!(SiteMember { role }))).await?;
+
+    Ok(user)
 }
 
 pub fn pageview(site: &Site, url: &str) -> String {

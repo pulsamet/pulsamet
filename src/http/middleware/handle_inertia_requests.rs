@@ -2,7 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Site, User};
+use crate::models::User;
 use crate::services::geoip::GeoIp;
 
 pub struct HandleInertiaRequests;
@@ -12,20 +12,15 @@ impl inertia::Middleware for HandleInertiaRequests {
         let user: Option<User> = request.user().await?;
 
         let sites = match &user {
-            Some(user) => {
-                Site::query()
-                    .filter(Site::user_id.eq(user.id))
-                    .order_by(Site::name)
-                    .order_by(Site::id)
-                    .get()
-                    .await?
-            }
+            Some(user) => user.visible_sites().await?,
             None => Vec::new(),
         };
 
         let sites: Vec<_> = sites
             .iter()
-            .map(|site| json!({ "id": site.id, "name": site.name, "domain": site.domain }))
+            .map(|(site, can_manage)| {
+                json!({ "id": site.id, "name": site.name, "domain": site.domain, "canManage": can_manage })
+            })
             .collect();
 
         Ok(props! {

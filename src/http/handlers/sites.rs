@@ -66,20 +66,20 @@ impl SiteInput {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let sites = Site::query()
-        .filter(Site::user_id.eq(user.id))
-        .order_by(Site::name)
-        .order_by(Site::id)
-        .get()
-        .await?;
-
-    let sites: Vec<_> = sites.iter().map(summary).collect();
+    let sites: Vec<_> = user
+        .visible_sites()
+        .await?
+        .iter()
+        .map(|(site, can_manage)| summary(site, *can_manage))
+        .collect();
 
     Ok(inertia::render("Sites/Index", props! { sites }))
 }
 
-pub async fn create() -> Page {
-    inertia::render(
+pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(SitePolicy::create, ()).await?;
+
+    Ok(inertia::render(
         "Sites/Create",
         props! { site => json!({
             "name": "",
@@ -89,19 +89,20 @@ pub async fn create() -> Page {
             "excludedPaths": "",
             "engagementEvents": "",
         }) },
-    )
+    ))
 }
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<SiteInput>,
 ) -> laravel::Result<Redirect> {
+    user.authorize(SitePolicy::create, ()).await?;
+
     let excluded_paths = Json(input.excluded_paths());
     let engagement_events = Json(input.engagement_events());
 
     let site = db::transaction(async |_| {
         let site = create!(Site {
-            user: &user,
             name: &input.name,
             domain: &input.domain,
             public_id: Site::new_public_id(),
@@ -208,9 +209,10 @@ async fn sync_domains(site: &Site, domains: &[String]) -> laravel::Result<()> {
     Ok(())
 }
 
-fn summary(site: &Site) -> serde_json::Value {
+fn summary(site: &Site, can_manage: bool) -> serde_json::Value {
     json!({
         "id": site.id,
+        "canManage": can_manage,
         "name": site.name,
         "domain": site.domain,
         "timezone": site.timezone,

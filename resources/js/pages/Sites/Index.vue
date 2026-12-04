@@ -2,14 +2,25 @@
 import EmptyState from '@/components/EmptyState.vue';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import type { SharedProps } from '@/types';
 import { ChevronRight, Plus } from '@lucide/vue';
+import { computed } from 'vue';
 
 defineOptions({ layout: AppLayout });
 
 defineProps<{
-    sites: { id: number; name: string; domain: string; timezone: string; lastEventAt: string | null }[];
+    sites: {
+        id: number;
+        name: string;
+        domain: string;
+        timezone: string;
+        lastEventAt: string | null;
+        canManage: boolean;
+    }[];
 }>();
+
+const isAdmin = computed(() => usePage<SharedProps>().props.auth.user?.isAdmin ?? false);
 
 function formatLastEvent(value: string | null, timeZone: string) {
     if (value === null) {
@@ -26,17 +37,21 @@ function formatLastEvent(value: string | null, timeZone: string) {
             <h1 class="text-xl font-semibold tracking-tight">Sites</h1>
             <p class="text-sm text-muted-foreground">Choisissez un site pour consulter ses statistiques.</p>
         </div>
-        <Button v-if="sites.length" as-child>
+        <Button v-if="isAdmin && sites.length" as-child>
             <Link href="/sites/create"><Plus /> Ajouter un site</Link>
         </Button>
     </header>
 
     <EmptyState
         v-if="!sites.length"
-        title="Aucun site pour le moment"
-        description="Ajoutez votre premier site pour commencer à mesurer son audience."
+        :title="isAdmin ? 'Aucun site pour le moment' : 'Aucun site attribué'"
+        :description="
+            isAdmin
+                ? 'Ajoutez votre premier site pour commencer à mesurer son audience.'
+                : 'Aucun site ne vous a été attribué pour l\'instant. Demandez l\'accès à un administrateur.'
+        "
     >
-        <Button as-child>
+        <Button v-if="isAdmin" as-child>
             <Link href="/sites/create"><Plus /> Ajouter un site</Link>
         </Button>
     </EmptyState>

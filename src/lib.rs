@@ -6,6 +6,7 @@ pub mod http;
 pub mod ingestion;
 pub mod jobs;
 pub mod listeners;
+pub mod mail;
 pub mod models;
 pub mod monitoring;
 pub mod routes;

@@ -1,8 +1,8 @@
 mod support;
 
-use app::models::{Site, User};
+use app::models::{Site, SiteMember, SiteRole, User};
 use app::services::clickhouse::Clickhouse;
-use laravel::model::update;
+use laravel::model::{joined, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use pulsamet_analytics::{Config, EventRow};
@@ -103,7 +103,7 @@ fn offset_date_time(value: &str) -> OffsetDateTime {
 }
 
 async fn owner(site: &Site) -> laravel::Result<User> {
-    User::find_or_fail(site.user_id).await
+    Ok(site.members().first().await?.expect("a manager"))
 }
 
 async fn tokyo_site() -> laravel::Result<Site> {
@@ -301,7 +301,12 @@ async fn acquisition_lists_utm_terms_and_filters_on_a_campaign(app: Application)
 async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Result<()> {
     let clickhouse = TestClickhouse::start(&app).await;
     let site = site().await?;
-    let other_site = Site::factory().for_(Site::user, &owner(&site).await?).create().await?;
+    let other_site = Site::factory().create().await?;
+    owner(&site)
+        .await?
+        .sites()
+        .attach((&other_site, joined!(SiteMember { role: SiteRole::Viewer })))
+        .await?;
     app.travel_to(timestamp(NOW));
 
     let visit = laravel::str::uuid();

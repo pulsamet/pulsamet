@@ -2,7 +2,7 @@ mod support;
 
 use app::ingestion;
 use app::jobs::DeleteSiteEvents;
-use app::models::Site;
+use app::models::{Site, User};
 use laravel::queue;
 use laravel::testing::prelude::*;
 use support::{FIREFOX, TestClickhouse, page_url, pageview, pageview_from, site};
@@ -173,11 +173,11 @@ async fn expired_events_are_purged_after_the_retention_period(app: Application) 
 #[laravel::test]
 async fn deleting_a_site_queues_the_removal_of_its_events(app: Application) -> laravel::Result<()> {
     let site = site().await?;
-    let owner = site.user().first().await?.expect("owner");
+    let admin = User::factory().admin().create().await?;
     let queue = queue::fake();
 
     app.delete(format!("/sites/{}", site.id))
-        .acting_as(&owner)
+        .acting_as(&admin)
         .await
         .assert_redirect();
 

@@ -1,0 +1,12 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Bonjour {{ name }},</h1>
+    <p>{{ inviter }} vous invite à consulter les statistiques de {{ app_name }}.</p>
+    <p>Choisissez votre mot de passe pour activer votre compte. Ce lien est valable 7 jours.</p>
+
+    {{ mail.button("Activer mon compte", url) }}
+
+    <p>Si vous n'attendiez pas cette invitation, vous pouvez ignorer cet e-mail.</p>
+{% endblock %}

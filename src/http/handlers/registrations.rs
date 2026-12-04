@@ -43,7 +43,7 @@ pub async fn store(
 
     auth.login(&user).await?;
 
-    Ok(redirect!(sites::create))
+    Ok(redirect!(sites::index))
 }
 
 fn ensure_open(pulsamet: &Pulsamet) -> laravel::Result<()> {

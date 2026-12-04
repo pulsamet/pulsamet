@@ -1,9 +1,11 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
-use laravel::routing::resource;
+use laravel::routing::{Action, resource};
 
-use crate::http::handlers::{password_reset_links, password_resets, registrations, sessions, setup, sites, usage};
+use crate::http::handlers::{
+    invitations, password_reset_links, password_resets, registrations, sessions, setup, sites, usage, users,
+};
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/sites");
@@ -27,10 +29,19 @@ pub fn routes(route: &mut Router) {
         route.post("/reset-password", password_resets::store);
     });
 
+    route
+        .get("/invitations/{user}", invitations::show)
+        .middleware(ValidateSignature);
+    route
+        .put("/invitations/{user}", invitations::update)
+        .middleware(ValidateSignature);
+
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", sessions::destroy);
 
         resource!(sites);
+        resource!(users).except([Action::Show]);
+        route.post("/users/{user}/invitation", users::invitation::store);
 
         route.get("/usage", usage::show);
         route.get("/sites/{site}/overview", sites::overview::show);
