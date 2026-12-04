@@ -9,6 +9,12 @@ Les changements notables de chaque version de Pulsamet.
 - Pulsamet tourne maintenant dans trois conteneurs au lieu de six : l'application, PostgreSQL et ClickHouse. Le conteneur de l'application applique les migrations, puis fait tourner le serveur web, le worker et le planificateur, et relance celui qui s'arrêterait.
 - Passage à Laravel for Rust 0.2.
 
+### Performances
+
+- Le transfert des événements vers ClickHouse se fait dans le serveur web : le planificateur ne garde plus un processus actif en permanence.
+- Les fichiers versionnés de l'interface sont mis en cache un an par le navigateur et le CDN.
+- Le programme est plus léger d'un tiers, sans les pilotes SQLite, Redis et SQS qui ne servaient pas.
+
 ### Mise à jour
 
 - Reprenez le `compose.yaml` de cette version, puis lancez `docker compose up -d --remove-orphans` pour supprimer les anciens conteneurs `worker`, `scheduler` et `migrate`. Les données ne changent pas.
