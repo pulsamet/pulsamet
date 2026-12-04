@@ -40,7 +40,7 @@ function propertyValue(occurrenceProps: { key: string; value: string }[], key: s
 
     <StatsBoundary name="stats" :value="stats">
         <template #default="{ data }">
-            <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+            <div class="grid gap-6 xl:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
                 <Card>
                     <CardHeader>
                         <CardTitle>Événements personnalisés</CardTitle>
@@ -93,10 +93,10 @@ function propertyValue(occurrenceProps: { key: string; value: string }[], key: s
                     </CardContent>
                 </Card>
 
-                <div class="min-w-0 space-y-6">
+                <div class="flex min-w-0 flex-col gap-6 [&>:last-child]:flex-1">
                     <p
                         v-if="event === null"
-                        class="rounded-xl border border-dashed px-6 py-16 text-center text-sm text-muted-foreground"
+                        class="flex items-center justify-center rounded-xl border border-dashed px-6 py-16 text-center text-sm text-muted-foreground"
                     >
                         Sélectionnez un événement pour afficher ses propriétés et ses dernières occurrences.
                     </p>

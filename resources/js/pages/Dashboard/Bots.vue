@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import CopyButton from '@/components/CopyButton.vue';
-import MaskedIp from '@/components/MaskedIp.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,7 +37,7 @@ defineProps<{
                     </div>
                 </section>
 
-                <div class="grid items-start gap-6 xl:grid-cols-2">
+                <div class="grid gap-6 xl:grid-cols-2">
                     <Card>
                         <CardHeader>
                             <CardTitle>Robots</CardTitle>
@@ -123,9 +122,8 @@ defineProps<{
                     <CardHeader>
                         <CardTitle>Adresses IP</CardTitle>
                         <CardDescription>
-                            Pour bloquer un robot sur votre serveur ou votre pare-feu. Les adresses sont floutées :
-                            cliquez sur l'une d'elles pour l'afficher. Les passages « Sans interaction » peuvent venir
-                            d'une vraie personne.
+                            Pour bloquer un robot sur votre serveur ou votre pare-feu. Les passages « Sans interaction »
+                            peuvent venir d'une vraie personne.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -148,7 +146,7 @@ defineProps<{
                                 <TableBody>
                                     <TableRow v-for="address in data.addresses" :key="address.ip">
                                         <TableCell>
-                                            <MaskedIp :ip="address.ip" />
+                                            <span class="font-mono whitespace-nowrap select-all">{{ address.ip }}</span>
                                         </TableCell>
                                         <TableCell class="max-w-64 truncate" :title="address.bots">
                                             <span v-if="address.bots === ''" class="text-muted-foreground">
@@ -187,8 +185,7 @@ defineProps<{
                                         <TableHead class="whitespace-nowrap">Date</TableHead>
                                         <TableHead>Robot</TableHead>
                                         <TableHead>Page</TableHead>
-                                        <TableHead>User-agent</TableHead>
-                                        <TableHead>Adresse IP</TableHead>
+                                        <TableHead>User-agent et adresse IP</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -208,7 +205,7 @@ defineProps<{
                                         <TableCell class="max-w-64 truncate" :title="visit.path">
                                             {{ visit.path }}
                                         </TableCell>
-                                        <TableCell class="max-w-80">
+                                        <TableCell class="max-w-xl">
                                             <div v-if="visit.userAgent" class="flex items-center gap-1">
                                                 <span class="truncate" :title="visit.userAgent">{{
                                                     visit.userAgent
@@ -216,12 +213,15 @@ defineProps<{
                                                 <CopyButton :text="visit.userAgent" label="Copier le user-agent" />
                                             </div>
                                             <span v-else class="text-muted-foreground">
-                                                {{ visit.userAgent === '' ? 'Vide' : 'Non enregistré' }}
+                                                {{
+                                                    visit.userAgent === ''
+                                                        ? 'User-agent vide'
+                                                        : 'User-agent non enregistré'
+                                                }}
                                             </span>
-                                        </TableCell>
-                                        <TableCell>
-                                            <MaskedIp v-if="visit.ip" :ip="visit.ip" />
-                                            <span v-else class="text-muted-foreground" title="Non enregistrée">-</span>
+                                            <span class="block font-mono text-xs text-muted-foreground select-all">
+                                                {{ visit.ip ?? 'Adresse IP non enregistrée' }}
+                                            </span>
                                         </TableCell>
                                     </TableRow>
                                 </TableBody>

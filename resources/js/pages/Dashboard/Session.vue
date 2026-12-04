@@ -144,7 +144,7 @@ function clock(timestamp: number): string {
                 </div>
             </section>
 
-            <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
                 <section class="rounded-xl border bg-card" aria-labelledby="journey-title">
                     <h2 id="journey-title" class="px-5 pt-4 pb-3 text-sm font-semibold">Parcours</h2>
 
@@ -234,7 +234,7 @@ function clock(timestamp: number): string {
                     </ol>
                 </section>
 
-                <div class="space-y-6">
+                <div class="flex flex-col gap-6 [&>:last-child]:flex-1">
                     <section class="rounded-xl border bg-card px-5 py-4" aria-labelledby="visitor-title">
                         <h2 id="visitor-title" class="pb-3 text-sm font-semibold">Visiteur</h2>
                         <dl class="space-y-2.5 text-sm">

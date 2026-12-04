@@ -95,7 +95,7 @@ Le point de collecte répond `202` aux événements ignorés (robot, domaine non
 
 Le serveur range aussi parmi les robots les visites venues du réseau d'un hébergeur (AWS, Google Cloud, Azure, OVH, Hetzner, Scaleway, DigitalOcean...), d'après la base d'opérateurs réseau intégrée (`GEOIP_ASN_DATABASE`). Elles apparaissent dans l'onglet Bots sous le nom « Hébergeur : » suivi de l'opérateur. L'API serveur n'est pas concernée, puisque ses événements partent justement d'un serveur.
 
-Les passages de robots sont exclus des statistiques et listés à part dans l'onglet Bots du site, avec le nom du robot, la page, le user-agent et l'adresse IP, pour pouvoir bloquer un robot sur le serveur ou le pare-feu. Les adresses sont floutées dans l'interface jusqu'à un clic. Elles sont conservées pour tous les passages, y compris « Sans interaction », qui peuvent venir d'une vraie personne. Ces passages sont supprimés au bout de la même durée de conservation que les statistiques.
+Les passages de robots sont exclus des statistiques et listés à part dans l'onglet Bots du site, avec le nom du robot, la page, le user-agent et l'adresse IP, pour pouvoir bloquer un robot sur le serveur ou le pare-feu. Elles sont conservées pour tous les passages, y compris « Sans interaction », qui peuvent venir d'une vraie personne. Ces passages sont supprimés au bout de la même durée de conservation que les statistiques.
 
 ## Limites techniques
 
