@@ -19,6 +19,7 @@ pub mod instant_sessions;
 pub mod overview;
 pub mod pages;
 pub mod realtime;
+pub mod server_key;
 pub mod sessions;
 
 #[laravel::input]
@@ -131,7 +132,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, site: Site) -> larav
     Ok(redirect!(overview::show, &site))
 }
 
-pub async fn edit(Authenticated(user): Authenticated<User>, site: Site) -> laravel::Result<Page> {
+pub async fn edit(Authenticated(user): Authenticated<User>, site: Site, request: Request) -> laravel::Result<Page> {
     user.authorize(SitePolicy::update, &site).await?;
 
     let additional_domains = site.allowed_hosts().await?.split_off(1).join("\n");
@@ -140,6 +141,13 @@ pub async fn edit(Authenticated(user): Authenticated<User>, site: Site) -> larav
         "<script defer src=\"{app_url}/pulsamet.js\" data-site=\"{}\"></script>",
         site.public_id
     );
+
+    let server_key = site.server_key_hint.as_ref().map(|hint| json!({ "hint": hint }));
+    let new_server_key = request
+        .session()
+        .ok()
+        .and_then(|session| session.get::<String>(server_key::NEW_KEY));
+    let events_endpoint = format!("{app_url}/api/v1/events");
 
     let site = json!({
         "id": site.id,
@@ -153,7 +161,16 @@ pub async fn edit(Authenticated(user): Authenticated<User>, site: Site) -> larav
         "lastEventAt": site.last_event_at,
     });
 
-    Ok(inertia::render("Sites/Edit", props! { site, snippet }))
+    Ok(inertia::render(
+        "Sites/Edit",
+        props! {
+            site,
+            snippet,
+            serverKey => server_key,
+            newServerKey => new_server_key,
+            eventsEndpoint => events_endpoint,
+        },
+    ))
 }
 
 pub async fn update(

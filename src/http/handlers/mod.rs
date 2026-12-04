@@ -3,6 +3,7 @@ pub mod invitations;
 pub mod password_reset_links;
 pub mod password_resets;
 pub mod registrations;
+pub mod server_events;
 pub mod sessions;
 pub mod setup;
 pub mod sites;

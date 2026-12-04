@@ -2,7 +2,7 @@
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime, formatNumber } from '@/lib/format';
@@ -119,6 +119,55 @@ defineProps<{
 
                 <Card>
                     <CardHeader>
+                        <CardTitle>Adresses IP</CardTitle>
+                        <CardDescription>
+                            Pour bloquer un robot sur votre serveur ou votre pare-feu. L'adresse n'est pas conservée
+                            pour les passages « Sans interaction », qui peuvent venir d'une vraie personne.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <p v-if="!data.addresses.length" class="py-8 text-center text-sm text-muted-foreground">
+                            Aucune adresse IP enregistrée sur cette période.
+                        </p>
+                        <div
+                            v-else
+                            class="max-h-100 overflow-auto overscroll-contain [&>[data-slot=table-container]]:overflow-visible"
+                        >
+                            <Table>
+                                <TableHeader class="sticky top-0 z-10 bg-card">
+                                    <TableRow class="hover:bg-transparent">
+                                        <TableHead>Adresse IP</TableHead>
+                                        <TableHead>Robots</TableHead>
+                                        <TableHead class="text-right">Passages</TableHead>
+                                        <TableHead class="text-right whitespace-nowrap">Dernier passage</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    <TableRow v-for="address in data.addresses" :key="address.ip">
+                                        <TableCell class="font-mono whitespace-nowrap select-all">
+                                            {{ address.ip }}
+                                        </TableCell>
+                                        <TableCell class="max-w-64 truncate" :title="address.bots">
+                                            <span v-if="address.bots === ''" class="text-muted-foreground">
+                                                Sans user-agent
+                                            </span>
+                                            <template v-else>{{ address.bots }}</template>
+                                        </TableCell>
+                                        <TableCell class="text-right tabular-nums">
+                                            {{ formatNumber(address.hits) }}
+                                        </TableCell>
+                                        <TableCell class="text-right whitespace-nowrap tabular-nums">
+                                            {{ formatDateTime(address.lastSeenAt, site.timezone) }}
+                                        </TableCell>
+                                    </TableRow>
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
                         <CardTitle>Derniers passages</CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -135,6 +184,7 @@ defineProps<{
                                         <TableHead class="whitespace-nowrap">Date</TableHead>
                                         <TableHead>Robot</TableHead>
                                         <TableHead>Page</TableHead>
+                                        <TableHead>Adresse IP</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -153,6 +203,10 @@ defineProps<{
                                         </TableCell>
                                         <TableCell class="max-w-64 truncate" :title="visit.path">
                                             {{ visit.path }}
+                                        </TableCell>
+                                        <TableCell class="font-mono whitespace-nowrap">
+                                            <template v-if="visit.ip">{{ visit.ip }}</template>
+                                            <span v-else class="text-muted-foreground" title="Non conservée">-</span>
                                         </TableCell>
                                     </TableRow>
                                 </TableBody>

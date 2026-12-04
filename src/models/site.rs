@@ -1,10 +1,11 @@
 use laravel::auth::{Access, policy};
 use laravel::db::Json;
-use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, join_row, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, join_row, model, update};
 use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::models::{SiteDomain, User};
 
@@ -21,6 +22,9 @@ pub struct Site {
     #[default]
     pub engagement_events: Json<Vec<String>>,
     pub last_event_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub server_key_hash: Option<String>,
+    pub server_key_hint: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -35,6 +39,34 @@ impl Site {
         str::random(10).to_lowercase()
     }
 
+    /// Remplace la clé de l'API serveur et renvoie la nouvelle en clair : seule son empreinte est gardée.
+    pub async fn regenerate_server_key(&mut self) -> laravel::Result<String> {
+        let key = format!("{SERVER_KEY_PREFIX}{}", str::random(40));
+        let hash = server_key_hash(&key);
+        let hint = key[..SERVER_KEY_PREFIX.len() + 8].to_owned();
+        update!(self {
+            server_key_hash: Some(hash),
+            server_key_hint: Some(hint)
+        })
+        .await?;
+
+        Ok(key)
+    }
+
+    pub async fn revoke_server_key(&mut self) -> laravel::Result<()> {
+        update!(self {
+            server_key_hash: None::<String>,
+            server_key_hint: None::<String>
+        })
+        .await?;
+
+        Ok(())
+    }
+
+    pub async fn find_by_server_key(key: &str) -> laravel::Result<Option<Self>> {
+        Self::first_where(Self::server_key_hash.eq(server_key_hash(key))).await
+    }
+
     pub async fn allowed_hosts(&self) -> laravel::Result<Vec<String>> {
         let additional = self
             .domains()
@@ -44,6 +76,12 @@ impl Site {
 
         Ok(std::iter::once(self.domain.clone()).chain(additional).collect())
     }
+}
+
+const SERVER_KEY_PREFIX: &str = "psk_";
+
+fn server_key_hash(key: &str) -> String {
+    hex::encode(Sha256::digest(key))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]

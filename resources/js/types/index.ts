@@ -57,6 +57,10 @@ export interface SiteFormValues {
     engagementEvents: string;
 }
 
+export interface ServerKey {
+    hint: string;
+}
+
 export interface ProcessUsage {
     process: 'server' | 'worker' | 'scheduler';
     memoryBytes: number | null;

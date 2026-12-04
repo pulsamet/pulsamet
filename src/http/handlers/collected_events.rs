@@ -33,7 +33,7 @@ pub async fn store(geoip: Inject<GeoIp>, settings: Section<Pulsamet>, request: R
     let event = match pulsamet_collector::normalize(raw, &context) {
         Ok(event) => event,
         Err(Rejection::Bot(hit)) => {
-            ingestion::record_bot(site.id, &hit).await?;
+            ingestion::record_bot(site.id, &hit, request.ip()).await?;
             return Ok(StatusCode::ACCEPTED);
         }
         Err(rejection) => return Ok(status_for(&rejection)),

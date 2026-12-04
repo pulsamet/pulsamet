@@ -137,7 +137,8 @@ export interface BotsStats {
     hits: number;
     bots: { name: string; hits: number; pages: number; lastSeenAt: number }[];
     pages: { path: string; hits: number }[];
-    recent: { occurredAt: number; bot: string; path: string }[];
+    addresses: { ip: string; bots: string; hits: number; lastSeenAt: number }[];
+    recent: { occurredAt: number; bot: string; path: string; ip: string | null }[];
 }
 
 export interface RealtimeStats {

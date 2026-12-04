@@ -33,6 +33,7 @@ Le détail, y compris la génération de `APP_KEY`, est dans [docs/installation.
 - [Installation](docs/installation.md)
 - [Exploitation : sauvegardes, mises à jour, récupération d'accès](docs/operations.md)
 - [Suivi des visites : script, événements, consentement](docs/tracking.md)
+- [API serveur : envoyer des événements depuis votre backend](docs/server-api.md)
 - [Confidentialité](docs/privacy.md)
 - [Architecture](docs/architecture.md)
 - [Développement](docs/development.md)

@@ -26,9 +26,18 @@ struct PageRow {
 }
 
 #[derive(db::FromRow)]
+struct AddressRow {
+    ip: String,
+    bots: String,
+    hits: i64,
+    last_seen_at: Timestamp,
+}
+
+#[derive(db::FromRow)]
 struct HitRow {
     bot: String,
     path: String,
+    ip: Option<String>,
     occurred_at: Timestamp,
 }
 
@@ -69,10 +78,18 @@ async fn stats(site_id: i64, timezone: &str, from: Date, to: Date) -> laravel::R
     .select_as::<PageRow>()
     .await?;
     let recent = db::query!(
-        "SELECT bot, path, occurred_at FROM bot_hits WHERE site_id = {site_id} AND (occurred_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone})::date BETWEEN {from} AND {to}
+        "SELECT bot, path, ip, occurred_at FROM bot_hits WHERE site_id = {site_id} AND (occurred_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone})::date BETWEEN {from} AND {to}
         ORDER BY occurred_at DESC, id DESC LIMIT {limit}"
     )
     .select_as::<HitRow>()
+    .await?;
+    let addresses = db::query!(
+        "SELECT ip, COALESCE(string_agg(DISTINCT NULLIF(bot, ''), ', '), '') AS bots, COUNT(*) AS hits,
+            MAX(occurred_at) AS last_seen_at
+        FROM bot_hits WHERE ip IS NOT NULL AND site_id = {site_id} AND (occurred_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone})::date BETWEEN {from} AND {to}
+        GROUP BY ip ORDER BY hits DESC, ip LIMIT {limit}"
+    )
+    .select_as::<AddressRow>()
     .await?;
     let hits = db::query!("SELECT COUNT(*) FROM bot_hits WHERE site_id = {site_id} AND (occurred_at AT TIME ZONE 'UTC' AT TIME ZONE {timezone})::date BETWEEN {from} AND {to}")
         .scalar::<i64>()
@@ -88,10 +105,17 @@ async fn stats(site_id: i64, timezone: &str, from: Date, to: Date) -> laravel::R
             "lastSeenAt": row.last_seen_at.as_millisecond(),
         })).collect::<Vec<_>>(),
         "pages": pages.iter().map(|row| json!({ "path": row.path, "hits": row.hits })).collect::<Vec<_>>(),
+        "addresses": addresses.iter().map(|row| json!({
+            "ip": row.ip,
+            "bots": row.bots,
+            "hits": row.hits,
+            "lastSeenAt": row.last_seen_at.as_millisecond(),
+        })).collect::<Vec<_>>(),
         "recent": recent.iter().map(|row| json!({
             "occurredAt": row.occurred_at.as_millisecond(),
             "bot": row.bot,
             "path": row.path,
+            "ip": row.ip,
         })).collect::<Vec<_>>(),
     }))
 }

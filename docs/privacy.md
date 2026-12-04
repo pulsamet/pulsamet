@@ -17,6 +17,7 @@ Pour chaque événement (vue de page ou événement personnalisé) :
 ## Données non collectées
 
 - L'adresse IP n'est jamais stockée par Pulsamet, ni en base ni dans ClickHouse. Elle sert uniquement, en mémoire, au calcul de la clé visiteur et à la recherche du pays.
+- Exception : l'adresse IP d'un robot identifié (par son user-agent ou parce que le navigateur est piloté par un programme) est conservée avec son passage, dans l'onglet Bots, pour permettre de le bloquer. Elle ne l'est jamais pour un passage « Sans interaction », qui peut venir d'une personne partie sans toucher la page. Ces passages suivent la durée de conservation des statistiques.
 - Le user-agent brut n'est pas stocké : seuls le navigateur, sa version majeure, le système et le type d'appareil le sont. Les versions complètes (« 131.0.6778.86 ») et les modèles d'appareil sont écartés, car ils rendraient un visiteur trop identifiable.
 - Aucun cookie, aucun stockage navigateur pour identifier un visiteur. (Le script lit seulement la clé `pulsamet:ignore` de `localStorage`, que vous définissez vous-même pour exclure vos visites.)
 - Pas de suivi d'un site à l'autre : la clé dépend de l'identifiant du site.
@@ -50,4 +51,4 @@ Les journaux d'accès de votre reverse proxy (Caddy, nginx) contiennent les adre
 
 ## Base légale
 
-Pulsamet est conçu pour limiter la collecte (pas de cookie, pas d'IP stockée, pas de suivi inter-jours). La CNIL prévoit, sous conditions, une exemption de consentement pour la mesure d'audience. Ces conditions (finalité, durées de conservation, information des personnes, absence de recoupement avec d'autres traitements) doivent être vérifiées par l'exploitant au regard de sa configuration. Si vous avez besoin du consentement, utilisez `data-consent="required"` (voir `docs/tracking.md`).
+Pulsamet est conçu pour limiter la collecte (pas de cookie, pas d'IP de visiteur stockée, pas de suivi inter-jours). La CNIL prévoit, sous conditions, une exemption de consentement pour la mesure d'audience. Ces conditions (finalité, durées de conservation, information des personnes, absence de recoupement avec d'autres traitements) doivent être vérifiées par l'exploitant au regard de sa configuration. Si vous avez besoin du consentement, utilisez `data-consent="required"` (voir `docs/tracking.md`).

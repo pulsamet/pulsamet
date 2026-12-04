@@ -46,6 +46,8 @@ lettre = { version = "0.11", default-features = false, features = [
 ] }
 ipnet = "2"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+sha2 = "0.11"
+hex = "0.4.3"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

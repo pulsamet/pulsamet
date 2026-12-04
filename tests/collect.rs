@@ -99,14 +99,21 @@ async fn bots_are_kept_apart_from_the_statistics(app: Application) -> laravel::R
     collect(&app, pageview(&site, "https://evil.test/"), googlebot)
         .await
         .assert_status(202);
+    let left_untouched = pageview(&site, &page_url(&site, "/pricing")).replace("\"w\":", "\"bot\":\"idle\",\"w\":");
+    collect(&app, left_untouched, FIREFOX).await.assert_status(202);
 
     app.assert_database_count("event_buffer", 0).await;
     app.assert_database_has(
         "bot_hits",
-        json!({ "site_id": site.id, "bot": "Googlebot", "path": "/docs" }),
+        json!({ "site_id": site.id, "bot": "Googlebot", "path": "/docs", "ip": "203.0.113.7" }),
     )
     .await;
-    app.assert_database_count("bot_hits", 1).await;
+    app.assert_database_has(
+        "bot_hits",
+        json!({ "bot": "Sans interaction", "path": "/pricing", "ip": null }),
+    )
+    .await;
+    app.assert_database_count("bot_hits", 2).await;
 
     Ok(())
 }
