@@ -19,6 +19,8 @@ x-app: &app
         CACHE_STORE: database
         SESSION_DRIVER: database
         TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    volumes:
+        - backups:/app/storage/app/backups
     depends_on:
         migrate:
             condition: service_completed_successfully
@@ -93,6 +95,7 @@ services:
 volumes:
     postgres:
     clickhouse:
+    backups:
 
 # Réglages pour une petite instance. Par défaut, ClickHouse journalise sa propre activité en continu
 # (bien plus de lignes que les événements eux-mêmes) et prépare des centaines de threads : environ

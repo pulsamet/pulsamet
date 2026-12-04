@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
-    invitations, password_reset_links, password_resets, registrations, sessions, setup, sites, usage, users,
+    backups, invitations, password_reset_links, password_resets, registrations, sessions, setup, sites, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -44,6 +44,11 @@ pub fn routes(route: &mut Router) {
         route.post("/users/{user}/invitation", users::invitation::store);
 
         route.get("/usage", usage::show);
+        route.get("/backups", backups::index);
+        route.post("/backups", backups::store);
+        route.put("/backups/schedule", backups::schedule::update);
+        route.delete("/backups/{backup}", backups::destroy);
+        route.post("/backups/{backup}/restoration", backups::restoration::store);
         route.get("/sites/{site}/overview", sites::overview::show);
         route.get("/sites/{site}/realtime", sites::realtime::show);
         route.get("/sites/{site}/pages", sites::pages::show);

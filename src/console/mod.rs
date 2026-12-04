@@ -5,6 +5,7 @@ use laravel::config::Section;
 use laravel::container::Inject;
 use laravel::schedule::{self, Schedule};
 
+use crate::backups;
 use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
 use crate::monitoring;
@@ -32,13 +33,23 @@ fn schedule(schedule: &mut Schedule) {
         .on_one_runner();
 
     schedule
+        .call(schedule_backups)
+        .name("backups-schedule")
+        .every_minute()
+        .on_one_runner();
+
+    schedule
         .call(purge_expired_events)
         .name("events-purge")
         .daily()
         .on_one_runner();
 }
 
-async fn flush_events(clickhouse: Inject<Clickhouse>) -> laravel::Result<()> {
+/// Pendant une restauration, le tampon d'événements est remplacé : il ne doit pas être vidé.
+async fn flush_events(clickhouse: Inject<Clickhouse>, settings: Section<Pulsamet>) -> laravel::Result<()> {
+    if backups::restoring(&settings).await {
+        return Ok(());
+    }
     ingestion::flush(&clickhouse).await?;
 
     Ok(())
@@ -46,4 +57,8 @@ async fn flush_events(clickhouse: Inject<Clickhouse>) -> laravel::Result<()> {
 
 async fn purge_expired_events(clickhouse: Inject<Clickhouse>, settings: Section<Pulsamet>) -> laravel::Result<()> {
     ingestion::purge_expired(&clickhouse, settings.retention_days).await
+}
+
+async fn schedule_backups(settings: Section<Pulsamet>) -> laravel::Result<()> {
+    backups::run_schedule(&settings).await
 }

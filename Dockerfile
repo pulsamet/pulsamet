@@ -36,15 +36,29 @@ RUN this_month="$(date -u +%Y-%m)" \
     done \
     && gunzip -c /tmp/dbip.mmdb.gz > /dbip-country-lite.mmdb
 
-# Distroless brings only glibc, libgcc and CA certificates. A static busybox adds the `sh` and
-# `wget` used by the healthcheck and the migrate service.
+# A static busybox adds the `wget` used by the healthcheck.
 FROM busybox:1.37-musl AS tools
-RUN mkdir -p /tools /app/storage/app /app/storage/logs \
+RUN mkdir -p /tools /app/storage/app/backups /app/storage/logs \
     && cp /bin/busybox /tools/busybox \
     && ln -s busybox /tools/sh \
     && ln -s busybox /tools/wget
 
-FROM gcr.io/distroless/cc-debian13 AS runtime
+# Backups run pg_dump and pg_restore, which must match the PostgreSQL 18 server: Debian ships an
+# older client, so it comes from the PostgreSQL project's repository. The user keeps the uid of
+# distroless's `nonroot`, which owns the existing volumes.
+FROM debian:trixie-slim AS runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && apt-get purge -y curl \
+    && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 65532 nonroot \
+    && useradd --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin nonroot
 WORKDIR /app
 COPY --from=tools /tools /usr/local/bin/
 COPY --from=builder /app/target/release/pulsamet /usr/local/bin/pulsamet
@@ -58,7 +72,8 @@ ENV APP_ENV=production \
     APP_BASE_PATH=/app \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000 \
-    GEOIP_DATABASE=/usr/share/pulsamet/dbip-country-lite.mmdb
+    GEOIP_DATABASE=/usr/share/pulsamet/dbip-country-lite.mmdb \
+    PATH=/usr/lib/postgresql/18/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 USER nonroot
 EXPOSE 8000

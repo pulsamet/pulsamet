@@ -24,6 +24,13 @@ pub struct Pulsamet {
     #[env("CLICKHOUSE_DATABASE", default = "pulsamet")]
     pub clickhouse_database: String,
 
+    /// Dossier des sauvegardes, `storage/app/backups` par défaut.
+    #[env("PULSAMET_BACKUP_PATH")]
+    pub backup_path: Option<String>,
+
+    #[env("DATABASE_URL", default = "")]
+    pub database_url: String,
+
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<String>,
 

@@ -23,7 +23,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/composables/useTheme';
-import { ExternalLink, Gauge, Globe, LogOut, Moon, Settings, Sun, Users } from '@lucide/vue';
+import { ExternalLink, Globe, LogOut, Moon, Settings, ShieldCheck, Sun } from '@lucide/vue';
 import { computed } from 'vue';
 
 const page = usePage<SharedProps>();
@@ -49,13 +49,21 @@ const items = computed(() =>
         : [],
 );
 
-const pageTitle = computed(() => {
-    if (page.url.startsWith('/usage')) {
-        return 'Ressources';
-    }
+const administration = [
+    { label: 'Utilisateurs', href: '/users' },
+    { label: 'Ressources', href: '/usage' },
+    { label: 'Sauvegardes', href: '/backups' },
+];
 
-    return page.url.startsWith('/users') ? 'Utilisateurs' : 'Sites';
-});
+const isAdministrationSection = (href: string) => {
+    const path = page.url.split('?')[0];
+
+    return path === href || path.startsWith(`${href}/`);
+};
+
+const isAdministration = computed(() => administration.some((section) => isAdministrationSection(section.href)));
+
+const pageTitle = computed(() => (isAdministration.value ? 'Administration' : 'Sites'));
 
 const settingsUrl = computed(() => `/sites/${currentSite.value?.id}/edit`);
 
@@ -102,6 +110,14 @@ function switchSite(id: number) {
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
+                            <SidebarMenuItem v-if="currentSite?.canManage" class="mt-2">
+                                <SidebarMenuButton as-child :is-active="page.url.startsWith(settingsUrl)">
+                                    <Link :href="settingsUrl">
+                                        <Settings />
+                                        <span>Paramètres du site</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>
@@ -117,27 +133,11 @@ function switchSite(id: number) {
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
-                            <SidebarMenuItem v-if="currentSite?.canManage">
-                                <SidebarMenuButton as-child :is-active="page.url.startsWith(settingsUrl)">
-                                    <Link :href="settingsUrl">
-                                        <Settings />
-                                        <span>Paramètres</span>
-                                    </Link>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
                             <SidebarMenuItem v-if="user?.isAdmin">
-                                <SidebarMenuButton as-child :is-active="page.url.startsWith('/users')">
+                                <SidebarMenuButton as-child :is-active="isAdministration">
                                     <Link href="/users">
-                                        <Users />
-                                        <span>Utilisateurs</span>
-                                    </Link>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem v-if="user?.isAdmin">
-                                <SidebarMenuButton as-child :is-active="page.url.startsWith('/usage')">
-                                    <Link href="/usage">
-                                        <Gauge />
-                                        <span>Ressources</span>
+                                        <ShieldCheck />
+                                        <span>Administration</span>
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
@@ -196,6 +196,22 @@ function switchSite(id: number) {
 
             <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
                 <div :class="['mx-auto space-y-6', isDashboard ? 'max-w-6xl' : 'max-w-4xl']">
+                    <nav
+                        v-if="isAdministration"
+                        aria-label="Administration"
+                        class="-mt-2 flex gap-1 overflow-x-auto border-b"
+                    >
+                        <Link
+                            v-for="section in administration"
+                            :key="section.href"
+                            :href="section.href"
+                            :aria-current="isAdministrationSection(section.href) ? 'page' : undefined"
+                            class="-mb-px border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+                        >
+                            {{ section.label }}
+                        </Link>
+                    </nav>
+
                     <StatusAlert />
 
                     <slot />

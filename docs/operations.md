@@ -8,9 +8,38 @@ Toutes les commandes `docker compose` s'exécutent dans le répertoire qui conti
 - ClickHouse : tous les événements analytiques au-delà de 24 heures. Volume `clickhouse`.
 - Le fichier `.env`, en particulier `APP_KEY` (nécessaire pour déchiffrer les sessions et données chiffrées) et les mots de passe des bases.
 
-## Sauvegarde et restauration de PostgreSQL
+## Sauvegardes intégrées
 
-Sauvegarde, au format custom de `pg_dump` :
+Les administrateurs gèrent les sauvegardes depuis la page **Sauvegardes** de l'interface :
+
+- **Planification** : désactivée, quotidienne ou hebdomadaire, à l'heure et dans le fuseau choisis. Seules les N dernières sauvegardes automatiques sont gardées (7 par défaut). Si le serveur était arrêté à l'heure prévue, une seule sauvegarde est rattrapée au redémarrage.
+- **Sauvegarder maintenant** : une sauvegarde manuelle, jamais supprimée automatiquement.
+- **Restaurer** : remplace les comptes, les sites et les statistiques par ceux de la sauvegarde. Il faut saisir l'identifiant de la sauvegarde pour confirmer. Ce qui a été collecté depuis est perdu.
+
+Le travail tourne dans le worker, une seule opération à la fois. Chaque sauvegarde est un dossier `AAAAMMJJ-HHMMSS` (heure UTC) du volume `backups`, monté dans `/app/storage/app/backups` :
+
+- `postgres.dump` : `pg_dump` au format custom, sans les tables techniques (sessions, cache, file de travaux, mesures de ressources, réglages des sauvegardes). Une restauration ne déconnecte donc personne et garde la planification ;
+- `clickhouse/<table>.native` : chaque table ClickHouse au format Native, non compressé ;
+- `manifest.json` : version de Pulsamet et migrations appliquées.
+
+Une sauvegarde ne se restaure que si ses migrations PostgreSQL et ClickHouse sont exactement celles de l'instance : après une mise à jour qui ajoute une migration, les sauvegardes antérieures restent listées mais ne sont plus restaurables depuis l'interface. Faites une nouvelle sauvegarde juste après chaque mise à jour.
+
+La restauration charge d'abord les tables ClickHouse dans des copies, restaure PostgreSQL en une seule transaction, puis échange les tables : en cas d'échec, les données en place ne sont pas modifiées. L'envoi des événements vers ClickHouse est suspendu pendant ce temps.
+
+Ces sauvegardes restent sur la même machine que les données. Copiez régulièrement le volume ailleurs :
+
+```bash
+docker run --rm -v pulsamet_backups:/backups -v "$PWD":/out alpine \
+    tar czf /out/pulsamet-backups-$(date +%F).tar.gz -C /backups .
+```
+
+Pour restaurer sur une nouvelle machine, installez la même version de Pulsamet, recopiez le dossier de la sauvegarde dans le volume `backups`, puis restaurez-la depuis l'interface.
+
+Le dossier peut être changé avec `PULSAMET_BACKUP_PATH`.
+
+## Sauvegarde et restauration manuelles de PostgreSQL
+
+Sans passer par l'interface, en ligne de commande :
 
 ```bash
 docker compose exec -T postgres pg_dump -U pulsamet -d pulsamet -Fc > pulsamet-$(date +%F).dump
@@ -26,7 +55,7 @@ docker compose up -d
 
 Testez régulièrement la restauration sur une machine de test.
 
-## Sauvegarde et restauration de ClickHouse
+## Sauvegarde et restauration manuelles de ClickHouse
 
 Deux méthodes. Aucune n'a été éprouvée dans ce dépôt : validez-la sur vos données avant de vous y fier.
 
@@ -56,7 +85,7 @@ La restauration utilise `RESTORE DATABASE pulsamet FROM Disk('backups', '...')`.
 
 ## Mises à jour
 
-1. Sauvegardez PostgreSQL et ClickHouse. Il n'existe pas de retour arrière des migrations : en cas de problème après une migration, la seule voie est de restaurer la sauvegarde.
+1. Sauvegardez PostgreSQL et ClickHouse (bouton **Sauvegarder maintenant** de la page Sauvegardes). Il n'existe pas de retour arrière des migrations : en cas de problème après une migration, la seule voie est de restaurer la sauvegarde.
 2. Lisez les notes de version.
 3. Changez `PULSAMET_VERSION` dans `.env` pour la nouvelle version publiée (tags `x.y.z` et `x.y`, publiés avec chaque tag `v*`).
 4. Appliquez :
