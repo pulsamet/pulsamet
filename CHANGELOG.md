@@ -1,0 +1,54 @@
+# Changelog
+
+Les changements notables de chaque version de Pulsamet.
+
+## 0.1.10 - 2026-12-04
+
+### Nouveautés
+
+- Utilisateurs et rôles : des administrateurs, et pour chaque site des gestionnaires ou des lecteurs, invités par lien.
+- Sauvegardes intégrées : sauvegarde manuelle ou planifiée (chaque jour ou chaque semaine, avec le nombre de copies à garder) et restauration depuis l'interface. Elles couvrent PostgreSQL et ClickHouse.
+- API serveur : un backend peut envoyer des événements avec une clé secrète `psk_` propre à chaque site.
+- Page Temps réel refaite : visiteurs présents, classements en direct, graphique comparé à la veille et fil des événements, où ceux envoyés par un serveur sont marqués.
+- Page Nouveautés dans l'administration, pour lire ce changelog.
+
+### Robots
+
+- Les robots sont rangés à part, dans un nouvel onglet Bots, et ne faussent plus les statistiques.
+- Le script n'envoie les événements qu'après un vrai geste de la personne : clic, toucher, molette, clavier, ou vrai trajet de souris. Une page fermée sans geste est classée « Sans interaction ».
+- Les navigateurs pilotés par un programme (webdriver, Selenium, PhantomJS...) sont repérés.
+- Les visites venues d'un hébergeur (AWS, Google Cloud, Azure, OVH, Hetzner, Scaleway, DigitalOcean...) sont classées sous « Hébergeur : » suivi de l'opérateur.
+- Pour chaque passage de robot, l'onglet Bots affiche le user-agent, avec un bouton pour le copier, et l'adresse IP, pour pouvoir bloquer le robot. Ils sont conservés pendant la même durée que les statistiques.
+
+### Interface
+
+- Les pages d'administration sont regroupées sous un seul lien, avec des onglets.
+- Le dernier site consulté est retenu en dehors des pages de site, par exemple dans l'administration.
+- Les blocs placés côte à côte ont toujours la même hauteur.
+
+### Mise à jour
+
+- Reprenez le `compose.yaml` de cette version : il ajoute le volume `backups`.
+- L'image passe sur Debian slim pour embarquer `pg_dump` et `pg_restore` de PostgreSQL 18. Elle est plus lourde.
+- L'image embarque la base DB-IP ASN Lite. La variable `GEOIP_ASN_DATABASE` permet d'en indiquer une autre, ou de désactiver la détection des hébergeurs si elle est vide.
+
+## 0.1.2 - 2026-12-03
+
+### Nouveautés
+
+- Page Ressources : mémoire et CPU des processus, taille des bases et événements en attente.
+- Sélecteur de site avec recherche et favicon de chaque site.
+- Fuseau horaire à choisir dans une liste avec recherche.
+- Événements : les propriétés sont présentées en cartes, avec les dernières occurrences.
+
+### Interface
+
+- La version est affichée à côté du logo.
+- Le détail d'une session est plus lisible.
+- Les longues listes défilent dans leur bloc au lieu d'allonger la page.
+- La mention DB-IP est placée sous les statistiques par pays.
+
+### Mise à jour
+
+- ClickHouse est allégé : sans journaux internes et avec des pools de threads réduits, il consomme beaucoup moins de mémoire et de CPU au repos.
+- L'image est construite pour amd64 et arm64.
