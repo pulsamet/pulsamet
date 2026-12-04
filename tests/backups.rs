@@ -204,6 +204,7 @@ async fn a_failed_backup_leaves_no_partial_copy_and_is_reported(app: Application
 #[laravel::test(app = app_with_backup_directory)]
 async fn saving_the_schedule_waits_for_the_next_slot(app: Application) -> laravel::Result<()> {
     Installation::factory().create().await?;
+    let _clickhouse = TestClickhouse::start(&app).await;
     let admin = User::factory().admin().create().await?;
     let queue = queue::fake();
     let settings = &laravel::config().section::<Pulsamet>().clone();
