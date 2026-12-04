@@ -9,7 +9,7 @@ Pulsamet se déploie avec Docker Compose : une image unique (application, worker
 - Un reverse proxy qui termine le HTTPS (Caddy ou nginx, voir plus bas).
 - Facultatif : un serveur SMTP.
 
-Pulsamet repose sur Laravel for Rust 0.1.4, encore en beta : lisez la section « Limites connues » de `docs/operations.md` avant de l'utiliser en production.
+Pulsamet repose sur Laravel for Rust 0.2, encore en beta : lisez la section « Limites connues » de `docs/operations.md` avant de l'utiliser en production.
 
 ## 1. Récupérer les fichiers
 

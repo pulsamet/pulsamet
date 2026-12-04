@@ -11,9 +11,11 @@ use crate::monitoring;
 use crate::routes;
 use crate::services::smtp::SmtpTransport;
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_config(|config, _| {
             config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
