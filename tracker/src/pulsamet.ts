@@ -29,7 +29,10 @@ type Win = Window & typeof globalThis & { pulsamet?: Pulsamet & { q?: ArrayLike<
 
 const RETRY_DELAY_MS = 1000;
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
-const INTERACTIONS = ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'wheel'];
+const INTERACTIONS = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
+// Un outil d'automatisation déplace la souris d'un coup ou presque : seul un vrai trajet compte.
+const MOVE_DISTANCE_PX = 150;
+const MOVE_DURATION_MS = 300;
 const MAX_PENDING = 20;
 
 function automation(win: Win): Signal | undefined {
@@ -131,10 +134,25 @@ function start(win: Win, script: HTMLScriptElement | null): void {
         else if (pending.length < MAX_PENDING) pending.push(payload);
     };
 
-    const onInteraction = (event: Event) => {
-        if (!event.isTrusted || human) return;
+    const becomeHuman = () => {
         human = true;
         pending.splice(0).forEach(deliver);
+    };
+
+    const onInteraction = (event: Event) => {
+        if (event.isTrusted && !human) becomeHuman();
+    };
+
+    let moveStartedAt: number | null = null;
+    let lastPoint: { x: number; y: number } | null = null;
+    let moveDistance = 0;
+
+    const onPointerMove = (event: PointerEvent) => {
+        if (!event.isTrusted || human) return;
+        if (lastPoint) moveDistance += Math.hypot(event.clientX - lastPoint.x, event.clientY - lastPoint.y);
+        lastPoint = { x: event.clientX, y: event.clientY };
+        moveStartedAt ??= event.timeStamp;
+        if (moveDistance >= MOVE_DISTANCE_PX && event.timeStamp - moveStartedAt >= MOVE_DURATION_MS) becomeHuman();
     };
 
     // Seulement à la fermeture de la page : un onglet passé en arrière-plan peut revenir, et la
@@ -224,6 +242,7 @@ function start(win: Win, script: HTMLScriptElement | null): void {
     if (!signal) {
         const interacted = guarded(onInteraction);
         INTERACTIONS.forEach((type) => win.addEventListener(type, interacted, { capture: true, passive: true }));
+        win.addEventListener('pointermove', guarded(onPointerMove), { capture: true, passive: true });
         win.addEventListener('pagehide', guarded(onLeave));
     }
 

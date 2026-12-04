@@ -41,6 +41,17 @@ function interact(win: TestWindow, trusted = true) {
     win.dispatchEvent(event);
 }
 
+function move(win: TestWindow, x: number, y: number, timeStamp: number) {
+    const event = new win.Event('pointermove');
+    Object.defineProperties(event, {
+        isTrusted: { value: true },
+        clientX: { value: x },
+        clientY: { value: y },
+        timeStamp: { value: timeStamp },
+    });
+    win.dispatchEvent(event);
+}
+
 function hide(win: TestWindow) {
     Object.defineProperty(win.document, 'visibilityState', { value: 'hidden', configurable: true });
     win.document.dispatchEvent(new win.Event('visibilitychange'));
@@ -95,6 +106,19 @@ describe('pulsamet tracker', () => {
 
         interact(win);
         expect(sent().map((event) => event.url)).toEqual(['https://shop.test/home?a=1', 'https://shop.test/pricing']);
+        expect(sent()[0]).not.toHaveProperty('bot');
+    });
+
+    it('takes a mouse movement as human only along a real path', () => {
+        const { win, sent } = setup({ human: false });
+
+        move(win, 0, 0, 0);
+        move(win, 400, 300, 10);
+        expect(sent()).toHaveLength(0);
+
+        move(win, 100, 300, 50);
+        move(win, 100, 320, 400);
+        expect(sent()).toHaveLength(1);
         expect(sent()[0]).not.toHaveProperty('bot');
     });
 

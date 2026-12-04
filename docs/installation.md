@@ -49,6 +49,7 @@ Autres variables utiles :
 | `PULSAMET_REGISTRATION` | Inscription publique (`true` ou `false`) | `false` |
 | `PULSAMET_RETENTION_DAYS` | Conservation des événements, `0` pour ne jamais purger | `90` |
 | `GEOIP_DATABASE` | Chemin, dans le conteneur, de la base `.mmdb` de géolocalisation, vide pour la désactiver | base DB-IP intégrée |
+| `GEOIP_ASN_DATABASE` | Chemin, dans le conteneur, de la base `.mmdb` des opérateurs réseau, qui sert à repérer les visites venues d'un hébergeur, vide pour la désactiver | base DB-IP intégrée |
 
 ## 3. Démarrer
 

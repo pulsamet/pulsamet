@@ -34,6 +34,10 @@ pub struct Pulsamet {
     #[env("GEOIP_DATABASE")]
     pub geoip_database: Option<String>,
 
+    /// Base `.mmdb` des opérateurs réseau (DB-IP ASN Lite ou MaxMind GeoLite2 ASN).
+    #[env("GEOIP_ASN_DATABASE")]
+    pub geoip_asn_database: Option<String>,
+
     /// Comma-separated addresses or networks of the reverse proxies allowed to report the client IP.
     #[env("TRUSTED_PROXIES", default = "")]
     pub trusted_proxies: String,

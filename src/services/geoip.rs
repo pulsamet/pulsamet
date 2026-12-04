@@ -47,6 +47,79 @@ impl GeoIp {
     }
 }
 
+/// Réseaux d'hébergeurs et de clouds : une visite qui en vient est un robot ou un outil, pas une
+/// personne. Les VPN grand public ne sont pas dans la liste, faute de pouvoir les distinguer.
+const HOSTING_NETWORKS: [u32; 32] = [
+    16509, 14618, // Amazon
+    15169, 396982, // Google
+    8075,   // Microsoft
+    31898,  // Oracle
+    45102, 37963,  // Alibaba
+    132203, // Tencent
+    136907, // Huawei Cloud
+    16276,  // OVH
+    24940, 213230, // Hetzner
+    12876,  // Scaleway
+    8560,   // IONOS
+    14061,  // DigitalOcean
+    63949,  // Akamai Linode
+    20473,  // Vultr
+    51167,  // Contabo
+    60781, 28753,  // Leaseweb
+    9009,   // M247
+    60068,  // Datacamp
+    47583,  // Hostinger
+    36352,  // ColoCrossing
+    53667,  // FranTech
+    62240,  // Clouvider
+    49981,  // WorldStream
+    202425, // IP Volume
+    210644, // Aeza
+    50673,  // Serverius
+    44477,  // Stark Industries
+];
+
+/// Repère les visites venant d'un hébergeur à partir d'une base des opérateurs réseau.
+pub struct HostingNetworks {
+    reader: Option<Reader<Vec<u8>>>,
+}
+
+impl HostingNetworks {
+    pub fn disabled() -> Self {
+        Self { reader: None }
+    }
+
+    pub fn open(path: &str) -> laravel::Result<Self> {
+        let reader = Reader::open_readfile(path)
+            .map_err(|error| laravel::Error::msg(format!("Unable to open ASN database {path}: {error}")))?;
+
+        Ok(Self { reader: Some(reader) })
+    }
+
+    /// Le nom de l'hébergeur d'où vient l'adresse, s'il en est un.
+    pub fn provider(&self, ip: IpAddr) -> Option<String> {
+        let result = self.reader.as_ref()?.lookup(ip).ok()?;
+        let number = result
+            .decode_path::<u32>(&path!["autonomous_system_number"])
+            .ok()
+            .flatten()?;
+        if !HOSTING_NETWORKS.contains(&number) {
+            return None;
+        }
+        let organization = result
+            .decode_path::<&str>(&path!["autonomous_system_organization"])
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+
+        Some(if organization.is_empty() {
+            format!("AS{number}")
+        } else {
+            organization.to_owned()
+        })
+    }
+}
+
 /// Country headers set by CDNs that already geolocate the visitor, checked in this order.
 const COUNTRY_HEADERS: [&str; 3] = ["cf-ipcountry", "x-vercel-ip-country", "cloudfront-viewer-country"];
 
@@ -74,5 +147,13 @@ async fn geoip(settings: Section<Pulsamet>) -> laravel::Result<GeoIp> {
     match &settings.geoip_database {
         Some(path) if !path.is_empty() => GeoIp::open(path),
         _ => Ok(GeoIp::disabled()),
+    }
+}
+
+#[singleton]
+async fn hosting_networks(settings: Section<Pulsamet>) -> laravel::Result<HostingNetworks> {
+    match &settings.geoip_asn_database {
+        Some(path) if !path.is_empty() => HostingNetworks::open(path),
+        _ => Ok(HostingNetworks::disabled()),
     }
 }

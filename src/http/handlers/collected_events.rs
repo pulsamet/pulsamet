@@ -1,18 +1,23 @@
 use laravel::config::Section;
 use laravel::prelude::*;
-use pulsamet_collector::{Context, Rejection};
+use pulsamet_collector::{BotHit, Context, Rejection};
 
 use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
 use crate::models::Site;
-use crate::services::geoip::{self, GeoIp};
+use crate::services::geoip::{self, GeoIp, HostingNetworks};
 
 /// Accepts one event from `pulsamet.js` and answers only once it is durably buffered.
 ///
 /// Events that are well formed but not wanted (bots, foreign domains, excluded paths, unknown sites)
 /// get the same `202` so the public endpoint does not reveal a site's configuration.
 /// Bot hits are still kept, apart from the statistics.
-pub async fn store(geoip: Inject<GeoIp>, settings: Section<Pulsamet>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn store(
+    geoip: Inject<GeoIp>,
+    hosting: Inject<HostingNetworks>,
+    settings: Section<Pulsamet>,
+    request: Request,
+) -> laravel::Result<StatusCode> {
     let body = request.content().map(|bytes| bytes.as_ref()).unwrap_or_default();
     let raw = match pulsamet_collector::parse(body) {
         Ok(raw) => raw,
@@ -40,6 +45,15 @@ pub async fn store(geoip: Inject<GeoIp>, settings: Section<Pulsamet>, request: R
     };
 
     let ip = request.ip();
+    if let Some(provider) = hosting.provider(ip) {
+        let hit = BotHit {
+            name: format!("Hébergeur : {provider}"),
+            path: event.path,
+        };
+        ingestion::record_bot(site.id, &hit, ip, user_agent).await?;
+        return Ok(StatusCode::ACCEPTED);
+    }
+
     let salt = ingestion::current_salt().await?;
     let visitor_key = pulsamet_collector::visitor_key(&salt, site.id as u64, &ip.to_string(), user_agent);
 
