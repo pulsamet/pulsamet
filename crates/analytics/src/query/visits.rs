@@ -60,8 +60,7 @@ pub(super) fn visit_columns() -> String {
 /// Les visites ayant au moins un événement dans le périmètre, de la plus récente à la plus ancienne.
 /// Une visite retenue est décrite en entier, y compris ses événements hors filtre.
 ///
-/// Sans `include_instant`, les visites de 0 s (un seul instant, souvent un robot ou un départ
-/// immédiat) sont écartées.
+/// Sans `include_instant`, les visites de 0 s sont écartées (voir [`INSTANT`]).
 pub async fn visits(
     client: &Client,
     scope: &Scope,
@@ -70,9 +69,9 @@ pub async fn visits(
     offset: u64,
 ) -> Result<Vec<Visit>> {
     let having = if include_instant {
-        ""
+        String::new()
     } else {
-        "HAVING ended_at > started_at"
+        format!("HAVING NOT ({INSTANT})")
     };
     let sql = format!(
         "SELECT {columns}
@@ -92,6 +91,11 @@ pub async fn visits(
         .await?)
 }
 
+/// Une visite de 0 s tient en un seul instant, sans événement personnalisé : souvent un robot ou un
+/// départ immédiat. Un événement personnalisé, envoyé après un geste ou par le serveur du site,
+/// prouve une vraie activité, même s'il est seul.
+const INSTANT: &str = "max(occurred_at) = min(occurred_at) AND countIf(type = 'custom') = 0";
+
 /// Le nombre de visites de 0 s du périmètre, que `visits` écarte par défaut.
 pub async fn instant_visits_count(client: &Client, scope: &Scope) -> Result<u64> {
     let sql = format!(
@@ -100,7 +104,7 @@ pub async fn instant_visits_count(client: &Client, scope: &Scope) -> Result<u64>
             FROM events FINAL
             WHERE {VISITS_IN_SCOPE}
             GROUP BY visit_id
-            HAVING max(occurred_at) = min(occurred_at)
+            HAVING {INSTANT}
         )"
     );
 
@@ -114,7 +118,7 @@ pub async fn delete_instant_visits(client: &Client, scope: &Scope) -> Result<u64
         FROM events FINAL
         WHERE {VISITS_IN_SCOPE}
         GROUP BY visit_id
-        HAVING max(occurred_at) = min(occurred_at)"
+        HAVING {INSTANT}"
     );
     let visit_ids: Vec<String> = scoped(client, &sql, scope)?.fetch_all().await?;
     if visit_ids.is_empty() {

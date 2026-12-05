@@ -285,7 +285,9 @@ async fn visits_are_listed_newest_first_and_described_in_full() {
 #[tokio::test]
 async fn only_the_instant_visits_of_the_scope_are_deleted() {
     with_database(|client| async move {
-        insert_events(&client, &reference_events()).await.unwrap();
+        let mut events = reference_events();
+        events.extend(rows(vec![custom(5, 50, "rate_media", at(15, 9, 0, 0))]));
+        insert_events(&client, &events).await.unwrap();
 
         let mut elsewhere = scope(15, 15, "UTC");
         elsewhere.filters.country = Some("ZZ".into());
@@ -293,9 +295,9 @@ async fn only_the_instant_visits_of_the_scope_are_deleted() {
 
         assert_eq!(delete_instant_visits(&client, &scope(15, 15, "UTC")).await.unwrap(), 1);
         assert_eq!(instant_visits_count(&client, &scope(15, 15, "UTC")).await.unwrap(), 0);
-        let remaining = visits(&client, &scope(15, 15, "UTC"), true, 10, 0).await.unwrap();
+        let remaining = visits(&client, &scope(15, 15, "UTC"), false, 10, 0).await.unwrap();
         let remaining: Vec<_> = remaining.iter().map(|v| v.visit_id.as_u128()).collect();
-        assert_eq!(remaining, [4, 3, 1]);
+        assert_eq!(remaining, [4, 3, 1, 5]);
     })
     .await;
 }
