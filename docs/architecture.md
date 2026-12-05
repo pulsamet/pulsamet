@@ -24,7 +24,7 @@ flowchart TD
 | `crates/analytics` | Bibliothèque sans dépendance au framework : client ClickHouse, migrations ClickHouse, insertion par lots, requêtes et définitions des indicateurs |
 | `tracker/` | Script de tracking TypeScript, compilé vers `public/pulsamet.js` |
 | `docker/`, `compose.yaml` | Images et déploiement Community |
-| `docs/` | Documentation d'installation et d'exploitation |
+| `docs/` | Documentation technique (la documentation d'utilisation est dans pulsamet/docs) |
 
 L'application reste à la racine du workspace plutôt que dans `crates/community` : le squelette officiel compile les migrations et les assets depuis la racine du paquet (`build.rs`, `laravel::db::migrations!`, Vite). Les crates partagées ne dépendent pas de Laravel Rust, ce qui permettra au dépôt Cloud de les réutiliser sans contrainte.
 

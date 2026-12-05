@@ -74,7 +74,7 @@ La commande compile `tracker/src/main.ts` vers `public/pulsamet.js` (configurati
 | `crates/analytics` | Client ClickHouse, migrations ClickHouse, insertion par lots, requêtes. Sans dépendance au framework |
 | `tracker/` | Script de tracking TypeScript |
 | `docker/`, `compose.yaml`, `Dockerfile` | Services de développement et déploiement |
-| `docs/` | Documentation |
+| `docs/` | Documentation technique (la documentation d'utilisation est dans pulsamet/docs) |
 
 Commandes de l'application : `cargo run -- <commande>` (ou `laravel <commande>` si le CLI est installé), par exemple `route:list`, `events:flush`, `events:purge`, `user:create-admin`, `user:reset-password`.
 

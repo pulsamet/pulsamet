@@ -10,7 +10,7 @@ Pulsamet est un outil d'analytique web auto-hébergé et respectueux de la vie p
 - Un binaire unique (Laravel for Rust, interface Vue 3 + Inertia), PostgreSQL pour les données transactionnelles et ClickHouse pour les événements.
 - Déploiement par Docker Compose.
 
-Le framework utilisé, Laravel for Rust 0.1.4, est en beta. Aucune mesure de performance n'a encore été faite (voir [docs/benchmarks.md](docs/benchmarks.md)).
+Le framework utilisé, Laravel for Rust 0.2, est en beta. Aucune mesure de performance n'a encore été faite (voir [docs/benchmarks.md](docs/benchmarks.md)).
 
 ## Démarrage rapide
 
@@ -26,15 +26,20 @@ Ouvrez l'instance derrière un reverse proxy HTTPS : l'interface vous invite à 
 <script defer src="https://analytics.example.com/pulsamet.js" data-site="IDENTIFIANT_PUBLIC"></script>
 ```
 
-Le détail, y compris la génération de `APP_KEY`, est dans [docs/installation.md](docs/installation.md).
+Le détail, y compris la génération de `APP_KEY`, est dans la [documentation d'installation](https://github.com/pulsamet/docs/blob/main/installation.md).
 
 ## Documentation
 
-- [Installation](docs/installation.md)
-- [Exploitation : sauvegardes, mises à jour, récupération d'accès](docs/operations.md)
-- [Suivi des visites : script, événements, consentement](docs/tracking.md)
-- [API serveur : envoyer des événements depuis votre backend](docs/server-api.md)
-- [Confidentialité](docs/privacy.md)
+La documentation d'utilisation est dans le dépôt [pulsamet/docs](https://github.com/pulsamet/docs) :
+
+- [Installation](https://github.com/pulsamet/docs/blob/main/installation.md)
+- [Exploitation : sauvegardes, mises à jour, récupération d'accès](https://github.com/pulsamet/docs/blob/main/operations.md)
+- [Suivi des visites : script, événements, consentement](https://github.com/pulsamet/docs/blob/main/tracking.md)
+- [API serveur : envoyer des événements depuis votre backend](https://github.com/pulsamet/docs/blob/main/server-api.md)
+- [Confidentialité](https://github.com/pulsamet/docs/blob/main/privacy.md)
+
+La documentation technique reste ici :
+
 - [Architecture](docs/architecture.md)
 - [Développement](docs/development.md)
 - [Benchmarks](docs/benchmarks.md)
