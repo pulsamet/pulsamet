@@ -26,17 +26,17 @@ Ouvrez l'instance derrière un reverse proxy HTTPS : l'interface vous invite à 
 <script defer src="https://analytics.example.com/pulsamet.js" data-site="IDENTIFIANT_PUBLIC"></script>
 ```
 
-Le détail, y compris la génération de `APP_KEY`, est dans la [documentation d'installation](https://github.com/pulsamet/docs/blob/main/installation.md).
+Le détail, y compris la génération de `APP_KEY`, est dans la [documentation d'installation](https://github.com/pulsamet/docs/blob/0.x/installation.md).
 
 ## Documentation
 
 La documentation d'utilisation est dans le dépôt [pulsamet/docs](https://github.com/pulsamet/docs) :
 
-- [Installation](https://github.com/pulsamet/docs/blob/main/installation.md)
-- [Exploitation : sauvegardes, mises à jour, récupération d'accès](https://github.com/pulsamet/docs/blob/main/operations.md)
-- [Suivi des visites : script, événements, consentement](https://github.com/pulsamet/docs/blob/main/tracking.md)
-- [API serveur : envoyer des événements depuis votre backend](https://github.com/pulsamet/docs/blob/main/server-api.md)
-- [Confidentialité](https://github.com/pulsamet/docs/blob/main/privacy.md)
+- [Installation](https://github.com/pulsamet/docs/blob/0.x/installation.md)
+- [Exploitation : sauvegardes, mises à jour, récupération d'accès](https://github.com/pulsamet/docs/blob/0.x/operations.md)
+- [Suivi des visites : script, événements, consentement](https://github.com/pulsamet/docs/blob/0.x/tracking.md)
+- [API serveur : envoyer des événements depuis votre backend](https://github.com/pulsamet/docs/blob/0.x/server-api.md)
+- [Confidentialité](https://github.com/pulsamet/docs/blob/0.x/privacy.md)
 
 La documentation technique reste ici :
 
