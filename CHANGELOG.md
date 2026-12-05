@@ -2,6 +2,12 @@
 
 Les changements notables de chaque version de Pulsamet.
 
+## 0.1.12 - 2026-12-05
+
+### Corrections
+
+- Une session qui ne contient qu'un événement personnalisé, par exemple envoyé par le serveur du site, n'est plus prise pour une session de 0 s : elle est affichée dans Sessions et n'est plus supprimée avec les sessions de 0 s.
+
 ## 0.1.11 - 2026-12-05
 
 ### Installation
