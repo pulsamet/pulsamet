@@ -1,0 +1,4 @@
+[submodule "resources/docs"]
+	path = resources/docs
+	url = https://github.com/pulsamet/docs.git
+	branch = 0.x

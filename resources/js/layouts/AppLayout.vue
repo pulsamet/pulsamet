@@ -23,7 +23,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/composables/useTheme';
-import { ExternalLink, Globe, LogOut, Moon, Settings, ShieldCheck, Sun } from '@lucide/vue';
+import { BookOpen, ExternalLink, Globe, LogOut, Moon, Settings, ShieldCheck, Sun } from '@lucide/vue';
 import { useLocalStorage } from '@vueuse/core';
 import { computed, watch } from 'vue';
 
@@ -32,7 +32,7 @@ const { isDark, toggle: toggleTheme } = useTheme();
 
 const sites = computed(() => page.props.sites);
 const user = computed(() => page.props.auth.user);
-const isDashboard = computed(() => page.component.startsWith('Dashboard/'));
+const isWide = computed(() => page.component.startsWith('Dashboard/') || page.component === 'Documentation');
 
 // Les pages hors d'un site (administration, liste des sites) gardent le dernier site consulté.
 const lastSiteId = useLocalStorage('pulsamet:last-site', '');
@@ -70,7 +70,13 @@ const isAdministrationSection = (href: string) => {
 
 const isAdministration = computed(() => administration.some((section) => isAdministrationSection(section.href)));
 
-const pageTitle = computed(() => (isAdministration.value ? 'Administration' : 'Sites'));
+const pageTitle = computed(() => {
+    if (isAdministration.value) {
+        return 'Administration';
+    }
+
+    return page.url.startsWith('/docs') ? 'Documentation' : 'Sites';
+});
 
 const settingsUrl = computed(() => `/sites/${currentSite.value?.id}/edit`);
 
@@ -140,6 +146,14 @@ function switchSite(id: number) {
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
+                            <SidebarMenuItem>
+                                <SidebarMenuButton as-child :is-active="page.url.startsWith('/docs')">
+                                    <Link href="/docs">
+                                        <BookOpen />
+                                        <span>Documentation</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
                             <SidebarMenuItem v-if="user?.isAdmin">
                                 <SidebarMenuButton as-child :is-active="isAdministration">
                                     <Link href="/users">
@@ -202,7 +216,7 @@ function switchSite(id: number) {
             </header>
 
             <main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:py-8">
-                <div :class="['mx-auto space-y-6', isDashboard ? 'max-w-6xl' : 'max-w-4xl']">
+                <div :class="['mx-auto space-y-6', isWide ? 'max-w-6xl' : 'max-w-4xl']">
                     <nav v-if="isAdministration" aria-label="Administration" class="-mt-2 flex gap-1 border-b">
                         <Link
                             v-for="section in administration"

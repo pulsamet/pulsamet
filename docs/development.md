@@ -5,6 +5,13 @@
 - Rust (avec `~/.cargo/bin` dans le `PATH`), Node.js `^22.18.0`, `^24.11.0` ou `>=26.0.0`, Docker.
 - Le framework est Laravel for Rust 0.2 (beta). Les conventions du projet sont décrites dans `AGENTS.md`.
 
+## Documentation intégrée
+
+La documentation d'utilisation vient du dépôt [pulsamet/docs](https://github.com/pulsamet/docs), monté en sous-module dans `resources/docs`. `build.rs` la convertit en HTML et l'intègre au binaire : la rubrique Documentation de l'interface montre donc la documentation de la version installée, sans appel extérieur.
+
+- Après un `git clone`, récupérez-la avec `git submodule update --init` (ou clonez avec `--recurse-submodules`). Sans elle, le projet compile mais la rubrique est vide et un avertissement le signale.
+- Pour reprendre la dernière version de la branche `0.x` : `git submodule update --remote resources/docs`, puis commitez le nouveau pointeur.
+
 ## Services de développement
 
 `docker/compose.dev.yaml` démarre PostgreSQL 18, ClickHouse 25.8 et Mailpit, liés à `127.0.0.1` :
@@ -75,6 +82,7 @@ La commande compile `tracker/src/main.ts` vers `public/pulsamet.js` (configurati
 | `tracker/` | Script de tracking TypeScript |
 | `docker/`, `compose.yaml`, `Dockerfile` | Services de développement et déploiement |
 | `docs/` | Documentation technique (la documentation d'utilisation est dans pulsamet/docs) |
+| `resources/docs` | Sous-module pulsamet/docs : documentation d'utilisation intégrée à l'interface |
 
 Commandes de l'application : `cargo run -- <commande>` (ou `laravel <commande>` si le CLI est installé), par exemple `route:list`, `events:flush`, `events:purge`, `user:create-admin`, `user:reset-password`.
 
