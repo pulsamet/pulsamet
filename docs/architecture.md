@@ -22,6 +22,8 @@ flowchart TD
 | `src/`, `database/`, `resources/`, `tests/` | Application Laravel Rust (cible `pulsamet-community`), conventions du squelette officiel conservées |
 | `crates/collector` | Bibliothèque sans dépendance au framework : validation et normalisation des événements, user-agent, référent, UTM, propriétés, exclusions de chemins, clé visiteur |
 | `crates/analytics` | Bibliothèque sans dépendance au framework : client ClickHouse, migrations ClickHouse, insertion par lots, requêtes et définitions des indicateurs |
+| `crates/monitoring` | Sondes HTTP, TCP, ICMP et DNS, politique réseau anti-SSRF, RDAP, statistiques et estimation d'impact, stockage ClickHouse des contrôles |
+| `crates/kuma` | Lecture en lecture seule des sauvegardes Uptime Kuma (JSON et SQLite), sans secret dans les rapports |
 | `tracker/` | Script de tracking TypeScript, compilé vers `public/pulsamet.js` |
 | `docker/`, `compose.yaml` | Images et déploiement Community |
 | `docs/` | Documentation technique (la documentation d'utilisation est dans pulsamet/docs) |
