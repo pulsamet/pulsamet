@@ -18,6 +18,8 @@ import { computed, ref } from 'vue';
 
 const props = defineProps<{ label: string; name: string; options: string[]; defaultValue: string; error?: string }>();
 
+const emit = defineEmits<{ select: [timezone: string] }>();
+
 const selected = ref(props.defaultValue);
 const searchTerm = ref('');
 
@@ -51,6 +53,7 @@ const selectedOffset = computed(() => zones.value.find((zone) => zone.name === s
 const select = (value: AcceptableValue) => {
     if (typeof value === 'string') {
         selected.value = value;
+        emit('select', value);
     }
 };
 </script>

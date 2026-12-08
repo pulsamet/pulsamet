@@ -42,7 +42,10 @@ const trend = computed(() => {
         <span v-if="selected" class="absolute inset-x-0 top-0 h-0.5 bg-primary" aria-hidden="true" />
         <span :class="['text-sm', selected ? 'text-foreground' : 'text-muted-foreground']">{{ label }}</span>
         <span
-            class="text-2xl leading-none font-semibold tracking-tight whitespace-nowrap tabular-nums sm:text-[1.75rem]"
+            :class="[
+                'leading-none font-semibold tracking-tight whitespace-nowrap tabular-nums',
+                value.length > 14 ? 'text-lg' : 'text-2xl sm:text-[1.75rem]',
+            ]"
             >{{ value }}</span
         >
         <span

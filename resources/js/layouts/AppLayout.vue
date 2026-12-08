@@ -23,7 +23,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/composables/useTheme';
-import { BookOpen, ExternalLink, Globe, LogOut, Moon, Settings, ShieldCheck, Sun } from '@lucide/vue';
+import { BookOpen, ExternalLink, Globe, HeartPulse, LogOut, Moon, Settings, ShieldCheck, Sun } from '@lucide/vue';
 import { useLocalStorage } from '@vueuse/core';
 import { computed, watch } from 'vue';
 
@@ -32,7 +32,12 @@ const { isDark, toggle: toggleTheme } = useTheme();
 
 const sites = computed(() => page.props.sites);
 const user = computed(() => page.props.auth.user);
-const isWide = computed(() => page.component.startsWith('Dashboard/') || page.component === 'Documentation');
+const isWide = computed(
+    () =>
+        page.component.startsWith('Dashboard/') ||
+        page.component.startsWith('Monitoring/') ||
+        page.component === 'Documentation',
+);
 
 // Les pages hors d'un site (administration, liste des sites) gardent le dernier site consulté.
 const lastSiteId = useLocalStorage('pulsamet:last-site', '');
@@ -70,9 +75,33 @@ const isAdministrationSection = (href: string) => {
 
 const isAdministration = computed(() => administration.some((section) => isAdministrationSection(section.href)));
 
+const monitoringSections = [
+    { label: 'Moniteurs', href: '/monitors', adminOnly: false },
+    { label: 'Canaux', href: '/monitor-channels', adminOnly: true },
+    { label: 'Maintenances', href: '/maintenance-windows', adminOnly: true },
+    { label: 'Pages de statut', href: '/status-pages', adminOnly: true },
+    { label: 'Import Kuma', href: '/monitor-imports', adminOnly: true },
+];
+
+const isMonitoringSection = (href: string) => {
+    const path = page.url.split('?')[0];
+
+    return path === href || path.startsWith(`${href}/`);
+};
+
+const isMonitoring = computed(() => monitoringSections.some((section) => isMonitoringSection(section.href)));
+
+const visibleMonitoringSections = computed(() =>
+    monitoringSections.filter((section) => !section.adminOnly || user.value?.isAdmin),
+);
+
 const pageTitle = computed(() => {
     if (isAdministration.value) {
         return 'Administration';
+    }
+
+    if (isMonitoring.value) {
+        return 'Monitoring';
     }
 
     return page.url.startsWith('/docs') ? 'Documentation' : 'Sites';
@@ -143,6 +172,14 @@ function switchSite(id: number) {
                                     <Link href="/sites">
                                         <Globe />
                                         <span>Tous les sites</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                            <SidebarMenuItem>
+                                <SidebarMenuButton as-child :is-active="isMonitoring">
+                                    <Link href="/monitors">
+                                        <HeartPulse />
+                                        <span>Monitoring</span>
                                     </Link>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
@@ -223,6 +260,22 @@ function switchSite(id: number) {
                             :key="section.href"
                             :href="section.href"
                             :aria-current="isAdministrationSection(section.href) ? 'page' : undefined"
+                            class="-mb-px border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+                        >
+                            {{ section.label }}
+                        </Link>
+                    </nav>
+
+                    <nav
+                        v-if="isMonitoring && visibleMonitoringSections.length > 1"
+                        aria-label="Monitoring"
+                        class="-mt-2 flex gap-1 overflow-x-auto border-b"
+                    >
+                        <Link
+                            v-for="section in visibleMonitoringSections"
+                            :key="section.href"
+                            :href="section.href"
+                            :aria-current="isMonitoringSection(section.href) ? 'page' : undefined"
                             class="-mb-px border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
                         >
                             {{ section.label }}

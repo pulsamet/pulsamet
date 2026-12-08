@@ -18,6 +18,7 @@ export interface SharedProps {
     auth: { user: AuthUser | null };
     sites: SiteSummary[];
     status: string | null;
+    error?: string | null;
     geoipAttribution: boolean;
     [key: string]: unknown;
 }

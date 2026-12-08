@@ -1,0 +1,673 @@
+<script setup lang="ts">
+import FormControl from '@/components/FormControl.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { formatInterval, typeLabels } from '@/lib/monitoring';
+import type { MonitorFormOptions, MonitorFormValues, MonitorType } from '@/types/monitoring';
+import { Link, useForm } from '@inertiajs/vue3';
+import { Plus, Trash2, TriangleAlert } from '@lucide/vue';
+import { computed, ref } from 'vue';
+
+const props = defineProps<{
+    monitor: MonitorFormValues;
+    options: MonitorFormOptions;
+    action: string;
+    method: 'post' | 'put';
+    submitLabel: string;
+    cancelHref: string;
+}>();
+
+const { id: monitorId, ...initial } = props.monitor;
+
+const form = useForm({
+    ...initial,
+    accept_side_effects: false,
+    auth_password: '',
+    auth_token: '',
+    auth_value: '',
+});
+
+const errors = computed(() => form.errors as Record<string, string | undefined>);
+
+const type = computed(() => form.type);
+const authMode = computed(() => form.auth_mode);
+const matchesContent = computed(() => form.content_match_mode !== null);
+const domainCheckEnabled = computed(() => form.domain_check_enabled);
+const isHttp = computed(() => type.value === 'http');
+const sideEffectMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];
+const hasSideEffects = computed(() => sideEffectMethods.includes(form.method));
+const showBody = ref(!['GET', 'HEAD'].includes(props.monitor.method) || props.monitor.body !== '');
+const bodyVisible = computed(() => hasSideEffects.value || showBody.value);
+
+const tab = ref(props.monitor.type === 'http' ? 'request' : 'target');
+
+const tabs = computed(() =>
+    isHttp.value
+        ? [
+              {
+                  value: 'request',
+                  label: 'Requête HTTP',
+                  fields: [
+                      'url',
+                      'method',
+                      'body',
+                      'expected_status',
+                      'content_match',
+                      'max_redirects',
+                      'accept_side_effects',
+                  ],
+              },
+              { value: 'auth', label: 'Authentification', fields: ['auth_'] },
+              { value: 'headers', label: 'Headers', fields: ['headers'] },
+              { value: 'assertions', label: 'Assertions', fields: ['assertions'] },
+              {
+                  value: 'schedule',
+                  label: 'Planification',
+                  fields: [
+                      'interval_seconds',
+                      'timeout_seconds',
+                      'max_retries',
+                      'retry_interval_seconds',
+                      'channel_ids',
+                  ],
+              },
+              { value: 'domain', label: 'Domaines / SSL', fields: ['domain_'] },
+          ]
+        : [
+              { value: 'target', label: 'Cible', fields: ['host', 'port', 'dns_'] },
+              {
+                  value: 'schedule',
+                  label: 'Planification',
+                  fields: [
+                      'interval_seconds',
+                      'timeout_seconds',
+                      'max_retries',
+                      'retry_interval_seconds',
+                      'channel_ids',
+                  ],
+              },
+          ],
+);
+
+const tabsWithErrors = computed(
+    () =>
+        new Set(
+            tabs.value
+                .filter((item) =>
+                    Object.keys(errors.value).some((key) => item.fields.some((field) => key.startsWith(field))),
+                )
+                .map((item) => item.value),
+        ),
+);
+
+function changeType(type: MonitorType) {
+    form.type = type;
+    tab.value = type === 'http' ? 'request' : 'target';
+}
+
+function toNumber(value: string | number): number | null {
+    return value === '' || Number.isNaN(Number(value)) ? null : Number(value);
+}
+
+const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
+const authModes = [
+    { value: 'none', label: 'Aucune' },
+    { value: 'basic', label: 'Basic (utilisateur et mot de passe)' },
+    { value: 'bearer', label: 'Bearer (jeton)' },
+    { value: 'api_key', label: "Clé d'API (header)" },
+    { value: 'custom', label: 'Header personnalisé' },
+];
+const operators = [
+    { value: 'exists', label: 'existe' },
+    { value: 'not_exists', label: "n'existe pas" },
+    { value: 'equals', label: 'est égal à' },
+    { value: 'not_equals', label: 'est différent de' },
+    { value: 'greater_than', label: 'est supérieur à' },
+    { value: 'greater_or_equal', label: 'est supérieur ou égal à' },
+    { value: 'less_than', label: 'est inférieur à' },
+    { value: 'less_or_equal', label: 'est inférieur ou égal à' },
+];
+const dnsRecordTypes = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS'];
+
+const urlPlaceholder = 'https://exemple.com/sante';
+const secretHint = 'Secret enregistré, laisser vide pour le conserver';
+const secretPlaceholder = computed(() => (form.has_auth_secret ? secretHint : undefined));
+
+function setContentMatchMode(value: string) {
+    form.content_match_mode = value === 'present' || value === 'absent' ? value : null;
+}
+
+function addHeader() {
+    form.headers.push({ name: '', value: '', sensitive: false });
+}
+
+function setHeaderValue(index: number, value: string | number) {
+    const header = form.headers[index];
+
+    if (header !== undefined) {
+        header.value = value === '' && header.has_secret ? null : String(value);
+    }
+}
+
+function addAssertion() {
+    form.assertions.push({ path: '', operator: 'exists', value: '' });
+}
+
+function submit() {
+    form.submit(props.method, props.action, { preserveScroll: true });
+}
+
+const tabTrigger =
+    'h-auto flex-none rounded-full border-border px-3 py-1 hover:bg-muted data-active:border-primary/40 data-active:bg-primary/10 data-active:text-primary group-data-[variant=default]/tabs-list:data-active:shadow-none dark:data-active:border-primary/40 dark:data-active:bg-primary/15 dark:data-active:text-primary';
+const checkbox = 'size-4 accent-primary';
+</script>
+
+<template>
+    <form class="space-y-6" @submit.prevent="submit">
+        <div class="grid gap-5 sm:grid-cols-2">
+            <FormControl id="name" label="Nom" :error="errors.name" class="sm:col-span-2">
+                <Input id="name" v-model="form.name" :aria-invalid="errors.name ? true : undefined" required />
+            </FormControl>
+            <FormControl id="type" label="Type" :error="errors.type">
+                <NativeSelect
+                    id="type"
+                    class="w-full"
+                    :model-value="form.type"
+                    :disabled="monitorId !== undefined"
+                    @update:model-value="changeType($event as MonitorType)"
+                >
+                    <NativeSelectOption v-for="(label, value) in typeLabels" :key="value" :value="value">
+                        {{ label }}
+                    </NativeSelectOption>
+                </NativeSelect>
+            </FormControl>
+            <FormControl
+                id="site_id"
+                label="Site"
+                :error="errors.site_id"
+                :hint="
+                    options.allowSiteless ? 'Optionnel : un moniteur peut ne pas être rattaché à un site.' : undefined
+                "
+            >
+                <NativeSelect
+                    id="site_id"
+                    class="w-full"
+                    :model-value="form.site_id ?? ''"
+                    :aria-invalid="errors.site_id ? true : undefined"
+                    @update:model-value="form.site_id = toNumber($event as string)"
+                >
+                    <NativeSelectOption v-if="options.allowSiteless" value="">Aucun site</NativeSelectOption>
+                    <NativeSelectOption v-else value="" disabled>Choisir un site</NativeSelectOption>
+                    <NativeSelectOption v-for="site in options.sites" :key="site.id" :value="site.id">
+                        {{ site.name }}
+                    </NativeSelectOption>
+                </NativeSelect>
+            </FormControl>
+        </div>
+
+        <Tabs v-model="tab" class="gap-5">
+            <TabsList class="h-auto! w-full flex-wrap justify-start gap-2 bg-transparent p-0" aria-label="Sections">
+                <TabsTrigger v-for="item in tabs" :key="item.value" :value="item.value" :class="tabTrigger">
+                    {{ item.label }}
+                    <span
+                        v-if="tabsWithErrors.has(item.value)"
+                        class="size-1.5 rounded-full bg-destructive"
+                        role="img"
+                        aria-label="Erreurs de validation"
+                    />
+                </TabsTrigger>
+            </TabsList>
+
+            <TabsContent v-if="isHttp" value="request" class="space-y-5">
+                <div class="grid gap-5 sm:grid-cols-[10rem_1fr]">
+                    <FormControl id="method" label="Méthode" :error="errors.method">
+                        <NativeSelect id="method" v-model="form.method" class="w-full">
+                            <NativeSelectOption v-for="method in methods" :key="method" :value="method">
+                                {{ method }}
+                            </NativeSelectOption>
+                        </NativeSelect>
+                    </FormControl>
+                    <FormControl id="url" label="URL" :error="errors.url">
+                        <Input
+                            id="url"
+                            v-model="form.url"
+                            type="url"
+                            :placeholder="urlPlaceholder"
+                            :aria-invalid="errors.url ? true : undefined"
+                        />
+                    </FormControl>
+                </div>
+
+                <Alert v-if="hasSideEffects" class="border-chart-3/40">
+                    <TriangleAlert />
+                    <AlertDescription class="space-y-3">
+                        <p>
+                            Cette méthode peut modifier des données à chaque contrôle, test manuel et nouvelle
+                            tentative. Préférez un endpoint de santé sans effet de bord.
+                        </p>
+                        <label class="flex items-center gap-2 text-foreground">
+                            <input v-model="form.accept_side_effects" type="checkbox" :class="checkbox" />
+                            J'ai compris les risques et j'accepte les effets de bord
+                        </label>
+                        <p v-if="errors.accept_side_effects" class="text-destructive">
+                            {{ errors.accept_side_effects }}
+                        </p>
+                    </AlertDescription>
+                </Alert>
+
+                <FormControl v-if="bodyVisible" id="body" label="Corps de la requête" :error="errors.body">
+                    <Textarea id="body" v-model="form.body" rows="5" class="font-mono" />
+                </FormControl>
+                <button
+                    v-else
+                    type="button"
+                    class="text-sm text-primary underline-offset-4 hover:underline"
+                    @click="showBody = true"
+                >
+                    Ajouter un corps de requête
+                </button>
+
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <FormControl
+                        id="expected_status"
+                        label="Codes de statut attendus"
+                        :error="errors.expected_status"
+                        hint="Plages et valeurs séparées par des virgules, par exemple 200-299, 301."
+                    >
+                        <Input
+                            id="expected_status"
+                            v-model="form.expected_status"
+                            :aria-invalid="errors.expected_status ? true : undefined"
+                        />
+                    </FormControl>
+                    <FormControl
+                        id="max_redirects"
+                        label="Redirections maximum"
+                        :error="errors.max_redirects"
+                        hint="0 pour ne pas suivre les redirections."
+                    >
+                        <Input
+                            id="max_redirects"
+                            type="number"
+                            min="0"
+                            :model-value="form.max_redirects"
+                            :aria-invalid="errors.max_redirects ? true : undefined"
+                            @update:model-value="form.max_redirects = toNumber($event) ?? 0"
+                        />
+                    </FormControl>
+                    <FormControl
+                        id="content_match_mode"
+                        label="Contenu de la réponse"
+                        :error="errors.content_match_mode"
+                    >
+                        <NativeSelect
+                            id="content_match_mode"
+                            class="w-full"
+                            :model-value="form.content_match_mode ?? ''"
+                            @update:model-value="setContentMatchMode($event as string)"
+                        >
+                            <NativeSelectOption value="">Ne pas vérifier</NativeSelectOption>
+                            <NativeSelectOption value="present">Doit contenir le texte</NativeSelectOption>
+                            <NativeSelectOption value="absent">Ne doit pas contenir le texte</NativeSelectOption>
+                        </NativeSelect>
+                    </FormControl>
+                    <FormControl
+                        v-if="matchesContent"
+                        id="content_match_text"
+                        label="Texte recherché"
+                        :error="errors.content_match_text"
+                    >
+                        <Input
+                            id="content_match_text"
+                            v-model="form.content_match_text"
+                            :aria-invalid="errors.content_match_text ? true : undefined"
+                        />
+                    </FormControl>
+                </div>
+            </TabsContent>
+
+            <TabsContent v-if="isHttp" value="auth" class="space-y-5">
+                <FormControl id="auth_mode" label="Mode d'authentification" :error="errors.auth_mode">
+                    <NativeSelect id="auth_mode" v-model="form.auth_mode" class="w-full sm:w-80">
+                        <NativeSelectOption v-for="mode in authModes" :key="mode.value" :value="mode.value">
+                            {{ mode.label }}
+                        </NativeSelectOption>
+                    </NativeSelect>
+                </FormControl>
+
+                <div v-if="authMode === 'basic'" class="grid gap-5 sm:grid-cols-2">
+                    <FormControl id="auth_username" label="Utilisateur" :error="errors.auth_username">
+                        <Input id="auth_username" v-model="form.auth_username" autocomplete="off" />
+                    </FormControl>
+                    <FormControl id="auth_password" label="Mot de passe" :error="errors.auth_password">
+                        <Input
+                            id="auth_password"
+                            v-model="form.auth_password"
+                            type="password"
+                            autocomplete="new-password"
+                            :placeholder="secretPlaceholder"
+                        />
+                    </FormControl>
+                </div>
+
+                <FormControl v-if="authMode === 'bearer'" id="auth_token" label="Jeton" :error="errors.auth_token">
+                    <Input
+                        id="auth_token"
+                        v-model="form.auth_token"
+                        type="password"
+                        autocomplete="new-password"
+                        :placeholder="secretPlaceholder"
+                    />
+                </FormControl>
+
+                <div v-if="authMode === 'api_key' || authMode === 'custom'" class="grid gap-5 sm:grid-cols-2">
+                    <FormControl id="auth_header" label="Nom du header" :error="errors.auth_header">
+                        <Input id="auth_header" v-model="form.auth_header" autocomplete="off" />
+                    </FormControl>
+                    <FormControl id="auth_value" label="Valeur" :error="errors.auth_value">
+                        <Input
+                            id="auth_value"
+                            v-model="form.auth_value"
+                            type="password"
+                            autocomplete="new-password"
+                            :placeholder="secretPlaceholder"
+                        />
+                    </FormControl>
+                </div>
+
+                <p v-if="authMode !== 'none'" class="text-sm text-muted-foreground">
+                    Les secrets sont chiffrés et ne sont jamais réaffichés.
+                </p>
+            </TabsContent>
+
+            <TabsContent v-if="isHttp" value="headers" class="space-y-4">
+                <p class="text-sm text-muted-foreground">
+                    Cochez « Sensible » pour masquer la valeur : elle sera chiffrée et jamais réaffichée.
+                </p>
+                <ul v-if="form.headers.length" class="space-y-3">
+                    <li v-for="(header, index) in form.headers" :key="index" class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                            <Input
+                                v-model="header.name"
+                                placeholder="Nom"
+                                :aria-label="`Nom du header ${index + 1}`"
+                                :aria-invalid="errors[`headers.${index}.name`] ? true : undefined"
+                                class="sm:w-56"
+                            />
+                            <Input
+                                :model-value="header.value ?? ''"
+                                :type="header.sensitive ? 'password' : 'text'"
+                                :placeholder="header.has_secret ? secretHint : 'Valeur'"
+                                :aria-label="`Valeur du header ${index + 1}`"
+                                :aria-invalid="errors[`headers.${index}.value`] ? true : undefined"
+                                autocomplete="off"
+                                @update:model-value="setHeaderValue(index, $event)"
+                            />
+                            <label class="flex items-center gap-1.5 text-sm whitespace-nowrap">
+                                <input v-model="header.sensitive" type="checkbox" :class="checkbox" />
+                                Sensible
+                            </label>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                :aria-label="`Supprimer le header ${index + 1}`"
+                                @click="form.headers.splice(index, 1)"
+                            >
+                                <Trash2 />
+                            </Button>
+                        </div>
+                        <p v-if="errors[`headers.${index}.name`]" class="text-sm text-destructive">
+                            {{ errors[`headers.${index}.name`] }}
+                        </p>
+                        <p v-if="errors[`headers.${index}.value`]" class="text-sm text-destructive">
+                            {{ errors[`headers.${index}.value`] }}
+                        </p>
+                    </li>
+                </ul>
+                <p v-if="errors.headers" class="text-sm text-destructive">{{ errors.headers }}</p>
+                <Button type="button" variant="outline" @click="addHeader"><Plus /> Ajouter un header</Button>
+            </TabsContent>
+
+            <TabsContent v-if="isHttp" value="assertions" class="space-y-4">
+                <p class="text-sm text-muted-foreground">
+                    Vérifiez des valeurs dans une réponse JSON, par exemple <code class="font-mono">data.status</code>.
+                </p>
+                <ul v-if="form.assertions.length" class="space-y-3">
+                    <li v-for="(assertion, index) in form.assertions" :key="index" class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                            <Input
+                                v-model="assertion.path"
+                                placeholder="Chemin JSON"
+                                :aria-label="`Chemin de l'assertion ${index + 1}`"
+                                :aria-invalid="errors[`assertions.${index}.path`] ? true : undefined"
+                                class="font-mono sm:w-56"
+                            />
+                            <NativeSelect
+                                v-model="assertion.operator"
+                                :aria-label="`Opérateur de l'assertion ${index + 1}`"
+                                :aria-invalid="errors[`assertions.${index}.operator`] ? true : undefined"
+                                class="sm:w-60"
+                            >
+                                <NativeSelectOption
+                                    v-for="operator in operators"
+                                    :key="operator.value"
+                                    :value="operator.value"
+                                >
+                                    {{ operator.label }}
+                                </NativeSelectOption>
+                            </NativeSelect>
+                            <Input
+                                v-if="!['exists', 'not_exists'].includes(assertion.operator)"
+                                :model-value="assertion.value ?? ''"
+                                placeholder="Valeur"
+                                :aria-label="`Valeur de l'assertion ${index + 1}`"
+                                :aria-invalid="errors[`assertions.${index}.value`] ? true : undefined"
+                                @update:model-value="assertion.value = String($event)"
+                            />
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                :aria-label="`Supprimer l'assertion ${index + 1}`"
+                                @click="form.assertions.splice(index, 1)"
+                            >
+                                <Trash2 />
+                            </Button>
+                        </div>
+                        <template v-for="field in ['path', 'operator', 'value']" :key="field">
+                            <p v-if="errors[`assertions.${index}.${field}`]" class="text-sm text-destructive">
+                                {{ errors[`assertions.${index}.${field}`] }}
+                            </p>
+                        </template>
+                    </li>
+                </ul>
+                <p v-if="errors.assertions" class="text-sm text-destructive">{{ errors.assertions }}</p>
+                <Button type="button" variant="outline" @click="addAssertion"><Plus /> Ajouter une assertion</Button>
+            </TabsContent>
+
+            <TabsContent v-if="type === 'tcp' || type === 'icmp'" value="target" class="space-y-5">
+                <div class="grid gap-5 sm:grid-cols-[1fr_10rem]">
+                    <FormControl id="host" label="Hôte" :error="errors.host">
+                        <Input
+                            id="host"
+                            v-model="form.host"
+                            placeholder="exemple.com"
+                            :aria-invalid="errors.host ? true : undefined"
+                        />
+                    </FormControl>
+                    <FormControl v-if="type === 'tcp'" id="port" label="Port" :error="errors.port">
+                        <Input
+                            id="port"
+                            type="number"
+                            min="1"
+                            max="65535"
+                            :model-value="form.port ?? ''"
+                            :aria-invalid="errors.port ? true : undefined"
+                            @update:model-value="form.port = toNumber($event)"
+                        />
+                    </FormControl>
+                </div>
+            </TabsContent>
+
+            <TabsContent v-if="type === 'dns'" value="target" class="space-y-5">
+                <div class="grid gap-5 sm:grid-cols-[1fr_10rem]">
+                    <FormControl id="dns_name" label="Nom à résoudre" :error="errors.dns_name">
+                        <Input
+                            id="dns_name"
+                            v-model="form.dns_name"
+                            placeholder="exemple.com"
+                            :aria-invalid="errors.dns_name ? true : undefined"
+                        />
+                    </FormControl>
+                    <FormControl id="dns_record_type" label="Type" :error="errors.dns_record_type">
+                        <NativeSelect id="dns_record_type" v-model="form.dns_record_type" class="w-full">
+                            <NativeSelectOption v-for="type in dnsRecordTypes" :key="type" :value="type">
+                                {{ type }}
+                            </NativeSelectOption>
+                        </NativeSelect>
+                    </FormControl>
+                </div>
+                <FormControl
+                    id="dns_expected"
+                    label="Valeur attendue"
+                    :error="errors.dns_expected"
+                    hint="Optionnel : laissez vide pour vérifier seulement que le nom se résout."
+                >
+                    <Input id="dns_expected" v-model="form.dns_expected" class="font-mono" />
+                </FormControl>
+                <FormControl
+                    v-if="options.customResolvers"
+                    id="dns_resolver"
+                    label="Résolveur DNS"
+                    :error="errors.dns_resolver"
+                    hint="Optionnel : adresse IP d'un résolveur. Par défaut, celui du serveur."
+                >
+                    <Input id="dns_resolver" v-model="form.dns_resolver" placeholder="1.1.1.1" />
+                </FormControl>
+            </TabsContent>
+
+            <TabsContent value="schedule" class="space-y-5">
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <FormControl
+                        id="interval_seconds"
+                        label="Fréquence des vérifications"
+                        :error="errors.interval_seconds"
+                    >
+                        <NativeSelect
+                            id="interval_seconds"
+                            class="w-full"
+                            :model-value="form.interval_seconds"
+                            @update:model-value="form.interval_seconds = Number($event)"
+                        >
+                            <NativeSelectOption v-for="seconds in options.intervals" :key="seconds" :value="seconds">
+                                Toutes les {{ formatInterval(seconds) }}
+                            </NativeSelectOption>
+                        </NativeSelect>
+                    </FormControl>
+                    <FormControl
+                        id="timeout_seconds"
+                        label="Délai d'expiration (secondes)"
+                        :error="errors.timeout_seconds"
+                    >
+                        <Input
+                            id="timeout_seconds"
+                            type="number"
+                            min="1"
+                            :model-value="form.timeout_seconds"
+                            :aria-invalid="errors.timeout_seconds ? true : undefined"
+                            @update:model-value="form.timeout_seconds = toNumber($event) ?? 0"
+                        />
+                    </FormControl>
+                    <FormControl
+                        id="max_retries"
+                        label="Nouvelles tentatives avant panne"
+                        :error="errors.max_retries"
+                        hint="Une panne n'est confirmée qu'après ces tentatives."
+                    >
+                        <Input
+                            id="max_retries"
+                            type="number"
+                            min="0"
+                            :model-value="form.max_retries"
+                            :aria-invalid="errors.max_retries ? true : undefined"
+                            @update:model-value="form.max_retries = toNumber($event) ?? 0"
+                        />
+                    </FormControl>
+                    <FormControl
+                        id="retry_interval_seconds"
+                        label="Délai entre deux tentatives (secondes)"
+                        :error="errors.retry_interval_seconds"
+                    >
+                        <Input
+                            id="retry_interval_seconds"
+                            type="number"
+                            min="1"
+                            :model-value="form.retry_interval_seconds"
+                            :aria-invalid="errors.retry_interval_seconds ? true : undefined"
+                            @update:model-value="form.retry_interval_seconds = toNumber($event) ?? 0"
+                        />
+                    </FormControl>
+                </div>
+
+                <fieldset class="space-y-2">
+                    <legend class="mb-1 text-sm font-medium">Notifications</legend>
+                    <p v-if="!options.channels.length" class="text-sm text-muted-foreground">
+                        Aucun canal de notification n'est configuré.
+                    </p>
+                    <label
+                        v-for="channel in options.channels"
+                        :key="channel.id"
+                        class="flex items-center gap-2 text-sm"
+                    >
+                        <input v-model="form.channel_ids" type="checkbox" :value="channel.id" :class="checkbox" />
+                        {{ channel.name }}
+                        <span class="text-muted-foreground"
+                            >({{ channel.type }}{{ channel.enabled ? '' : ', désactivé' }})</span
+                        >
+                    </label>
+                    <p v-if="errors.channel_ids" class="text-sm text-destructive">{{ errors.channel_ids }}</p>
+                </fieldset>
+
+                <label class="flex items-center gap-2 text-sm">
+                    <input v-model="form.enabled" type="checkbox" :class="checkbox" />
+                    Moniteur actif
+                </label>
+            </TabsContent>
+
+            <TabsContent v-if="isHttp" value="domain" class="space-y-5">
+                <label class="flex items-center gap-2 text-sm">
+                    <input v-model="form.domain_check_enabled" type="checkbox" :class="checkbox" />
+                    Surveiller l'expiration du nom de domaine et du certificat SSL
+                </label>
+                <FormControl
+                    v-if="domainCheckEnabled"
+                    id="domain_thresholds"
+                    label="Seuils d'alerte (jours avant expiration)"
+                    :error="errors.domain_thresholds"
+                    hint="Valeurs séparées par des virgules, par exemple 30, 15, 7, 3, 1."
+                >
+                    <Input
+                        id="domain_thresholds"
+                        v-model="form.domain_thresholds"
+                        :aria-invalid="errors.domain_thresholds ? true : undefined"
+                    />
+                </FormControl>
+                <p v-if="errors.domain_check_enabled" class="text-sm text-destructive">
+                    {{ errors.domain_check_enabled }}
+                </p>
+            </TabsContent>
+        </Tabs>
+
+        <div class="flex gap-3 border-t pt-6">
+            <Button type="submit" :disabled="form.processing">{{ submitLabel }}</Button>
+            <Button as-child variant="ghost">
+                <Link :href="cancelHref">Annuler</Link>
+            </Button>
+        </div>
+    </form>
+</template>
