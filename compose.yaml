@@ -59,6 +59,8 @@ services:
             CLICKHOUSE_USER: pulsamet
             CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
             CLICKHOUSE_DB: pulsamet
+            # Sans cela, jemalloc garde longtemps les pages libérées : environ 50 Mo de plus au repos.
+            MALLOC_CONF: background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:1000
         volumes:
             - clickhouse:/var/lib/clickhouse
         configs:
@@ -93,9 +95,18 @@ configs:
                 <index_mark_cache_size>33554432</index_mark_cache_size>
                 <uncompressed_cache_size>16777216</uncompressed_cache_size>
                 <index_uncompressed_cache_size>16777216</index_uncompressed_cache_size>
-                <max_thread_pool_free_size>16</max_thread_pool_free_size>
+                <max_thread_pool_free_size>4</max_thread_pool_free_size>
+                <max_io_thread_pool_size>8</max_io_thread_pool_size>
+                <max_active_parts_loading_thread_pool_size>4</max_active_parts_loading_thread_pool_size>
+                <max_outdated_parts_loading_thread_pool_size>2</max_outdated_parts_loading_thread_pool_size>
+                <max_unexpected_parts_loading_thread_pool_size>2</max_unexpected_parts_loading_thread_pool_size>
+                <max_parts_cleaning_thread_pool_size>4</max_parts_cleaning_thread_pool_size>
+                <max_prefixes_deserialization_thread_pool_size>4</max_prefixes_deserialization_thread_pool_size>
+                <max_format_parsing_thread_pool_size>4</max_format_parsing_thread_pool_size>
+                <max_backups_io_thread_pool_size>4</max_backups_io_thread_pool_size>
+                <asynchronous_metrics_update_period_s>60</asynchronous_metrics_update_period_s>
                 <background_pool_size>2</background_pool_size>
-                <background_schedule_pool_size>16</background_schedule_pool_size>
+                <background_schedule_pool_size>4</background_schedule_pool_size>
                 <background_common_pool_size>2</background_common_pool_size>
                 <background_fetches_pool_size>1</background_fetches_pool_size>
                 <background_move_pool_size>1</background_move_pool_size>
@@ -124,6 +135,8 @@ configs:
                 <backup_log remove="1"/>
                 <s3queue_log remove="1"/>
                 <blob_storage_log remove="1"/>
+                <error_log remove="1"/>
+                <crash_log remove="1"/>
             </clickhouse>
     clickhouse-profile:
         content: |
