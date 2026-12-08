@@ -1,0 +1,44 @@
+use laravel::auth::Authenticated;
+use laravel::container::Inject;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde::Deserialize;
+
+use crate::models::{Monitor, MonitorIncident, MonitorPolicy, User};
+use crate::monitoring::impact;
+use crate::services::clickhouse::Clickhouse;
+
+#[derive(Deserialize)]
+pub struct IncidentParams {
+    incident: Uuid,
+}
+
+/// Visites potentiellement perdues pendant un incident, d'après l'historique Analytics du site.
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    monitor: Monitor,
+    Params(IncidentParams { incident }): Params<IncidentParams>,
+    clickhouse: Inject<Clickhouse>,
+) -> laravel::Result<Page> {
+    user.authorize(MonitorPolicy::view, &monitor).await?;
+    let incident = find(&monitor, incident).await?;
+
+    Ok(inertia::render(
+        "Monitoring/Impact",
+        props! {
+            monitor => super::summary(&monitor, None, None).await?,
+            incident => super::incident_json(&incident),
+            impact => impact::for_incident(&clickhouse, &monitor, &incident).await?,
+        },
+    ))
+}
+
+pub async fn find(monitor: &Monitor, incident: Uuid) -> laravel::Result<MonitorIncident> {
+    MonitorIncident::query()
+        .filter(MonitorIncident::id.eq(incident))
+        .filter(MonitorIncident::monitor_id.eq(monitor.id))
+        .first()
+        .await?
+        .or_abort(404)
+}
