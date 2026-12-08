@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MonitorStateBadge from '@/components/MonitorStateBadge.vue';
 import { formatDuration } from '@/lib/format';
-import { announcementKinds, announcementTones, formatAvailability, formatInstant, overallMeta } from '@/lib/monitoring';
+import { announcementKinds, announcementTones, formatAvailability, overallMeta } from '@/lib/monitoring';
 import type { PublicStatus, PublicStatusDay } from '@/types/monitoring';
 import { Head } from '@inertiajs/vue3';
 import { computed } from 'vue';
@@ -12,7 +12,7 @@ const dayColors: Record<PublicStatusDay['status'], string> = {
     up: 'bg-success',
     down: 'bg-destructive',
     partial: 'bg-chart-3',
-    unknown: 'bg-muted-foreground/40',
+    unknown: 'bg-muted',
 };
 
 const dayLabels: Record<PublicStatusDay['status'], string> = {
@@ -65,6 +65,25 @@ const instant = (value: string | number) => (typeof value === 'number' ? value :
 
 const outage = (startedAt: string | number, endedAt: string | number) =>
     formatDuration(Math.max(60, (instant(endedAt) - instant(startedAt)) / 1000));
+
+const serviceCount = computed(() => props.status.groups.reduce((total, group) => total + group.services.length, 0));
+
+const thisYear = new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+});
+const otherYear = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+const clockFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+const when = (value: string | number) => {
+    const date = new Date(instant(value));
+
+    return (date.getFullYear() === new Date().getFullYear() ? thisYear : otherYear).format(date);
+};
+
+const clock = (value: string | number) => clockFormat.format(new Date(instant(value)));
 </script>
 
 <template>
@@ -80,10 +99,18 @@ const outage = (startedAt: string | number, endedAt: string | number) =>
                 </div>
             </header>
 
-            <p class="mt-10 flex items-center gap-3 border-y py-6 text-xl font-semibold tracking-tight" role="status">
-                <span :class="['size-3 shrink-0 rounded-full', overall.dot]" aria-hidden="true" />
-                {{ overall.label }}
-            </p>
+            <section class="mt-10 border-y py-8" role="status">
+                <p class="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
+                    <span :class="['size-3.5 shrink-0 rounded-full', overall.dot]" aria-hidden="true" />
+                    {{ overall.label }}
+                </p>
+                <p class="mt-2 text-sm text-muted-foreground">
+                    <template v-if="serviceCount">
+                        {{ serviceCount }} {{ serviceCount > 1 ? 'services surveillés' : 'service surveillé' }},
+                    </template>
+                    mis à jour à {{ clock(status.generatedAt) }}.
+                </p>
+            </section>
 
             <section v-if="status.announcements.length" class="mt-10" aria-labelledby="announcements">
                 <h2 id="announcements" class="text-sm font-semibold">Annonces</h2>
@@ -91,11 +118,9 @@ const outage = (startedAt: string | number, endedAt: string | number) =>
                     <li
                         v-for="item in status.announcements"
                         :key="`${item.title}-${item.publishedAt}`"
-                        class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
+                        class="grid gap-1 py-4 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-6"
                     >
-                        <time class="text-sm text-muted-foreground tabular-nums">{{
-                            formatInstant(item.publishedAt)
-                        }}</time>
+                        <time class="text-sm text-muted-foreground tabular-nums">{{ when(item.publishedAt) }}</time>
                         <div>
                             <p :class="['text-xs font-medium', announcementTones[item.kind]]">
                                 {{ announcementKinds[item.kind] }}
@@ -115,19 +140,15 @@ const outage = (startedAt: string | number, endedAt: string | number) =>
                     <li
                         v-for="item in status.maintenances"
                         :key="`${item.title}-${item.service}-${item.startsAt}`"
-                        class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
+                        class="grid gap-1 py-4 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-6"
                     >
-                        <time class="text-sm text-muted-foreground tabular-nums">{{
-                            formatInstant(item.startsAt)
-                        }}</time>
+                        <time class="text-sm text-muted-foreground tabular-nums">{{ when(item.startsAt) }}</time>
                         <div class="text-sm">
                             <p class="font-medium">
                                 {{ item.title }}
                                 <span v-if="item.inProgress" class="ml-1 font-normal text-chart-5">en cours</span>
                             </p>
-                            <p class="text-muted-foreground">
-                                {{ item.service }}, jusqu'au {{ formatInstant(item.endsAt) }}
-                            </p>
+                            <p class="text-muted-foreground">{{ item.service }}, jusqu'au {{ when(item.endsAt) }}</p>
                         </div>
                     </li>
                 </ol>
@@ -146,26 +167,38 @@ const outage = (startedAt: string | number, endedAt: string | number) =>
                 <h2 v-if="group.name" class="text-sm font-semibold">{{ group.name }}</h2>
                 <ul class="mt-2 divide-y">
                     <li v-for="service in group.services" :key="service.name" class="space-y-3 py-5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                             <p class="font-medium">{{ service.name }}</p>
-                            <MonitorStateBadge :state="service.state" />
+                            <div class="flex items-baseline gap-4">
+                                <p class="text-sm text-muted-foreground tabular-nums">
+                                    <template v-if="service.availability30d !== null">
+                                        <span class="font-medium text-foreground">{{
+                                            formatAvailability(service.availability30d)
+                                        }}</span>
+                                        sur 30 jours
+                                    </template>
+                                    <template v-else>{{ formatAvailability(null) }}</template>
+                                </p>
+                                <MonitorStateBadge :state="service.state" />
+                            </div>
                         </div>
-                        <ul class="flex h-8 gap-px">
+                        <ul class="flex h-9 gap-[2px]">
                             <li
-                                v-for="day in timeline(service.days)"
+                                v-for="(day, index) in timeline(service.days)"
                                 :key="day.day"
                                 :title="dayTitle(day)"
-                                :class="['min-w-0 flex-1 rounded-xs', dayColors[day.status]]"
+                                :class="[
+                                    'min-w-0 flex-1 rounded-[1px]',
+                                    dayColors[day.status],
+                                    index < 60 && 'hidden sm:block',
+                                ]"
                             >
                                 <span class="sr-only">{{ dayTitle(day) }}</span>
                             </li>
                         </ul>
                         <div class="flex justify-between text-xs text-muted-foreground">
-                            <span>90 jours</span>
-                            <span>
-                                {{ formatAvailability(service.availability30d) }}
-                                <template v-if="service.availability30d !== null"> sur 30 jours</template>
-                            </span>
+                            <span class="sm:hidden">Il y a 30 jours</span>
+                            <span class="hidden sm:inline">Il y a 90 jours</span>
                             <span>Aujourd'hui</span>
                         </div>
                     </li>
@@ -179,11 +212,9 @@ const outage = (startedAt: string | number, endedAt: string | number) =>
                     <li
                         v-for="incident in status.incidents"
                         :key="`${incident.service}-${incident.startedAt}`"
-                        class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
+                        class="grid gap-1 py-4 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-6"
                     >
-                        <time class="text-sm text-muted-foreground tabular-nums">{{
-                            formatInstant(incident.startedAt)
-                        }}</time>
+                        <time class="text-sm text-muted-foreground tabular-nums">{{ when(incident.startedAt) }}</time>
                         <div class="text-sm">
                             <p class="flex items-center gap-2 font-medium">
                                 <span
@@ -197,7 +228,7 @@ const outage = (startedAt: string | number, endedAt: string | number) =>
                             </p>
                             <p v-if="incident.endedAt" class="text-muted-foreground">
                                 Interruption de {{ outage(incident.startedAt, incident.endedAt) }}, rétabli le
-                                {{ formatInstant(incident.endedAt) }}
+                                {{ when(incident.endedAt) }}
                             </p>
                             <p v-else class="text-destructive">Interruption en cours</p>
                         </div>
@@ -206,7 +237,12 @@ const outage = (startedAt: string | number, endedAt: string | number) =>
             </section>
 
             <footer class="mt-12 border-t pt-4 text-xs text-muted-foreground">
-                Mis à jour le {{ formatInstant(status.generatedAt) }}.
+                Page de statut fournie par
+                <a
+                    href="https://github.com/pulsamet/pulsamet"
+                    class="underline underline-offset-2 hover:text-foreground"
+                    >Pulsamet</a
+                >.
             </footer>
         </main>
     </div>
