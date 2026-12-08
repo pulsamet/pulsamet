@@ -93,13 +93,17 @@ pub async fn notify(settings: Section<Monitoring>) -> laravel::Result<()> {
 
 /// Tâche planifiée : supprime l'historique au-delà de la rétention configurée.
 pub async fn purge(clickhouse: Inject<Clickhouse>, settings: Section<Monitoring>) -> laravel::Result<()> {
+    purge_history(&clickhouse, settings.retention_days).await
+}
+
+pub async fn purge_history(clickhouse: &Clickhouse, retention_days: u32) -> laravel::Result<()> {
     export::prune_jobs().await?;
     imports::purge_expired().await?;
-    if settings.retention_days == 0 {
+    if retention_days == 0 {
         return Ok(());
     }
 
-    let cutoff = now() - laravel::time::ToSpan::days(i64::from(settings.retention_days));
+    let cutoff = now() - laravel::time::ToSpan::hours(24 * i64::from(retention_days));
     pulsamet_monitoring::store::delete_checks_before(clickhouse.client(), to_offset(cutoff)).await?;
 
     Ok(())

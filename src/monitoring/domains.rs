@@ -151,7 +151,7 @@ pub async fn apply(
             state: "unknown",
             expires_at: None::<Timestamp>,
             last_error: Some("Le registre ne fournit pas de date d'expiration".to_owned()),
-            next_check_at: now + 1.days(),
+            next_check_at: now + 24.hours(),
         })
         .await?;
         return Ok(());
@@ -176,7 +176,7 @@ pub async fn apply(
         last_reliable_at: Some(now),
         state: state_for(days_left),
         last_error: None::<String>,
-        next_check_at: now + 1.days(),
+        next_check_at: now + 24.hours(),
         notified_thresholds: Json(notified),
     })
     .await?;

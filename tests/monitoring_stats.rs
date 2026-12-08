@@ -20,7 +20,14 @@ fn offset(value: &str) -> OffsetDateTime {
     app::monitoring::to_offset(at(value))
 }
 
-fn check(monitor: &Monitor, when: &str, kind: &str, outcome: &str, latency_ms: Option<u32>, in_maintenance: bool) -> CheckRow {
+fn check(
+    monitor: &Monitor,
+    when: &str,
+    kind: &str,
+    outcome: &str,
+    latency_ms: Option<u32>,
+    in_maintenance: bool,
+) -> CheckRow {
     CheckRow {
         check_id: laravel::str::uuid(),
         monitor_id: monitor.id,
@@ -47,7 +54,10 @@ fn check(monitor: &Monitor, when: &str, kind: &str, outcome: &str, latency_ms: O
 
 async fn monitor_since(created_at: &str) -> laravel::Result<Monitor> {
     let mut monitor = Monitor::factory().create().await?;
-    update!(monitor { created_at: at(created_at) }).await?;
+    update!(monitor {
+        created_at: at(created_at)
+    })
+    .await?;
 
     Ok(monitor)
 }
@@ -79,7 +89,16 @@ async fn statistics_follow_a_deterministic_dataset(app: Application) -> laravel:
     let clickhouse = TestClickhouse::start(&app).await;
     let monitor = monitor_since("2026-11-01T00:00:00Z").await?;
     let mut rows: Vec<CheckRow> = (1..=8)
-        .map(|hour| check(&monitor, &format!("2026-11-10T{hour:02}:00:00Z"), "periodic", "up", Some(hour * 100), false))
+        .map(|hour| {
+            check(
+                &monitor,
+                &format!("2026-11-10T{hour:02}:00:00Z"),
+                "periodic",
+                "up",
+                Some(hour * 100),
+                false,
+            )
+        })
         .collect();
     rows.extend([
         check(&monitor, "2026-11-10T09:00:00Z", "periodic", "down", None, false),
@@ -110,7 +129,11 @@ async fn statistics_follow_a_deterministic_dataset(app: Application) -> laravel:
     assert_eq!(summary["latency"]["p50_ms"], json!(300));
     assert_eq!(summary["latency"]["p95_ms"], json!(800));
     assert_eq!(summary["latency"]["max_ms"], json!(800));
-    assert_eq!(summary["downtime_ms"], json!(150 * 60 * 1000), "overlapping incidents are counted once");
+    assert_eq!(
+        summary["downtime_ms"],
+        json!(150 * 60 * 1000),
+        "overlapping incidents are counted once"
+    );
     assert_eq!(summary["expected_checks"], json!(24 * 60));
 
     let days = stats::daily(&clickhouse.service, &monitor, &day(), "UTC").await?;
@@ -125,7 +148,14 @@ async fn missing_data_is_never_shown_as_available(app: Application) -> laravel::
     let monitor = monitor_since("2026-11-01T00:00:00Z").await?;
     store::insert_checks(
         clickhouse.service.client(),
-        &[check(&monitor, "2026-11-10T05:00:00Z", "periodic", "unknown", None, false)],
+        &[check(
+            &monitor,
+            "2026-11-10T05:00:00Z",
+            "periodic",
+            "unknown",
+            None,
+            false,
+        )],
     )
     .await?;
 
@@ -174,7 +204,11 @@ fn visits(site: &Site, when: &str, count: usize) -> Vec<EventRow> {
 
 async fn paris_site(created_at: &str) -> laravel::Result<Site> {
     let mut site = Site::factory().create().await?;
-    update!(site { timezone: "Europe/Paris", created_at: at(created_at) }).await?;
+    update!(site {
+        timezone: "Europe/Paris",
+        created_at: at(created_at)
+    })
+    .await?;
 
     Ok(site)
 }
@@ -200,7 +234,10 @@ const REFERENCE_SLOTS: [(&str, usize); 8] = [
 ];
 
 async fn seed_references(clickhouse: &TestClickhouse, site: &Site) -> laravel::Result<()> {
-    let mut rows: Vec<EventRow> = REFERENCE_SLOTS.iter().flat_map(|(when, count)| visits(site, when, *count)).collect();
+    let mut rows: Vec<EventRow> = REFERENCE_SLOTS
+        .iter()
+        .flat_map(|(when, count)| visits(site, when, *count))
+        .collect();
     rows.extend(visits(site, "2026-11-04T10:02:00Z", 2));
     rows.extend(visits(site, "2026-10-14T10:00:00Z", 50));
     pulsamet_analytics::insert_events(clickhouse.service.client(), &rows).await?;
@@ -266,6 +303,29 @@ async fn a_short_history_gives_no_estimate(app: Application) -> laravel::Result<
     let outage = incident(&siteless, "2026-11-04T10:00:00Z", "2026-11-04T10:30:00Z").await?;
     let result = impact::for_incident(&clickhouse.service, &siteless, &outage).await?;
     assert_eq!(result["estimate"]["status"], json!("unavailable"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_purge_keeps_only_the_retained_history(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let monitor = monitor_since("2025-01-01T00:00:00Z").await?;
+    let now = app::monitoring::now();
+    let recent = (now - 24.hours()).to_string();
+    let old = (now - (24 * 100).hours()).to_string();
+    store::insert_checks(
+        clickhouse.service.client(),
+        &[
+            check(&monitor, &recent, "periodic", "up", Some(80), false),
+            check(&monitor, &old, "periodic", "up", Some(80), false),
+        ],
+    )
+    .await?;
+
+    app::monitoring::purge_history(&clickhouse.service, 90).await?;
+
+    assert_eq!(store::count_checks(clickhouse.service.client(), monitor.id).await?, 1);
 
     Ok(())
 }

@@ -77,7 +77,7 @@ fn row(job: &MonitorJob, monitor: &Monitor, probe_id: &str) -> Option<CheckRow> 
 
 /// Supprime les travaux recopiés depuis plus d'un jour : ClickHouse garde l'historique.
 pub async fn prune_jobs() -> laravel::Result<()> {
-    let cutoff = crate::monitoring::now() - laravel::time::ToSpan::days(1);
+    let cutoff = crate::monitoring::now() - laravel::time::ToSpan::hours(24);
     db::query!(
         "DELETE FROM monitor_jobs WHERE (exported_at IS NOT NULL AND exported_at < {cutoff})
             OR (status = 'skipped' AND updated_at < {cutoff})"
