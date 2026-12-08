@@ -20,23 +20,20 @@ export const announcementKinds: Record<AnnouncementKind, string> = {
     resolved: 'Résolu',
 };
 
-export const announcementTones: Record<AnnouncementKind, { badge: string; accent: string }> = {
-    info: { badge: 'border-primary/40 bg-primary/10 text-primary', accent: 'border-l-primary' },
-    maintenance: { badge: 'border-chart-5/40 bg-chart-5/10 text-chart-5', accent: 'border-l-chart-5' },
-    incident: { badge: 'border-destructive/40 bg-destructive/10 text-destructive', accent: 'border-l-destructive' },
-    resolved: { badge: 'border-success/40 bg-success/10 text-success', accent: 'border-l-success' },
+export const announcementTones: Record<AnnouncementKind, string> = {
+    info: 'text-primary',
+    maintenance: 'text-chart-5',
+    incident: 'text-destructive',
+    resolved: 'text-success',
 };
 
-export const overallMeta: Record<StatusOverall, { label: string; banner: string }> = {
-    operational: {
-        label: 'Tous les systèmes sont opérationnels',
-        banner: 'border-success/40 bg-success/10 text-success',
-    },
-    degraded: { label: 'Performances dégradées', banner: 'border-chart-3/40 bg-chart-3/10 text-chart-3' },
-    partial_outage: { label: 'Panne partielle', banner: 'border-chart-3/40 bg-chart-3/10 text-chart-3' },
-    major_outage: { label: 'Panne majeure', banner: 'border-destructive/40 bg-destructive/10 text-destructive' },
-    maintenance: { label: 'Maintenance en cours', banner: 'border-chart-5/40 bg-chart-5/10 text-chart-5' },
-    unknown: { label: 'État inconnu', banner: 'border-border bg-muted text-muted-foreground' },
+export const overallMeta: Record<StatusOverall, { label: string; dot: string }> = {
+    operational: { label: 'Tous les systèmes sont opérationnels', dot: 'bg-success' },
+    degraded: { label: 'Performances dégradées', dot: 'bg-chart-3' },
+    partial_outage: { label: 'Panne partielle', dot: 'bg-chart-3' },
+    major_outage: { label: 'Panne majeure', dot: 'bg-destructive' },
+    maintenance: { label: 'Maintenance en cours', dot: 'bg-chart-5' },
+    unknown: { label: 'État inconnu', dot: 'bg-muted-foreground' },
 };
 
 export const insufficientData = 'Données insuffisantes';

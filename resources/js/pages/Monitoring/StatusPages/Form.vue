@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import FormControl from '@/components/FormControl.vue';
 import SettingsSection from '@/components/SettingsSection.vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -245,9 +244,9 @@ const checkbox = 'size-4 accent-primary';
                 <ul v-if="announcements.length" class="divide-y rounded-xl border">
                     <li v-for="row in announcements" :key="row.id" class="space-y-2 p-3">
                         <div class="flex flex-wrap items-center gap-2">
-                            <Badge variant="outline" :class="announcementTones[row.kind].badge">{{
+                            <span :class="['text-xs font-medium', announcementTones[row.kind]]">{{
                                 announcementKinds[row.kind]
-                            }}</Badge>
+                            }}</span>
                             <p class="text-sm font-medium">{{ row.title }}</p>
                             <span class="text-xs text-muted-foreground">
                                 {{ formatInstant(row.publishedAt) }}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MonitorStateBadge from '@/components/MonitorStateBadge.vue';
+import { formatDuration } from '@/lib/format';
 import { announcementKinds, announcementTones, formatAvailability, formatInstant, overallMeta } from '@/lib/monitoring';
 import type { PublicStatus, PublicStatusDay } from '@/types/monitoring';
 import { Head } from '@inertiajs/vue3';
@@ -59,13 +60,18 @@ function dayTitle(day: PublicStatusDay): string {
 }
 
 const overall = computed(() => overallMeta[props.status.overall]);
+
+const instant = (value: string | number) => (typeof value === 'number' ? value : Date.parse(value));
+
+const outage = (startedAt: string | number, endedAt: string | number) =>
+    formatDuration(Math.max(60, (instant(endedAt) - instant(startedAt)) / 1000));
 </script>
 
 <template>
     <Head :title="status.title" />
 
     <div class="min-h-screen bg-background text-foreground">
-        <main class="mx-auto max-w-3xl space-y-8 px-4 py-10 sm:px-6">
+        <main class="mx-auto max-w-3xl px-4 py-12 sm:px-6">
             <header class="flex items-center gap-4">
                 <img v-if="status.logoUrl" :src="status.logoUrl" :alt="status.title" class="h-10 w-auto" />
                 <div class="min-w-0">
@@ -74,77 +80,72 @@ const overall = computed(() => overallMeta[props.status.overall]);
                 </div>
             </header>
 
-            <div :class="['rounded-xl border px-5 py-4 text-lg font-semibold', overall.banner]" role="status">
+            <p class="mt-10 flex items-center gap-3 border-y py-6 text-xl font-semibold tracking-tight" role="status">
+                <span :class="['size-3 shrink-0 rounded-full', overall.dot]" aria-hidden="true" />
                 {{ overall.label }}
-            </div>
+            </p>
 
-            <section v-if="status.announcements.length" class="space-y-3" aria-label="Annonces">
-                <article
-                    v-for="item in status.announcements"
-                    :key="`${item.title}-${item.publishedAt}`"
-                    :class="['rounded-xl border border-l-4 p-4', announcementTones[item.kind].accent]"
-                >
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span
-                            :class="[
-                                'rounded-full border px-2 py-0.5 text-xs font-medium',
-                                announcementTones[item.kind].badge,
-                            ]"
-                        >
-                            {{ announcementKinds[item.kind] }}
-                        </span>
-                        <h2 class="text-sm font-semibold">{{ item.title }}</h2>
-                        <time class="text-xs text-muted-foreground">{{ formatInstant(item.publishedAt) }}</time>
-                    </div>
-                    <p v-if="item.body" class="mt-2 text-sm whitespace-pre-line text-muted-foreground">
-                        {{ item.body }}
-                    </p>
-                </article>
-            </section>
-
-            <section v-if="status.maintenances.length" class="space-y-3" aria-label="Maintenances">
-                <h2 class="text-sm font-semibold">Maintenances</h2>
-                <ul class="divide-y rounded-xl border">
+            <section v-if="status.announcements.length" class="mt-10" aria-labelledby="announcements">
+                <h2 id="announcements" class="text-sm font-semibold">Annonces</h2>
+                <ol class="mt-2 divide-y">
                     <li
-                        v-for="item in status.maintenances"
-                        :key="`${item.title}-${item.service}-${item.startsAt}`"
-                        class="flex gap-3 p-3 text-sm"
+                        v-for="item in status.announcements"
+                        :key="`${item.title}-${item.publishedAt}`"
+                        class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
                     >
-                        <span class="mt-1.5 size-2 shrink-0 rounded-full bg-chart-5" aria-hidden="true" />
-                        <div class="min-w-0">
-                            <p class="flex flex-wrap items-center gap-2 font-medium">
-                                {{ item.title }}
-                                <span
-                                    v-if="item.inProgress"
-                                    class="rounded-full border border-chart-5/40 bg-chart-5/10 px-2 py-0.5 text-xs font-medium text-chart-5"
-                                    >En cours</span
-                                >
+                        <time class="text-sm text-muted-foreground tabular-nums">{{
+                            formatInstant(item.publishedAt)
+                        }}</time>
+                        <div>
+                            <p :class="['text-xs font-medium', announcementTones[item.kind]]">
+                                {{ announcementKinds[item.kind] }}
                             </p>
-                            <p class="text-xs text-muted-foreground">
-                                {{ item.service }} : du {{ formatInstant(item.startsAt) }} au
-                                {{ formatInstant(item.endsAt) }}
+                            <h3 class="mt-0.5 font-medium">{{ item.title }}</h3>
+                            <p v-if="item.body" class="mt-1 text-sm whitespace-pre-line text-muted-foreground">
+                                {{ item.body }}
                             </p>
                         </div>
                     </li>
-                </ul>
+                </ol>
             </section>
 
-            <p
-                v-if="!status.groups.length"
-                class="rounded-xl border border-dashed px-6 py-10 text-center text-sm text-muted-foreground"
-            >
+            <section v-if="status.maintenances.length" class="mt-10" aria-labelledby="maintenances">
+                <h2 id="maintenances" class="text-sm font-semibold">Maintenances</h2>
+                <ol class="mt-2 divide-y">
+                    <li
+                        v-for="item in status.maintenances"
+                        :key="`${item.title}-${item.service}-${item.startsAt}`"
+                        class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
+                    >
+                        <time class="text-sm text-muted-foreground tabular-nums">{{
+                            formatInstant(item.startsAt)
+                        }}</time>
+                        <div class="text-sm">
+                            <p class="font-medium">
+                                {{ item.title }}
+                                <span v-if="item.inProgress" class="ml-1 font-normal text-chart-5">en cours</span>
+                            </p>
+                            <p class="text-muted-foreground">
+                                {{ item.service }}, jusqu'au {{ formatInstant(item.endsAt) }}
+                            </p>
+                        </div>
+                    </li>
+                </ol>
+            </section>
+
+            <p v-if="!status.groups.length" class="mt-10 text-sm text-muted-foreground">
                 Aucun service n'est affiché pour le moment.
             </p>
 
             <section
                 v-for="group in status.groups"
                 :key="group.name"
-                class="space-y-3"
+                class="mt-10"
                 :aria-label="group.name || 'Services'"
             >
                 <h2 v-if="group.name" class="text-sm font-semibold">{{ group.name }}</h2>
-                <ul class="divide-y rounded-xl border">
-                    <li v-for="service in group.services" :key="service.name" class="space-y-3 p-4">
+                <ul class="mt-2 divide-y">
+                    <li v-for="service in group.services" :key="service.name" class="space-y-3 py-5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <p class="font-medium">{{ service.name }}</p>
                             <MonitorStateBadge :state="service.state" />
@@ -171,40 +172,40 @@ const overall = computed(() => overallMeta[props.status.overall]);
                 </ul>
             </section>
 
-            <section class="space-y-3" aria-label="Incidents récents">
-                <h2 class="text-sm font-semibold">Incidents des 14 derniers jours</h2>
-                <p v-if="!status.incidents.length" class="text-sm text-muted-foreground">Aucun incident récent.</p>
-                <ul v-else class="divide-y rounded-xl border">
+            <section class="mt-10" aria-labelledby="incidents">
+                <h2 id="incidents" class="text-sm font-semibold">Incidents des 14 derniers jours</h2>
+                <p v-if="!status.incidents.length" class="mt-2 text-sm text-muted-foreground">Aucun incident récent.</p>
+                <ol v-else class="mt-2 divide-y">
                     <li
                         v-for="incident in status.incidents"
                         :key="`${incident.service}-${incident.startedAt}`"
-                        class="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
+                        class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6"
                     >
-                        <span class="flex items-center gap-2 font-medium">
-                            <span
-                                :class="['size-2 rounded-full', incident.endedAt ? 'bg-success' : 'bg-destructive']"
-                                aria-hidden="true"
-                            />
-                            {{ incident.service }}
-                        </span>
-                        <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                            {{ formatInstant(incident.startedAt) }}
-                            <span
-                                v-if="incident.endedAt"
-                                class="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 font-medium text-success"
-                                >Rétabli le {{ formatInstant(incident.endedAt) }}</span
-                            >
-                            <span
-                                v-else
-                                class="rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 font-medium text-destructive"
-                                >En cours</span
-                            >
-                        </span>
+                        <time class="text-sm text-muted-foreground tabular-nums">{{
+                            formatInstant(incident.startedAt)
+                        }}</time>
+                        <div class="text-sm">
+                            <p class="flex items-center gap-2 font-medium">
+                                <span
+                                    :class="[
+                                        'size-2 shrink-0 rounded-full',
+                                        incident.endedAt ? 'bg-success' : 'bg-destructive',
+                                    ]"
+                                    aria-hidden="true"
+                                />
+                                {{ incident.service }}
+                            </p>
+                            <p v-if="incident.endedAt" class="text-muted-foreground">
+                                Interruption de {{ outage(incident.startedAt, incident.endedAt) }}, rétabli le
+                                {{ formatInstant(incident.endedAt) }}
+                            </p>
+                            <p v-else class="text-destructive">Interruption en cours</p>
+                        </div>
                     </li>
-                </ul>
+                </ol>
             </section>
 
-            <footer class="border-t pt-4 text-xs text-muted-foreground">
+            <footer class="mt-12 border-t pt-4 text-xs text-muted-foreground">
                 Mis à jour le {{ formatInstant(status.generatedAt) }}.
             </footer>
         </main>
