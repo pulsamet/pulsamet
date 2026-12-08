@@ -201,7 +201,7 @@ pub async fn latency_buckets(
     bucket_seconds: u32,
 ) -> Result<Vec<Bucket>> {
     let sql =
-        "SELECT toUnixTimestamp64Milli(toStartOfInterval(checked_at, toIntervalSecond({bucket:UInt32}))) AS start_ms,
+        "SELECT toUnixTimestamp64Milli(toDateTime64(toStartOfInterval(checked_at, toIntervalSecond({bucket:UInt32})), 3, 'UTC')) AS start_ms,
             avgIf(latency_ms, outcome = 'up') AS average_latency_ms,
             countIf(outcome = 'up') AS up,
             countIf(outcome = 'down') AS down

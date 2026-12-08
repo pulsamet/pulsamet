@@ -20,7 +20,7 @@ pub async fn visits_per_slot(
 ) -> Result<Vec<SlotVisits>> {
     let rows = client
         .query(
-            "SELECT toUnixTimestamp64Milli(toStartOfInterval(started_at, toIntervalSecond({slot:UInt32}))) AS start_ms,
+            "SELECT toUnixTimestamp64Milli(toDateTime64(toStartOfInterval(started_at, toIntervalSecond({slot:UInt32})), 3, 'UTC')) AS start_ms,
                 count() AS visits
             FROM (
                 SELECT visit_id, min(occurred_at) AS started_at
