@@ -47,19 +47,42 @@ async fn managers_create_monitors_whose_secrets_never_leave_the_server(app: Appl
         .await
         .assert_redirect();
 
-    let monitor = Monitor::first_where(Monitor::name.eq("API publique")).await?.expect("monitor");
+    let monitor = Monitor::first_where(Monitor::name.eq("API publique"))
+        .await?
+        .expect("monitor");
     let secrets = monitor.decrypted_secrets();
-    assert_eq!(secrets.auth, Auth::Bearer { token: "bearer-secret".to_owned() });
-    assert_eq!(secrets.headers.get("X-Api-Key").map(String::as_str), Some("header-secret"));
+    assert_eq!(
+        secrets.auth,
+        Auth::Bearer {
+            token: "bearer-secret".to_owned()
+        }
+    );
+    assert_eq!(
+        secrets.headers.get("X-Api-Key").map(String::as_str),
+        Some("header-secret")
+    );
     assert_eq!(monitor.registered_domain.as_deref(), Some("example.com"));
 
-    let row: String = db::query!("SELECT secrets FROM monitors").select_as::<String>().await?.remove(0);
+    let row: String = db::query!("SELECT secrets FROM monitors")
+        .select_as::<String>()
+        .await?
+        .remove(0);
     assert!(!row.contains("bearer-secret") && !row.contains("header-secret"));
 
-    for path in [format!("/monitors/{}", monitor.id), format!("/monitors/{}/edit", monitor.id), "/monitors".to_owned()] {
+    for path in [
+        format!("/monitors/{}", monitor.id),
+        format!("/monitors/{}/edit", monitor.id),
+        "/monitors".to_owned(),
+    ] {
         let body = app.get(&path).acting_as(&manager).await.assert_ok().text();
-        assert!(!body.contains("bearer-secret") && !body.contains("header-secret"), "{path} leaks a secret");
-        assert!(path.ends_with("/edit") || !body.contains("token=abc"), "{path} leaks a sensitive URL parameter");
+        assert!(
+            !body.contains("bearer-secret") && !body.contains("header-secret"),
+            "{path} leaks a secret"
+        );
+        assert!(
+            path.ends_with("/edit") || !body.contains("token=abc"),
+            "{path} leaks a sensitive URL parameter"
+        );
     }
 
     Ok(())
@@ -69,8 +92,14 @@ async fn managers_create_monitors_whose_secrets_never_leave_the_server(app: Appl
 async fn an_update_without_new_secrets_keeps_the_stored_ones(app: Application) -> laravel::Result<()> {
     let site = site().await?;
     let manager = member(&site, SiteRole::Manager).await?;
-    app.post("/monitors").acting_as(&manager).json(http_monitor(Some(site.id))).await.assert_redirect();
-    let monitor = Monitor::first_where(Monitor::name.eq("API publique")).await?.expect("monitor");
+    app.post("/monitors")
+        .acting_as(&manager)
+        .json(http_monitor(Some(site.id)))
+        .await
+        .assert_redirect();
+    let monitor = Monitor::first_where(Monitor::name.eq("API publique"))
+        .await?
+        .expect("monitor");
 
     let mut changed = http_monitor(Some(site.id));
     changed["name"] = json!("API renommée");
@@ -85,9 +114,20 @@ async fn an_update_without_new_secrets_keeps_the_stored_ones(app: Application) -
     let monitor = Monitor::find_or_fail(monitor.id).await?;
     let secrets = monitor.decrypted_secrets();
     assert_eq!(monitor.name, "API renommée");
-    assert_eq!(secrets.auth, Auth::Bearer { token: "bearer-secret".to_owned() });
-    assert_eq!(secrets.headers.get("X-Api-Key").map(String::as_str), Some("header-secret"));
-    assert_eq!(monitor.config_version, 1, "a rename alone does not restart the sequence");
+    assert_eq!(
+        secrets.auth,
+        Auth::Bearer {
+            token: "bearer-secret".to_owned()
+        }
+    );
+    assert_eq!(
+        secrets.headers.get("X-Api-Key").map(String::as_str),
+        Some("header-secret")
+    );
+    assert_eq!(
+        monitor.config_version, 1,
+        "a rename alone does not restart the sequence"
+    );
 
     Ok(())
 }
@@ -108,13 +148,21 @@ async fn risky_or_unreachable_targets_are_refused(app: Application) -> laravel::
 
     let mut internal = http_monitor(Some(site.id));
     internal["url"] = json!("http://169.254.169.254/latest/meta-data");
-    app.post("/monitors").acting_as(&manager).json(internal).await.assert_invalid(&["url", "auth_mode"]);
+    app.post("/monitors")
+        .acting_as(&manager)
+        .json(internal)
+        .await
+        .assert_invalid(&["url", "auth_mode"]);
 
     let tcp = json!({
         "name": "Base", "site_id": site.id, "type": "tcp", "host": "10.0.0.5", "port": 5432,
         "interval_seconds": 60, "timeout_seconds": 5, "max_retries": 1, "retry_interval_seconds": 15,
     });
-    app.post("/monitors").acting_as(&manager).json(tcp).await.assert_invalid(&["host"]);
+    app.post("/monitors")
+        .acting_as(&manager)
+        .json(tcp)
+        .await
+        .assert_invalid(&["host"]);
     app.assert_database_count("monitors", 0).await;
 
     Ok(())
@@ -130,13 +178,36 @@ async fn rights_follow_the_site_of_the_monitor(app: Application) -> laravel::Res
     update!(monitor { site_id: Some(site.id) }).await?;
     let siteless = Monitor::factory().create().await?;
 
-    app.get(format!("/monitors/{}", monitor.id)).acting_as(&viewer).await.assert_ok();
-    app.get(format!("/monitors/{}/edit", monitor.id)).acting_as(&viewer).await.assert_forbidden();
-    app.post(format!("/monitors/{}/pause", monitor.id)).acting_as(&viewer).await.assert_forbidden();
-    app.get(format!("/monitors/{}", monitor.id)).acting_as(&outsider).await.assert_not_found();
-    app.get(format!("/monitors/{}", siteless.id)).acting_as(&viewer).await.assert_not_found();
-    app.post("/monitors").acting_as(&viewer).json(http_monitor(Some(site.id))).await.assert_forbidden();
-    app.post("/monitors").acting_as(&viewer).json(http_monitor(None)).await.assert_forbidden();
+    app.get(format!("/monitors/{}", monitor.id))
+        .acting_as(&viewer)
+        .await
+        .assert_ok();
+    app.get(format!("/monitors/{}/edit", monitor.id))
+        .acting_as(&viewer)
+        .await
+        .assert_forbidden();
+    app.post(format!("/monitors/{}/pause", monitor.id))
+        .acting_as(&viewer)
+        .await
+        .assert_forbidden();
+    app.get(format!("/monitors/{}", monitor.id))
+        .acting_as(&outsider)
+        .await
+        .assert_not_found();
+    app.get(format!("/monitors/{}", siteless.id))
+        .acting_as(&viewer)
+        .await
+        .assert_not_found();
+    app.post("/monitors")
+        .acting_as(&viewer)
+        .json(http_monitor(Some(site.id)))
+        .await
+        .assert_forbidden();
+    app.post("/monitors")
+        .acting_as(&viewer)
+        .json(http_monitor(None))
+        .await
+        .assert_forbidden();
 
     app.get("/monitors")
         .acting_as(&viewer)
@@ -154,7 +225,11 @@ async fn the_api_needs_a_personal_token_and_hides_secrets(app: Application) -> l
     let mut admin = admin().await?;
 
     app.get("/api/v1/monitors").await.assert_status(401);
-    app.post("/api-token").acting_as(&admin).from("/monitors").await.assert_redirect_back();
+    app.post("/api-token")
+        .acting_as(&admin)
+        .from("/monitors")
+        .await
+        .assert_redirect_back();
     let hint = User::find_or_fail(admin.id).await?.api_token_hint.expect("token hint");
     assert!(hint.starts_with("pmt_"));
     let token = admin.regenerate_api_token().await?;
@@ -170,11 +245,23 @@ async fn the_api_needs_a_personal_token_and_hides_secrets(app: Application) -> l
     let id = created["data"]["status"]["id"].as_str().expect("id").to_owned();
     assert_eq!(created["data"]["config"]["has_auth_secret"], json!(true));
 
-    let body = app.get(format!("/api/v1/monitors/{id}")).token(&token).await.assert_ok().text();
+    let body = app
+        .get(format!("/api/v1/monitors/{id}"))
+        .token(&token)
+        .await
+        .assert_ok()
+        .text();
     assert!(!body.contains("bearer-secret") && !body.contains("header-secret"));
 
-    app.post(format!("/api/v1/monitors/{id}/pause")).token(&token).await.assert_ok().assert_json_path("data.status.displayState", "paused");
-    app.post(format!("/api/v1/monitors/{id}/test")).token(&token).await.assert_status(202);
+    app.post(format!("/api/v1/monitors/{id}/pause"))
+        .token(&token)
+        .await
+        .assert_ok()
+        .assert_json_path("data.status.displayState", "paused");
+    app.post(format!("/api/v1/monitors/{id}/test"))
+        .token(&token)
+        .await
+        .assert_status(202);
     app.get(format!("/api/v1/monitors/{id}/stats?range=24h"))
         .token(&token)
         .await
@@ -185,7 +272,10 @@ async fn the_api_needs_a_personal_token_and_hides_secrets(app: Application) -> l
         .json(json!({ "name": "" }))
         .await
         .assert_status(422);
-    app.delete(format!("/api/v1/monitors/{id}")).token(&token).await.assert_status(204);
+    app.delete(format!("/api/v1/monitors/{id}"))
+        .token(&token)
+        .await
+        .assert_status(204);
     app.assert_database_count("monitors", 0).await;
 
     Ok(())
@@ -198,7 +288,10 @@ async fn webhook_channels_get_a_signing_secret_shown_once(app: Application) -> l
     let manager = member(&site, SiteRole::Manager).await?;
     let channel = json!({ "name": "Astreinte", "type": "webhook", "webhook_url": "https://hooks.example.com/pulsamet", "enabled": true });
 
-    app.get("/monitor-channels").acting_as(&manager).await.assert_forbidden();
+    app.get("/monitor-channels")
+        .acting_as(&manager)
+        .await
+        .assert_forbidden();
     app.post("/monitor-channels")
         .acting_as(&admin)
         .json(channel)
@@ -206,16 +299,27 @@ async fn webhook_channels_get_a_signing_secret_shown_once(app: Application) -> l
         .assert_redirect()
         .assert_session_present("newSigningSecret");
 
-    let stored = NotificationChannel::first_where(NotificationChannel::name.eq("Astreinte")).await?.expect("channel");
+    let stored = NotificationChannel::first_where(NotificationChannel::name.eq("Astreinte"))
+        .await?
+        .expect("channel");
     let secret = stored.settings.signing_secret.clone().expect("secret");
     assert!(secret.starts_with("whsec_"));
     let body = app.get("/monitor-channels").acting_as(&admin).await.assert_ok().text();
     assert!(!body.contains(&secret) && !body.contains("/pulsamet"));
 
     let discord = json!({ "name": "Discord", "type": "discord", "webhook_url": "https://evil.example.com/api/webhooks/1/x", "enabled": true });
-    app.post("/monitor-channels").acting_as(&admin).json(discord).await.assert_invalid(&["webhook_url"]);
-    let private = json!({ "name": "Interne", "type": "webhook", "webhook_url": "https://192.168.1.10/hook", "enabled": true });
-    app.post("/monitor-channels").acting_as(&admin).json(private).await.assert_invalid(&["webhook_url"]);
+    app.post("/monitor-channels")
+        .acting_as(&admin)
+        .json(discord)
+        .await
+        .assert_invalid(&["webhook_url"]);
+    let private =
+        json!({ "name": "Interne", "type": "webhook", "webhook_url": "https://192.168.1.10/hook", "enabled": true });
+    app.post("/monitor-channels")
+        .acting_as(&admin)
+        .json(private)
+        .await
+        .assert_invalid(&["webhook_url"]);
 
     Ok(())
 }
@@ -256,15 +360,26 @@ async fn status_pages_show_only_public_information(app: Application) -> laravel:
         "slug": "etat", "title": "État des services", "published": false,
         "monitors": [{ "monitor_id": monitor.id, "group_name": "Web", "display_name": "Site vitrine" }],
     });
-    app.post("/status-pages").acting_as(&admin).json(page.clone()).await.assert_redirect();
+    app.post("/status-pages")
+        .acting_as(&admin)
+        .json(page.clone())
+        .await
+        .assert_redirect();
 
     app.get("/status/etat").await.assert_not_found();
 
     let mut published = page;
     published["published"] = json!(true);
-    app.put("/status-pages/etat").acting_as(&admin).json(published).await.assert_redirect();
+    app.put("/status-pages/etat")
+        .acting_as(&admin)
+        .json(published)
+        .await
+        .assert_redirect();
     create!(app::models::StatusAnnouncement {
-        status_page_id: StatusPage::first_where(StatusPage::slug.eq("etat")).await?.expect("page").id,
+        status_page_id: StatusPage::first_where(StatusPage::slug.eq("etat"))
+            .await?
+            .expect("page")
+            .id,
         title: "Lenteurs",
         body: "Nous enquêtons.",
         kind: "incident",

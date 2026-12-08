@@ -15,5 +15,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, monitor: Monitor) -
         .get()
         .await?;
 
-    Ok(Json(json!({ "data": incidents.iter().map(incident_json).collect::<Vec<_>>() })))
+    Ok(Json(
+        json!({ "data": incidents.iter().map(incident_json).collect::<Vec<_>>() }),
+    ))
 }

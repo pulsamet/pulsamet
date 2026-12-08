@@ -18,5 +18,7 @@ pub async fn store(
 
     let outcome = notifications::test(&channel, &settings).await;
 
-    Ok(Json(json!({ "data": { "sent": outcome.is_ok(), "error": outcome.err() } })))
+    Ok(Json(
+        json!({ "data": { "sent": outcome.is_ok(), "error": outcome.err() } }),
+    ))
 }

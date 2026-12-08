@@ -157,7 +157,10 @@ pub async fn create(input: MonitorInput, settings: &Monitoring) -> laravel::Resu
 
     let mut monitor = monitor;
     let domain = domains::registered_domain_of(&monitor);
-    update!(monitor { registered_domain: domain }).await?;
+    update!(monitor {
+        registered_domain: domain
+    })
+    .await?;
     monitor.channels().sync(channels).await?;
 
     Ok(monitor)
@@ -166,7 +169,13 @@ pub async fn create(input: MonitorInput, settings: &Monitoring) -> laravel::Resu
 pub async fn update(monitor: &mut Monitor, input: MonitorInput, settings: &Monitoring) -> laravel::Result<()> {
     let draft = draft(&input, Some(monitor), settings)?;
     let channels = channel_ids(&input.channel_ids).await?;
-    let before = (monitor.target(), monitor.interval_seconds, monitor.timeout_ms, monitor.max_retries, monitor.kind);
+    let before = (
+        monitor.target(),
+        monitor.interval_seconds,
+        monitor.timeout_ms,
+        monitor.max_retries,
+        monitor.kind,
+    );
 
     update!(monitor {
         site_id: input.site_id,
@@ -191,10 +200,19 @@ pub async fn update(monitor: &mut Monitor, input: MonitorInput, settings: &Monit
     })
     .await?;
     let domain = domains::registered_domain_of(monitor);
-    update!(monitor { registered_domain: domain }).await?;
+    update!(monitor {
+        registered_domain: domain
+    })
+    .await?;
     monitor.channels().sync(channels).await?;
 
-    let after = (monitor.target(), monitor.interval_seconds, monitor.timeout_ms, monitor.max_retries, monitor.kind);
+    let after = (
+        monitor.target(),
+        monitor.interval_seconds,
+        monitor.timeout_ms,
+        monitor.max_retries,
+        monitor.kind,
+    );
     if before != after {
         scheduler::restart(monitor).await?;
     }
@@ -276,10 +294,15 @@ fn http(
     }
     if let Ok(parsed) = url::Url::parse(&url)
         && let Some(url::Host::Ipv4(_) | url::Host::Ipv6(_)) = parsed.host()
-        && let Some(ip) = parsed.host_str().and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok())
+        && let Some(ip) = parsed
+            .host_str()
+            .and_then(|host| host.trim_matches(['[', ']']).parse::<IpAddr>().ok())
         && !settings.network_policy().permits(ip)
     {
-        errors.add("url", "Cette adresse n'est pas publique ; l'administrateur doit l'autoriser explicitement.");
+        errors.add(
+            "url",
+            "Cette adresse n'est pas publique ; l'administrateur doit l'autoriser explicitement.",
+        );
     }
 
     let auth = auth(input, previous, errors);
@@ -334,7 +357,10 @@ fn http(
     let expected_status = match parse_status_ranges(input.expected_status.as_deref().unwrap_or("200-299")) {
         Some(ranges) => ranges,
         None => {
-            errors.add("expected_status", "Utilisez des codes ou des plages, ex. « 200-299, 301 ».");
+            errors.add(
+                "expected_status",
+                "Utilisez des codes ou des plages, ex. « 200-299, 301 ».",
+            );
             vec![(200, 299)]
         }
     };
@@ -363,7 +389,10 @@ fn http(
         errors.add(field_for(&message), message);
     }
     if url.starts_with("http://") && !matches!(auth, Auth::None) {
-        errors.add("auth_mode", "Des identifiants ne peuvent pas être envoyés sur HTTP non chiffré.");
+        errors.add(
+            "auth_mode",
+            "Des identifiants ne peuvent pas être envoyés sur HTTP non chiffré.",
+        );
     }
 
     draft.url = Some(url);
@@ -466,7 +495,10 @@ fn dns(input: &MonitorInput, settings: &Monitoring, draft: &mut Draft, errors: &
     let resolver = match input.dns_resolver.as_deref().filter(|value| !value.is_empty()) {
         None => None,
         Some(_) if !settings.custom_resolvers => {
-            errors.add("dns_resolver", "Les résolveurs personnalisés sont désactivés sur cette instance.");
+            errors.add(
+                "dns_resolver",
+                "Les résolveurs personnalisés sont désactivés sur cette instance.",
+            );
             None
         }
         Some(value) => match parse_resolver(value) {
@@ -476,7 +508,10 @@ fn dns(input: &MonitorInput, settings: &Monitoring, draft: &mut Draft, errors: &
                 None
             }
             None => {
-                errors.add("dns_resolver", "Indiquez une adresse IP, éventuellement suivie du port.");
+                errors.add(
+                    "dns_resolver",
+                    "Indiquez une adresse IP, éventuellement suivie du port.",
+                );
                 None
             }
         },
@@ -517,7 +552,10 @@ fn host(value: Option<&str>, field: &str, settings: &Monitoring, errors: &mut In
 
     match host.trim_matches(['[', ']']).parse::<IpAddr>() {
         Ok(ip) if !settings.network_policy().permits(ip) => {
-            errors.add(field.to_owned(), "Cette adresse n'est pas publique ; l'administrateur doit l'autoriser explicitement.");
+            errors.add(
+                field.to_owned(),
+                "Cette adresse n'est pas publique ; l'administrateur doit l'autoriser explicitement.",
+            );
             None
         }
         Ok(_) => Some(host.to_owned()),
@@ -561,7 +599,13 @@ pub fn parse_status_ranges(value: &str) -> Option<Vec<(u16, u16)>> {
 pub fn format_status_ranges(ranges: &[(u16, u16)]) -> String {
     ranges
         .iter()
-        .map(|(start, end)| if start == end { start.to_string() } else { format!("{start}-{end}") })
+        .map(|(start, end)| {
+            if start == end {
+                start.to_string()
+            } else {
+                format!("{start}-{end}")
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -583,7 +627,10 @@ fn thresholds(value: Option<&str>, errors: &mut InvalidInput) -> Vec<i64> {
             thresholds
         }
         _ => {
-            errors.add("domain_thresholds", "Indiquez des nombres de jours entre 1 et 365, séparés par des virgules.");
+            errors.add(
+                "domain_thresholds",
+                "Indiquez des nombres de jours entre 1 et 365, séparés par des virgules.",
+            );
             Monitor::DEFAULT_THRESHOLDS.to_vec()
         }
     }

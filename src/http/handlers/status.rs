@@ -29,9 +29,11 @@ pub async fn show(page: StatusPage, clickhouse: Inject<Clickhouse>) -> laravel::
         laravel::abort!(404);
     }
 
-    let status = cache::remember(&super::status_pages::cache_key(&page.slug), CACHE_SECONDS.seconds(), async || {
-        build(&page, &clickhouse).await
-    })
+    let status = cache::remember(
+        &super::status_pages::cache_key(&page.slug),
+        CACHE_SECONDS.seconds(),
+        async || build(&page, &clickhouse).await,
+    )
     .await?;
 
     Ok(inertia::render("Status/Show", props! { status }))
@@ -80,7 +82,12 @@ async fn build(page: &StatusPage, clickhouse: &Clickhouse) -> laravel::Result<Va
             .iter()
             .find(|entry| entry.monitor_id == monitor_id)
             .and_then(|entry| entry.display_name.clone())
-            .or_else(|| monitors.iter().find(|monitor| monitor.id == monitor_id).map(|monitor| monitor.name.clone()))
+            .or_else(|| {
+                monitors
+                    .iter()
+                    .find(|monitor| monitor.id == monitor_id)
+                    .map(|monitor| monitor.name.clone())
+            })
             .unwrap_or_default()
     };
     let incidents: Vec<Value> = MonitorIncident::query()
@@ -152,7 +159,11 @@ fn overall(states: &[String]) -> &'static str {
     if states.is_empty() {
         "unknown"
     } else if any("down") {
-        if states.iter().all(|state| state == "down") { "major_outage" } else { "partial_outage" }
+        if states.iter().all(|state| state == "down") {
+            "major_outage"
+        } else {
+            "partial_outage"
+        }
     } else if any("suspect") {
         "degraded"
     } else if any("maintenance") {

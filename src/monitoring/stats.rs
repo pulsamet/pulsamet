@@ -93,8 +93,10 @@ pub async fn summary(clickhouse: &Clickhouse, monitor: &Monitor, window: &Window
     let client = clickhouse.client();
     let period = window.period(monitor);
     let kind = monitor.kind.as_str();
-    let (counts, latencies) =
-        tokio::try_join!(store::counts(client, &period, kind), store::latencies(client, &period, kind))?;
+    let (counts, latencies) = tokio::try_join!(
+        store::counts(client, &period, kind),
+        store::latencies(client, &period, kind)
+    )?;
 
     let observed_from = window.from.max(monitor.created_at);
     let expected = (millis(window.to) - millis(observed_from)).max(0) / (i64::from(monitor.interval_seconds) * 1000);
@@ -119,8 +121,19 @@ pub async fn summary(clickhouse: &Clickhouse, monitor: &Monitor, window: &Window
     }))
 }
 
-pub async fn daily(clickhouse: &Clickhouse, monitor: &Monitor, window: &Window, timezone: &str) -> laravel::Result<Value> {
-    let days = store::days(clickhouse.client(), &window.period(monitor), monitor.kind.as_str(), timezone).await?;
+pub async fn daily(
+    clickhouse: &Clickhouse,
+    monitor: &Monitor,
+    window: &Window,
+    timezone: &str,
+) -> laravel::Result<Value> {
+    let days = store::days(
+        clickhouse.client(),
+        &window.period(monitor),
+        monitor.kind.as_str(),
+        timezone,
+    )
+    .await?;
 
     Ok(days
         .into_iter()
@@ -147,10 +160,19 @@ fn day_status(up: u64, down: u64) -> &'static str {
     }
 }
 
-pub async fn latency_series(clickhouse: &Clickhouse, monitor: &Monitor, range: Range, window: &Window) -> laravel::Result<Value> {
-    let buckets =
-        store::latency_buckets(clickhouse.client(), &window.period(monitor), monitor.kind.as_str(), range.bucket_seconds())
-            .await?;
+pub async fn latency_series(
+    clickhouse: &Clickhouse,
+    monitor: &Monitor,
+    range: Range,
+    window: &Window,
+) -> laravel::Result<Value> {
+    let buckets = store::latency_buckets(
+        clickhouse.client(),
+        &window.period(monitor),
+        monitor.kind.as_str(),
+        range.bucket_seconds(),
+    )
+    .await?;
 
     Ok(buckets
         .into_iter()
@@ -177,10 +199,7 @@ pub async fn incident_intervals(monitor: &Monitor, window: &Window) -> laravel::
     let intervals: Vec<Interval> = incidents
         .iter()
         .filter_map(|incident| {
-            let interval = Interval::new(
-                millis(incident.first_failure_at),
-                incident.ended_at.map_or(end, millis),
-            );
+            let interval = Interval::new(millis(incident.first_failure_at), incident.ended_at.map_or(end, millis));
             interval.intersect(window.interval())
         })
         .collect();

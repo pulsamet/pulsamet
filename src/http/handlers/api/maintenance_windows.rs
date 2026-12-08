@@ -10,14 +10,21 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let mut data = Vec::new();
-    for window in MaintenanceWindow::query().order_by(MaintenanceWindow::title).get().await? {
+    for window in MaintenanceWindow::query()
+        .order_by(MaintenanceWindow::title)
+        .get()
+        .await?
+    {
         data.push(window_json(&window).await?);
     }
 
     Ok(Json(json!({ "data": data })))
 }
 
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<MaintenanceInput>) -> laravel::Result<Created<Value>> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<MaintenanceInput>,
+) -> laravel::Result<Created<Value>> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let window = maintenance_windows::save(&input, None).await?;
@@ -44,7 +51,10 @@ pub async fn update(
     Ok(Json(json!({ "data": window_json(&window).await? })))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, window: MaintenanceWindow) -> laravel::Result<NoContent> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    window: MaintenanceWindow,
+) -> laravel::Result<NoContent> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     window.delete().await?;

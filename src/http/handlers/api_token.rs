@@ -9,9 +9,10 @@ pub const NEW_TOKEN: &str = "newApiToken";
 pub async fn store(Authenticated(mut user): Authenticated<User>) -> laravel::Result<Redirect> {
     let token = user.regenerate_api_token().await?;
 
-    Ok(Redirect::back()
-        .with(NEW_TOKEN, token)
-        .with("status", "Un nouveau jeton d'API a été généré ; l'ancien ne fonctionne plus."))
+    Ok(Redirect::back().with(NEW_TOKEN, token).with(
+        "status",
+        "Un nouveau jeton d'API a été généré ; l'ancien ne fonctionne plus.",
+    ))
 }
 
 pub async fn destroy(Authenticated(mut user): Authenticated<User>) -> laravel::Result<Redirect> {

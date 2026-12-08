@@ -300,14 +300,26 @@ async fn administrators_import_a_backup_over_http(app: Application) -> laravel::
     let upload = || Attachment::from_path("crates/kuma/tests/fixtures/kuma-1.23-export.json");
 
     app.get("/monitor-imports").acting_as(&member).await.assert_forbidden();
-    app.post("/monitor-imports").acting_as(&member).attach("backup", upload()).await.assert_forbidden();
-    app.post("/monitor-imports").acting_as(&admin).attach("backup", upload()).await.assert_redirect();
+    app.post("/monitor-imports")
+        .acting_as(&member)
+        .attach("backup", upload())
+        .await
+        .assert_forbidden();
+    app.post("/monitor-imports")
+        .acting_as(&admin)
+        .attach("backup", upload())
+        .await
+        .assert_redirect();
     let batch = ImportBatch::query().first().await?.expect("batch");
     assert_eq!(batch.status, status::ANALYSED);
 
     let selection = everything(&batch, false);
     let confirmation = format!("/monitor-imports/{}/confirmation", batch.id);
-    app.post(&confirmation).acting_as(&member).json(json!({})).await.assert_forbidden();
+    app.post(&confirmation)
+        .acting_as(&member)
+        .json(json!({}))
+        .await
+        .assert_forbidden();
     app.post(&confirmation)
         .acting_as(&admin)
         .json(json!({ "monitors": selection.monitors, "channels": [], "maintenances": [], "status_pages": [] }))
@@ -315,12 +327,24 @@ async fn administrators_import_a_backup_over_http(app: Application) -> laravel::
         .assert_redirect();
     assert!(Monitor::query().count().await? > 0);
     assert!(Monitor::query().get().await?.iter().all(|monitor| !monitor.enabled));
-    assert_eq!(NotificationChannel::query().count().await?, 0, "only the selection is imported");
+    assert_eq!(
+        NotificationChannel::query().count().await?,
+        0,
+        "only the selection is imported"
+    );
 
-    let report = app.get(format!("/monitor-imports/{}/report", batch.id)).acting_as(&admin).await.assert_ok().text();
+    let report = app
+        .get(format!("/monitor-imports/{}/report", batch.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .text();
     assert!(SECRETS.iter().all(|secret| !report.contains(secret)));
 
-    app.post(format!("/monitor-imports/{}/rollback", batch.id)).acting_as(&admin).await.assert_redirect();
+    app.post(format!("/monitor-imports/{}/rollback", batch.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
     assert_eq!(Monitor::query().count().await?, 0);
 
     Ok(())

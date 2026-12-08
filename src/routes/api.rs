@@ -43,7 +43,10 @@ pub fn routes(route: &mut Router) {
             route.get("/v1/monitors/{monitor}/stats", monitors::stats::show);
             route.get("/v1/monitors/{monitor}/checks", monitors::checks::index);
             route.get("/v1/monitors/{monitor}/incidents", monitors::incidents::index);
-            route.get("/v1/monitors/{monitor}/incidents/{incident}/impact", monitors::impact::show);
+            route.get(
+                "/v1/monitors/{monitor}/incidents/{incident}/impact",
+                monitors::impact::show,
+            );
 
             route.get("/v1/status-pages", status_pages::index);
             route.post("/v1/status-pages", status_pages::store);
@@ -53,22 +56,49 @@ pub fn routes(route: &mut Router) {
 
             route.get("/v1/maintenance-windows", maintenance_windows::index);
             route.post("/v1/maintenance-windows", maintenance_windows::store);
-            route.get("/v1/maintenance-windows/{maintenance_window}", maintenance_windows::show);
-            route.put("/v1/maintenance-windows/{maintenance_window}", maintenance_windows::update);
-            route.delete("/v1/maintenance-windows/{maintenance_window}", maintenance_windows::destroy);
+            route.get(
+                "/v1/maintenance-windows/{maintenance_window}",
+                maintenance_windows::show,
+            );
+            route.put(
+                "/v1/maintenance-windows/{maintenance_window}",
+                maintenance_windows::update,
+            );
+            route.delete(
+                "/v1/maintenance-windows/{maintenance_window}",
+                maintenance_windows::destroy,
+            );
 
             route.get("/v1/monitor-notification-channels", channels::index);
             route.post("/v1/monitor-notification-channels", channels::store);
-            route.get("/v1/monitor-notification-channels/{notification_channel}", channels::show);
-            route.put("/v1/monitor-notification-channels/{notification_channel}", channels::update);
-            route.delete("/v1/monitor-notification-channels/{notification_channel}", channels::destroy);
-            route.post("/v1/monitor-notification-channels/{notification_channel}/test", channels::test::store);
+            route.get(
+                "/v1/monitor-notification-channels/{notification_channel}",
+                channels::show,
+            );
+            route.put(
+                "/v1/monitor-notification-channels/{notification_channel}",
+                channels::update,
+            );
+            route.delete(
+                "/v1/monitor-notification-channels/{notification_channel}",
+                channels::destroy,
+            );
+            route.post(
+                "/v1/monitor-notification-channels/{notification_channel}/test",
+                channels::test::store,
+            );
 
             route
                 .post("/v1/monitor-imports", monitor_imports::store)
                 .middleware(LimitUploads::megabytes(64));
             route.get("/v1/monitor-imports/{import_batch}", monitor_imports::show);
-            route.post("/v1/monitor-imports/{import_batch}/confirm", monitor_imports::confirmation::store);
-            route.post("/v1/monitor-imports/{import_batch}/rollback", monitor_imports::rollback::store);
+            route.post(
+                "/v1/monitor-imports/{import_batch}/confirm",
+                monitor_imports::confirmation::store,
+            );
+            route.post(
+                "/v1/monitor-imports/{import_batch}/rollback",
+                monitor_imports::rollback::store,
+            );
         });
 }

@@ -1,8 +1,8 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
 use laravel::str::Uuid;
 use serde::Deserialize;
-use laravel::rate_limit::{self, Limit};
 use serde_json::{Value, json};
 
 use crate::models::{JobKind, JobStatus, Monitor, MonitorJob, MonitorPolicy, User};
@@ -18,7 +18,11 @@ pub async fn store(Authenticated(user): Authenticated<User>, monitor: Monitor) -
 }
 
 pub async fn queue(user: &User, monitor: &Monitor) -> laravel::Result<MonitorJob> {
-    rate_limit::attempt(&format!("monitor-test:{}:{}", monitor.id, user.id), Limit::per_minute(6)).await??;
+    rate_limit::attempt(
+        &format!("monitor-test:{}:{}", monitor.id, user.id),
+        Limit::per_minute(6),
+    )
+    .await??;
 
     scheduler::queue_manual_test(monitor, user).await
 }

@@ -20,7 +20,10 @@ pub mod resume;
 pub mod stats;
 pub mod test;
 
-pub async fn index(Authenticated(user): Authenticated<User>, clickhouse: Inject<Clickhouse>) -> laravel::Result<Json<Value>> {
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    clickhouse: Inject<Clickhouse>,
+) -> laravel::Result<Json<Value>> {
     let monitors = Monitor::visible_to(&user).await?;
     let availability = availabilities(&clickhouse, &monitors).await?;
 

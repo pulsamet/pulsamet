@@ -15,7 +15,10 @@ pub async fn store(
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     if !imports::rollback(&mut batch, &clickhouse).await? {
-        return Ok((StatusCode::CONFLICT, Json(json!({ "message": "Cet import n'est pas annulable." }))));
+        return Ok((
+            StatusCode::CONFLICT,
+            Json(json!({ "message": "Cet import n'est pas annulable." })),
+        ));
     }
 
     Ok((StatusCode::OK, Json(json!({ "data": super::detail(&batch).await? }))))

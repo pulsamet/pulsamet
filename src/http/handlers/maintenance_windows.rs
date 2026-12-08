@@ -68,7 +68,10 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     ))
 }
 
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<MaintenanceInput>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<MaintenanceInput>,
+) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     save(&input, None).await?;
@@ -232,7 +235,10 @@ pub async fn window_json(window: &MaintenanceWindow) -> laravel::Result<Value> {
             .await?;
     let now = now();
     let upcoming = maintenance::intervals(window, now, now + (24 * 14).hours());
-    let in_progress = window.active && upcoming.first().is_some_and(|interval| interval.start <= now.as_millisecond());
+    let in_progress = window.active
+        && upcoming
+            .first()
+            .is_some_and(|interval| interval.start <= now.as_millisecond());
 
     Ok(json!({
         "id": window.id,

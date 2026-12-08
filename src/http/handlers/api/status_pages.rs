@@ -17,7 +17,10 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     Ok(Json(json!({ "data": data })))
 }
 
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<StatusPageInput>) -> laravel::Result<Created<Value>> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<StatusPageInput>,
+) -> laravel::Result<Created<Value>> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let page = status_pages::save(&input, None).await?;
@@ -31,7 +34,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, page: StatusPage) ->
     Ok(Json(json!({ "data": page_json(&page).await? })))
 }
 
-pub async fn update(Authenticated(user): Authenticated<User>, page: StatusPage, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    page: StatusPage,
+    request: Request,
+) -> laravel::Result<Json<Value>> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let input: StatusPageInput = request.validate().await?;

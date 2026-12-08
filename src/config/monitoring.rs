@@ -33,9 +33,7 @@ pub struct Monitoring {
 impl Monitoring {
     pub fn network_policy(&self) -> NetworkPolicy {
         NetworkPolicy {
-            allowed_networks: list(&self.allowed_networks)
-                .filter_map(parse_network)
-                .collect(),
+            allowed_networks: list(&self.allowed_networks).filter_map(parse_network).collect(),
             allowed_ports: list(&self.allowed_ports).filter_map(|port| port.parse().ok()).collect(),
         }
     }

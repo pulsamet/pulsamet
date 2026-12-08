@@ -23,7 +23,11 @@ const REFERENCE_WEEKS: i64 = 4;
 /// Au-delà, la comparaison hebdomadaire perd son sens.
 const MAX_DURATION_MS: i64 = 14 * 24 * 3600 * 1000;
 
-pub async fn for_incident(clickhouse: &Clickhouse, monitor: &Monitor, incident: &MonitorIncident) -> laravel::Result<Value> {
+pub async fn for_incident(
+    clickhouse: &Clickhouse,
+    monitor: &Monitor,
+    incident: &MonitorIncident,
+) -> laravel::Result<Value> {
     let Some(site_id) = monitor.site_id else {
         return Ok(unavailable("Ce moniteur n'est associé à aucun site Analytics."));
     };
@@ -105,7 +109,9 @@ fn shift_weeks(at_ms: i64, weeks: i64, tz: &TimeZone) -> i64 {
     from_millis(at_ms)
         .to_zoned_datetime(tz.clone())
         .checked_sub((weeks * 7).days())
-        .map_or(at_ms - weeks * 7 * 24 * 3600 * 1000, |zoned| zoned.timestamp().as_millisecond())
+        .map_or(at_ms - weeks * 7 * 24 * 3600 * 1000, |zoned| {
+            zoned.timestamp().as_millisecond()
+        })
 }
 
 /// Incidents de tous les moniteurs du site, fusionnés.

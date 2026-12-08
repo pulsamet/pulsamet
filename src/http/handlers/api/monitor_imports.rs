@@ -12,7 +12,10 @@ pub mod confirmation;
 pub mod rollback;
 
 /// Analyse une sauvegarde Uptime Kuma sans rien créer ; la confirmation se fait ensuite.
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<UploadInput>) -> laravel::Result<Created<Value>> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<UploadInput>,
+) -> laravel::Result<Created<Value>> {
     let batch = imports::analyse(input.backup.path(), input.backup.client_name(), &user).await?;
     if batch.status == status::FAILED {
         let mut errors = InvalidInput::new();

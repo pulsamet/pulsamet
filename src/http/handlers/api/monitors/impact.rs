@@ -16,5 +16,7 @@ pub async fn show(
     user.authorize(MonitorPolicy::view, &monitor).await?;
     let incident = impact::find(&monitor, params.incident).await?;
 
-    Ok(Json(json!({ "data": crate::monitoring::impact::for_incident(&clickhouse, &monitor, &incident).await? })))
+    Ok(Json(
+        json!({ "data": crate::monitoring::impact::for_incident(&clickhouse, &monitor, &incident).await? }),
+    ))
 }

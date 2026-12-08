@@ -124,7 +124,10 @@ pub async fn store(
 
     let monitor = form::create(input, &settings).await?;
 
-    Ok(redirect!(show, &monitor).with("status", "Le moniteur a été créé ; son premier contrôle arrive dans moins d'un intervalle."))
+    Ok(redirect!(show, &monitor).with(
+        "status",
+        "Le moniteur a été créé ; son premier contrôle arrive dans moins d'un intervalle.",
+    ))
 }
 
 pub async fn show(
@@ -250,7 +253,12 @@ pub async fn availabilities(
     let to = now();
     let (day, month) = tokio::try_join!(
         store::counts_by_monitor(clickhouse.client(), &ids, to_offset(to - 24.hours()), to_offset(to)),
-        store::counts_by_monitor(clickhouse.client(), &ids, to_offset(to - (24 * 30).hours()), to_offset(to)),
+        store::counts_by_monitor(
+            clickhouse.client(),
+            &ids,
+            to_offset(to - (24 * 30).hours()),
+            to_offset(to)
+        ),
     )?;
     let lookup = |rows: &[store::MonitorCounts], monitor: &Monitor| {
         rows.iter()
@@ -339,7 +347,11 @@ async fn certificate(monitor: &Monitor) -> laravel::Result<Option<Value>> {
 }
 
 async fn domain(monitor: &Monitor) -> laravel::Result<Option<Value>> {
-    let Some(domain) = monitor.registered_domain.as_deref().filter(|_| monitor.domain_check_enabled) else {
+    let Some(domain) = monitor
+        .registered_domain
+        .as_deref()
+        .filter(|_| monitor.domain_check_enabled)
+    else {
         return Ok(None);
     };
     let state = MonitorDomainState::first_where(MonitorDomainState::domain.eq(domain)).await?;
@@ -357,7 +369,9 @@ async fn domain(monitor: &Monitor) -> laravel::Result<Option<Value>> {
 
 async fn timezone(monitor: &Monitor) -> laravel::Result<String> {
     Ok(match monitor.site_id {
-        Some(id) => Site::find(id).await?.map_or_else(|| "UTC".to_owned(), |site| site.timezone),
+        Some(id) => Site::find(id)
+            .await?
+            .map_or_else(|| "UTC".to_owned(), |site| site.timezone),
         None => "UTC".to_owned(),
     })
 }

@@ -87,7 +87,10 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
     ))
 }
 
-pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<StatusPageInput>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<StatusPageInput>,
+) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let page = save(&input, None).await?;
@@ -287,5 +290,9 @@ pub fn announcement_json(announcement: &StatusAnnouncement) -> Value {
 }
 
 fn blank_to_none(value: &Option<String>) -> Option<String> {
-    value.as_deref().map(str::trim).filter(|value| !value.is_empty()).map(str::to_owned)
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
 }
