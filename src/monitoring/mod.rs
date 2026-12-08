@@ -94,6 +94,7 @@ pub async fn notify(settings: Section<Monitoring>) -> laravel::Result<()> {
 /// Tâche planifiée : supprime l'historique au-delà de la rétention configurée.
 pub async fn purge(clickhouse: Inject<Clickhouse>, settings: Section<Monitoring>) -> laravel::Result<()> {
     export::prune_jobs().await?;
+    imports::purge_expired().await?;
     if settings.retention_days == 0 {
         return Ok(());
     }

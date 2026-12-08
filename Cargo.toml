@@ -28,6 +28,7 @@ uuid = { version = "1", features = ["serde", "v4"] }
 [dependencies]
 pulsamet-analytics = { path = "crates/analytics" }
 pulsamet-collector = { path = "crates/collector" }
+pulsamet-kuma = { path = "crates/kuma" }
 pulsamet-monitoring = { path = "crates/monitoring" }
 laravel-rust = { version = "0.2", features = ["database-postgres"] }
 mimalloc = "0.1"
@@ -63,6 +64,9 @@ debug = false
 strip = true
 lto = "thin"
 codegen-units = 1
+
+[dev-dependencies]
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio"] }
 
 [build-dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
