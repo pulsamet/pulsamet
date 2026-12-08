@@ -89,24 +89,53 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
 
 pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<StatusPageInput>) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
-    ensure_unique_slug(&input.slug, None).await?;
+
+    let page = save(&input, None).await?;
+
+    Ok(redirect!(edit, &page).with("status", "La page de statut a été créée."))
+}
+
+pub async fn save(input: &StatusPageInput, page: Option<StatusPage>) -> laravel::Result<StatusPage> {
+    ensure_unique_slug(&input.slug, page.as_ref().map(|page| page.id)).await?;
+    let previous_slug = page.as_ref().map(|page| page.slug.clone());
+    let description = blank_to_none(&input.description);
+    let logo_url = blank_to_none(&input.logo_url);
 
     let page = db::transaction(async |_| {
-        let page = create!(StatusPage {
-            slug: &input.slug,
-            title: &input.title,
-            description: blank_to_none(&input.description),
-            logo_url: blank_to_none(&input.logo_url),
-            published: input.published,
-        })
-        .await?;
+        let page = match page {
+            Some(mut page) => {
+                update!(page {
+                    slug: &input.slug,
+                    title: &input.title,
+                    description,
+                    logo_url,
+                    published: input.published,
+                })
+                .await?;
+                page
+            }
+            None => {
+                create!(StatusPage {
+                    slug: &input.slug,
+                    title: &input.title,
+                    description,
+                    logo_url,
+                    published: input.published,
+                })
+                .await?
+            }
+        };
         sync_monitors(page.id, &input.monitors).await?;
 
         Ok(page)
     })
     .await?;
+    if let Some(slug) = previous_slug {
+        forget(&slug).await?;
+    }
+    forget(&page.slug).await?;
 
-    Ok(redirect!(edit, &page).with("status", "La page de statut a été créée."))
+    Ok(page)
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>, page: StatusPage) -> laravel::Result<Redirect> {
@@ -118,13 +147,6 @@ pub async fn show(Authenticated(user): Authenticated<User>, page: StatusPage) ->
 pub async fn edit(Authenticated(user): Authenticated<User>, page: StatusPage) -> laravel::Result<Page> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
-    let page_id = page.id;
-    let rows: Vec<PageMonitorRow> = db::query!(
-        "SELECT monitor_id, group_name, display_name FROM status_page_monitors
-        WHERE status_page_id = {page_id} ORDER BY position"
-    )
-    .select_as()
-    .await?;
     let announcements: Vec<Value> = StatusAnnouncement::query()
         .filter(StatusAnnouncement::status_page_id.eq(page.id))
         .order_by(StatusAnnouncement::published_at.desc())
@@ -137,49 +159,47 @@ pub async fn edit(Authenticated(user): Authenticated<User>, page: StatusPage) ->
     Ok(inertia::render(
         "Monitoring/StatusPages/Form",
         props! {
-            page => json!({
-                "id": page.id,
-                "slug": page.slug,
-                "title": page.title,
-                "description": page.description,
-                "logo_url": page.logo_url,
-                "published": page.published,
-                "monitors": rows.iter().map(|row| json!({
-                    "monitor_id": row.monitor_id,
-                    "group_name": row.group_name,
-                    "display_name": row.display_name,
-                })).collect::<Vec<_>>(),
-            }),
+            page => page_json(&page).await?,
             monitors => monitor_options().await?,
             announcements,
         },
     ))
 }
 
+pub async fn page_json(page: &StatusPage) -> laravel::Result<Value> {
+    let page_id = page.id;
+    let rows: Vec<PageMonitorRow> = db::query!(
+        "SELECT monitor_id, group_name, display_name FROM status_page_monitors
+        WHERE status_page_id = {page_id} ORDER BY position"
+    )
+    .select_as()
+    .await?;
+
+    Ok(json!({
+        "id": page.id,
+        "slug": page.slug,
+        "title": page.title,
+        "description": page.description,
+        "logo_url": page.logo_url,
+        "published": page.published,
+        "url": format!("/status/{}", page.slug),
+        "monitors": rows.iter().map(|row| json!({
+            "monitor_id": row.monitor_id,
+            "group_name": row.group_name,
+            "display_name": row.display_name,
+        })).collect::<Vec<_>>(),
+    }))
+}
+
 pub async fn update(
     Authenticated(user): Authenticated<User>,
-    mut page: StatusPage,
+    page: StatusPage,
     request: Request,
 ) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let input: StatusPageInput = request.validate().await?;
-    ensure_unique_slug(&input.slug, Some(page.id)).await?;
-    let previous_slug = page.slug.clone();
-    db::transaction(async |_| {
-        update!(page {
-            slug: &input.slug,
-            title: &input.title,
-            description: blank_to_none(&input.description),
-            logo_url: blank_to_none(&input.logo_url),
-            published: input.published,
-        })
-        .await?;
-        sync_monitors(page.id, &input.monitors).await
-    })
-    .await?;
-    forget(&previous_slug).await?;
-    forget(&page.slug).await?;
+    let page = save(&input, Some(page)).await?;
 
     Ok(redirect!(edit, &page).with("status", "La page de statut a été enregistrée."))
 }

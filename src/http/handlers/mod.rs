@@ -1,3 +1,5 @@
+pub mod api;
+pub mod api_token;
 pub mod backups;
 pub mod changelog;
 pub mod collected_events;
@@ -5,6 +7,7 @@ pub mod documentation;
 pub mod invitations;
 pub mod maintenance_windows;
 pub mod monitor_channels;
+pub mod monitor_imports;
 pub mod monitors;
 pub mod password_reset_links;
 pub mod password_resets;

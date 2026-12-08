@@ -27,10 +27,14 @@ pub mod tests;
 #[laravel::query]
 pub struct ShowQuery {
     #[default]
-    range: Range,
+    pub range: Range,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>, clickhouse: Inject<Clickhouse>) -> laravel::Result<Page> {
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    clickhouse: Inject<Clickhouse>,
+    request: Request,
+) -> laravel::Result<Page> {
     let monitors = Monitor::visible_to(&user).await?;
     let sites = user.visible_sites().await?;
     let availability = availabilities(&clickhouse, &monitors).await?;
@@ -58,6 +62,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, clickhouse: Inject<
             openIncidents => open_incidents,
             canCreate => user.is_admin || sites.iter().any(|site| site["canManage"] == true),
             isAdmin => user.is_admin,
+            apiToken => user.api_token_hint.as_ref().map(|hint| json!({ "hint": hint })),
+            newApiToken => request.session().ok().and_then(|session| session.get::<String>(crate::http::handlers::api_token::NEW_TOKEN)),
         },
     ))
 }

@@ -15,6 +15,12 @@ pub struct ChecksQuery {
     page: Option<u64>,
 }
 
+impl ChecksQuery {
+    pub fn page(&self) -> u64 {
+        self.page.unwrap_or(1).clamp(1, 10_000)
+    }
+}
+
 /// Historique paginé des contrôles, du plus récent au plus ancien.
 pub async fn index(
     Authenticated(user): Authenticated<User>,
@@ -24,7 +30,7 @@ pub async fn index(
 ) -> laravel::Result<Json<Value>> {
     user.authorize(MonitorPolicy::view, &monitor).await?;
 
-    Ok(Json(page(&clickhouse, &monitor, query.page.unwrap_or(1)).await?))
+    Ok(Json(page(&clickhouse, &monitor, query.page()).await?))
 }
 
 pub async fn page(clickhouse: &Clickhouse, monitor: &Monitor, page: u64) -> laravel::Result<Value> {

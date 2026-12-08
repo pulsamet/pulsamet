@@ -11,7 +11,7 @@ use crate::services::clickhouse::Clickhouse;
 
 #[derive(Deserialize)]
 pub struct IncidentParams {
-    incident: Uuid,
+    pub incident: Uuid,
 }
 
 /// Visites potentiellement perdues pendant un incident, d'après l'historique Analytics du site.

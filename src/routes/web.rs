@@ -1,10 +1,10 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::{Throttle, ValidateSignature};
+use laravel::http::middleware::{LimitUploads, Throttle, ValidateSignature};
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
-    backups, changelog, documentation, invitations, maintenance_windows, monitor_channels, monitors, status,
+    api_token, backups, changelog, documentation, invitations, maintenance_windows, monitor_channels, monitor_imports, monitors, status,
     status_pages, password_reset_links, password_resets, registrations, sessions,
     setup, sites, usage, users,
 };
@@ -53,30 +53,40 @@ pub fn routes(route: &mut Router) {
         route.get("/monitors/{monitor}/tests/{test}", monitors::tests::show);
         route.get("/monitors/{monitor}/incidents/{incident}/impact", monitors::impact::show);
 
+        route.post("/api-token", api_token::store);
+        route.delete("/api-token", api_token::destroy);
         route.get("/monitor-channels", monitor_channels::index);
         route.post("/monitor-channels", monitor_channels::store);
-        route.put("/monitor-channels/{channel}", monitor_channels::update);
-        route.delete("/monitor-channels/{channel}", monitor_channels::destroy);
-        route.post("/monitor-channels/{channel}/test", monitor_channels::test::store);
+        route.put("/monitor-channels/{notification_channel}", monitor_channels::update);
+        route.delete("/monitor-channels/{notification_channel}", monitor_channels::destroy);
+        route.post("/monitor-channels/{notification_channel}/test", monitor_channels::test::store);
         route.get("/maintenance-windows", maintenance_windows::index);
         route.post("/maintenance-windows", maintenance_windows::store);
-        route.put("/maintenance-windows/{window}", maintenance_windows::update);
-        route.delete("/maintenance-windows/{window}", maintenance_windows::destroy);
+        route.put("/maintenance-windows/{maintenance_window}", maintenance_windows::update);
+        route.delete("/maintenance-windows/{maintenance_window}", maintenance_windows::destroy);
+        route.get("/monitor-imports", monitor_imports::index);
+        route
+            .post("/monitor-imports", monitor_imports::store)
+            .middleware(LimitUploads::megabytes(64));
+        route.get("/monitor-imports/{import_batch}", monitor_imports::show);
+        route.post("/monitor-imports/{import_batch}/confirmation", monitor_imports::confirmation::store);
+        route.post("/monitor-imports/{import_batch}/rollback", monitor_imports::rollback::store);
+        route.get("/monitor-imports/{import_batch}/report", monitor_imports::report::show);
         route.get("/status-pages", status_pages::index);
         route.get("/status-pages/create", status_pages::create);
         route.post("/status-pages", status_pages::store);
-        route.get("/status-pages/{page}", status_pages::show);
-        route.get("/status-pages/{page}/edit", status_pages::edit);
-        route.put("/status-pages/{page}", status_pages::update);
-        route.delete("/status-pages/{page}", status_pages::destroy);
-        route.post("/status-pages/{page}/announcements", status_pages::announcements::store);
-        route.put("/status-pages/{page}/announcements/{announcement}", status_pages::announcements::update);
-        route.delete("/status-pages/{page}/announcements/{announcement}", status_pages::announcements::destroy);
+        route.get("/status-pages/{status_page}", status_pages::show);
+        route.get("/status-pages/{status_page}/edit", status_pages::edit);
+        route.put("/status-pages/{status_page}", status_pages::update);
+        route.delete("/status-pages/{status_page}", status_pages::destroy);
+        route.post("/status-pages/{status_page}/announcements", status_pages::announcements::store);
+        route.put("/status-pages/{status_page}/announcements/{announcement}", status_pages::announcements::update);
+        route.delete("/status-pages/{status_page}/announcements/{announcement}", status_pages::announcements::destroy);
 
         route.get("/usage", usage::show);
         route.get("/changelog", changelog::show);
         route.get("/docs", documentation::index);
-        route.get("/docs/{page}", documentation::show);
+        route.get("/docs/{status_page}", documentation::show);
         route.get("/backups", backups::index);
         route.post("/backups", backups::store);
         route.put("/backups/schedule", backups::schedule::update);
@@ -97,7 +107,7 @@ pub fn routes(route: &mut Router) {
     });
 
     route
-        .get("/status/{page}", status::show)
+        .get("/status/{status_page}", status::show)
         .middleware(Throttle::per_minute(120).bucket("status-page"));
 
     route.fallback(async || laravel::abort(404));

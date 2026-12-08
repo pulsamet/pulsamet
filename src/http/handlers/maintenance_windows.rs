@@ -71,50 +71,64 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<MaintenanceInput>) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
-    let schedule = schedule(&input).await?;
-    let window = create!(MaintenanceWindow {
-        title: &input.title,
-        reason: input.reason.as_deref().filter(|reason| !reason.is_empty()),
-        kind: &input.kind,
-        timezone: &input.timezone,
-        starts_at: schedule.starts_at,
-        ends_at: schedule.ends_at,
-        weekdays: Json(schedule.weekdays.clone()),
-        start_time: schedule.start_time.clone(),
-        end_time: schedule.end_time.clone(),
-        active: input.active,
-    })
-    .await?;
-    sync_targets(window.id, &schedule.monitor_ids).await?;
+    save(&input, None).await?;
 
     Ok(redirect!(index).with("status", "La fenêtre de maintenance a été créée."))
 }
 
 pub async fn update(
     Authenticated(user): Authenticated<User>,
-    mut window: MaintenanceWindow,
+    window: MaintenanceWindow,
     request: Request,
 ) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let input: MaintenanceInput = request.validate().await?;
-    let schedule = schedule(&input).await?;
-    update!(window {
-        title: &input.title,
-        reason: input.reason.as_deref().filter(|reason| !reason.is_empty()),
-        kind: &input.kind,
-        timezone: &input.timezone,
-        starts_at: schedule.starts_at,
-        ends_at: schedule.ends_at,
-        weekdays: Json(schedule.weekdays.clone()),
-        start_time: schedule.start_time.clone(),
-        end_time: schedule.end_time.clone(),
-        active: input.active,
-    })
-    .await?;
-    sync_targets(window.id, &schedule.monitor_ids).await?;
+    save(&input, Some(window)).await?;
 
     Ok(Redirect::back().with("status", "La fenêtre de maintenance a été mise à jour."))
+}
+
+pub async fn save(input: &MaintenanceInput, window: Option<MaintenanceWindow>) -> laravel::Result<MaintenanceWindow> {
+    let schedule = schedule(input).await?;
+    let reason = input.reason.as_deref().filter(|reason| !reason.is_empty());
+
+    let window = match window {
+        Some(mut window) => {
+            update!(window {
+                title: &input.title,
+                reason,
+                kind: &input.kind,
+                timezone: &input.timezone,
+                starts_at: schedule.starts_at,
+                ends_at: schedule.ends_at,
+                weekdays: Json(schedule.weekdays.clone()),
+                start_time: schedule.start_time.clone(),
+                end_time: schedule.end_time.clone(),
+                active: input.active,
+            })
+            .await?;
+            window
+        }
+        None => {
+            create!(MaintenanceWindow {
+                title: &input.title,
+                reason,
+                kind: &input.kind,
+                timezone: &input.timezone,
+                starts_at: schedule.starts_at,
+                ends_at: schedule.ends_at,
+                weekdays: Json(schedule.weekdays.clone()),
+                start_time: schedule.start_time.clone(),
+                end_time: schedule.end_time.clone(),
+                active: input.active,
+            })
+            .await?
+        }
+    };
+    sync_targets(window.id, &schedule.monitor_ids).await?;
+
+    Ok(window)
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, window: MaintenanceWindow) -> laravel::Result<Redirect> {
@@ -210,7 +224,7 @@ async fn sync_targets(window_id: i64, monitor_ids: &[Uuid]) -> laravel::Result<(
     .await
 }
 
-async fn window_json(window: &MaintenanceWindow) -> laravel::Result<Value> {
+pub async fn window_json(window: &MaintenanceWindow) -> laravel::Result<Value> {
     let window_id = window.id;
     let monitor_ids: Vec<Uuid> =
         db::query!("SELECT monitor_id FROM monitor_maintenance_targets WHERE maintenance_window_id = {window_id}")

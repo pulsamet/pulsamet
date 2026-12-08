@@ -65,46 +65,66 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
-    let (config, secret) = channel_settings(&input, &ChannelSettings::default(), &settings)?;
-    create!(NotificationChannel {
-        name: &input.name,
-        kind: input.kind,
-        hint: hint(input.kind, &config),
-        settings: config,
-        enabled: input.enabled,
-        is_default: input.is_default,
-    })
-    .await?;
+    let (_, secret) = save(&input, None, &settings).await?;
 
     Ok(with_secret(redirect!(index).with("status", "Le canal a été créé."), secret))
 }
 
 pub async fn update(
     Authenticated(user): Authenticated<User>,
-    mut channel: NotificationChannel,
+    channel: NotificationChannel,
     settings: Section<Monitoring>,
     request: Request,
 ) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let input: ChannelInput = request.validate().await?;
-    let previous = if input.kind == channel.kind {
-        (*channel.settings).clone()
-    } else {
-        ChannelSettings::default()
-    };
-    let (config, secret) = channel_settings(&input, &previous, &settings)?;
-    update!(channel {
-        name: &input.name,
-        kind: input.kind,
-        hint: hint(input.kind, &config),
-        settings: config,
-        enabled: input.enabled,
-        is_default: input.is_default,
-    })
-    .await?;
+    let (_, secret) = save(&input, Some(channel), &settings).await?;
 
     Ok(with_secret(Redirect::back().with("status", "Le canal a été mis à jour."), secret))
+}
+
+/// Crée ou met à jour un canal ; renvoie le secret de signature s'il vient d'être généré.
+pub async fn save(
+    input: &ChannelInput,
+    channel: Option<NotificationChannel>,
+    settings: &Monitoring,
+) -> laravel::Result<(NotificationChannel, Option<String>)> {
+    let previous = channel
+        .as_ref()
+        .filter(|channel| channel.kind == input.kind)
+        .map(|channel| (*channel.settings).clone())
+        .unwrap_or_default();
+    let (config, secret) = channel_settings(input, &previous, settings)?;
+    let hint = hint(input.kind, &config);
+
+    let channel = match channel {
+        Some(mut channel) => {
+            update!(channel {
+                name: &input.name,
+                kind: input.kind,
+                hint,
+                settings: config,
+                enabled: input.enabled,
+                is_default: input.is_default,
+            })
+            .await?;
+            channel
+        }
+        None => {
+            create!(NotificationChannel {
+                name: &input.name,
+                kind: input.kind,
+                hint,
+                settings: config,
+                enabled: input.enabled,
+                is_default: input.is_default,
+            })
+            .await?
+        }
+    };
+
+    Ok((channel, secret))
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, channel: NotificationChannel) -> laravel::Result<Redirect> {

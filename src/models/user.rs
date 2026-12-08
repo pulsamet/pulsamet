@@ -1,7 +1,8 @@
 use laravel::auth::{Access, Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
-use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model, update};
+use sha2::{Digest, Sha256};
 use laravel::time::Timestamp;
 
 use crate::models::{Site, SiteMember, SiteRole};
@@ -20,6 +21,9 @@ pub struct User {
     #[default]
     pub is_admin: bool,
     pub invited_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub api_token_hash: Option<String>,
+    pub api_token_hint: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -27,9 +31,39 @@ pub struct User {
     pub sites: BelongsToMany<Site, SiteMember>,
 }
 
+const API_TOKEN_PREFIX: &str = "pmt_";
+
 impl User {
     pub fn is_invited(&self) -> bool {
         self.invited_at.is_some()
+    }
+
+    /// Remplace le jeton de l'API Monitoring et le renvoie en clair : seule son empreinte est gardée.
+    pub async fn regenerate_api_token(&mut self) -> laravel::Result<String> {
+        let token = format!("{API_TOKEN_PREFIX}{}", laravel::str::random(40));
+        let hash = api_token_hash(&token);
+        let hint = token[..API_TOKEN_PREFIX.len() + 6].to_owned();
+        update!(self {
+            api_token_hash: Some(hash),
+            api_token_hint: Some(hint)
+        })
+        .await?;
+
+        Ok(token)
+    }
+
+    pub async fn revoke_api_token(&mut self) -> laravel::Result<()> {
+        update!(self {
+            api_token_hash: None::<String>,
+            api_token_hint: None::<String>
+        })
+        .await?;
+
+        Ok(())
+    }
+
+    pub async fn find_by_api_token(token: &str) -> laravel::Result<Option<Self>> {
+        Self::first_where(Self::api_token_hash.eq(api_token_hash(token))).await
     }
 
     pub async fn role_on(&self, site: &Site) -> laravel::Result<Option<SiteRole>> {
@@ -118,4 +152,8 @@ impl UserFactory {
     pub fn unverified(self) -> Self {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
     }
+}
+
+fn api_token_hash(token: &str) -> String {
+    hex::encode(Sha256::digest(token.as_bytes()))
 }
