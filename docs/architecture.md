@@ -110,3 +110,17 @@ Les périodes et regroupements par jour ou par heure utilisent le fuseau horaire
 ## Rétention
 
 `PULSAMET_RETENTION_DAYS` (90 par défaut, 0 pour désactiver) fixe la durée de conservation des événements. Une tâche quotidienne supprime les événements plus anciens. La suppression d'un site supprime ses événements via un job en file.
+
+## Monitoring
+
+Le module surveille la disponibilité de cibles HTTP(S), TCP, ICMP et DNS, indépendamment de la collecte Analytics.
+
+- **Sondes** (`crates/monitoring`) : un adaptateur par protocole, sans état. Chaque résultat porte une catégorie d'erreur normalisée et un diagnostic borné à 200 caractères, sans corps ni en-têtes de réponse. La politique réseau refuse toute adresse non publique (loopback, privée, link-local, CGNAT, métadonnées cloud…) sauf allowlist explicite, et chaque connexion est épinglée à l'adresse validée. Les redirections sont revalidées une à une ; une redirection vers une autre origine perd l'authentification et les en-têtes personnalisés.
+- **Planification durable** (`src/monitoring/scheduler.rs`) : chaque échéance devient une ligne `monitor_jobs` unique par moniteur, type et instant. Le worker réserve les travaux avec un bail expirable (`FOR UPDATE SKIP LOCKED`) ; après un arrêt, les baux expirés sont repris et les échéances manquées ne sont pas rejouées en rafale. Une seule séquence active par moniteur : une tentative de confirmation en attente bloque l'échéance suivante.
+- **États et incidents** (`state.rs`) : UNKNOWN, UP, SUSPECT, DOWN, PAUSED. Un incident s'ouvre après `1 + retries` échecs consécutifs et se clôt au premier succès. Les tests manuels n'ont aucun effet sur l'état ni sur les statistiques.
+- **Alertes** : une outbox PostgreSQL (`monitor_notification_outbox`) avec clé d'idempotence par événement et canal, envoi asynchrone avec backoff exponentiel et six tentatives au plus. Pendant une maintenance, l'alerte de panne attend la fin de la fenêtre et n'est envoyée qu'une fois si la panne persiste.
+- **Historique** : les résultats sont recopiés par lots vers `monitor_checks` (ClickHouse, `ReplacingMergeTree` dédupliqué par identifiant de contrôle). Seuls les contrôles périodiques entrent dans la disponibilité ; un moniteur sans contrôle valide affiche « données insuffisantes ».
+- **Expirations** : certificat TLS relevé à chaque contrôle HTTPS ; domaine enregistré interrogé par RDAP au plus une fois par jour, avec backoff en cas de limitation. Une date absente reste inconnue.
+- **Corrélation** : l'estimation des visites perdues compare chaque tranche de 15 minutes de l'incident aux mêmes heures locales des quatre semaines précédentes (médiane, hors incidents et maintenances, au moins trois comparables). Les incidents simultanés d'un même site sont fusionnés.
+
+Les sondes ICMP utilisent des sockets ping non privilégiées : `compose.yaml` ouvre `net.ipv4.ping_group_range` au conteneur. Sans ce réglage ni `NET_RAW`, les contrôles ICMP sont classés « sonde indisponible » plutôt qu'en panne.

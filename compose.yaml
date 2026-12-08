@@ -24,6 +24,9 @@ services:
             CACHE_STORE: database
             SESSION_DRIVER: database
             TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+        # Sondes ICMP sans privilège : sockets ping ouvertes à tous les groupes du conteneur.
+        sysctls:
+            net.ipv4.ping_group_range: '0 2147483647'
         ports:
             - ${PULSAMET_BIND:-127.0.0.1}:${PULSAMET_PORT:-8000}:8000
         volumes:
