@@ -2,6 +2,30 @@
 
 Les changements notables de chaque version de Pulsamet.
 
+## 0.2.0 - 2026-12-08
+
+### Nouveautés
+
+- Monitoring : surveillance de sites et de services en HTTP/HTTPS, ping (ICMP), port TCP et DNS, avec relances avant de déclarer une panne, incidents et historique des contrôles.
+- Alertes de panne et de rétablissement par e-mail, Discord, Telegram, Slack ou webhook signé (HMAC), avec un bouton pour tester chaque canal.
+- Alertes avant l'expiration du certificat TLS et du nom de domaine (RDAP).
+- Statistiques par moniteur : disponibilité sur 24 h, 7, 30 et 90 jours, avec ou sans les maintenances, temps de réponse et percentiles P50, P95 et P99.
+- Maintenances planifiées : les contrôles continuent mais les alertes sont suspendues.
+- Pages de statut publiques, avec groupes de services, historique sur 90 jours, incidents récents et annonces.
+- Estimation des visites perdues pendant un incident, en comparant avec les mêmes créneaux des quatre semaines précédentes.
+- Import d'une sauvegarde Uptime Kuma (JSON ou SQLite) : aperçu, sélection, puis annulation possible de l'import.
+- API authentifiée par jeton personnel `pmt_` pour gérer les moniteurs, canaux, maintenances, pages de statut et imports.
+- Documentation intégrée à l'interface, dans la nouvelle section Documentation.
+
+### Sécurité
+
+- Les cibles des moniteurs et des webhooks sont filtrées : pas d'adresse privée, locale ou de métadonnées cloud par défaut.
+- Les secrets (mots de passe, jetons, en-têtes sensibles) sont chiffrés et ne sont jamais renvoyés à l'interface ni à l'API.
+
+### Mise à jour
+
+- Reprenez le `compose.yaml` de cette version : il autorise le ping sans privilège dans le conteneur de l'application. Les variables du monitoring sont décrites dans `.env.production.example`.
+
 ## 0.1.12 - 2026-12-05
 
 ### Corrections
