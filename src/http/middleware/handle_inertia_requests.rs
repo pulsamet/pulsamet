@@ -31,6 +31,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             }),
             sites => sites,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            error => request.session().ok().and_then(|session| session.get::<String>("error")),
             geoipAttribution => laravel::resolve::<GeoIp>().await?.requires_attribution(),
         })
     }

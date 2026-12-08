@@ -67,7 +67,10 @@ pub async fn store(
 
     let (_, secret) = save(&input, None, &settings).await?;
 
-    Ok(with_secret(redirect!(index).with("status", "Le canal a été créé."), secret))
+    Ok(with_secret(
+        redirect!(index).with("status", "Le canal a été créé."),
+        secret,
+    ))
 }
 
 pub async fn update(
@@ -81,7 +84,10 @@ pub async fn update(
     let input: ChannelInput = request.validate().await?;
     let (_, secret) = save(&input, Some(channel), &settings).await?;
 
-    Ok(with_secret(Redirect::back().with("status", "Le canal a été mis à jour."), secret))
+    Ok(with_secret(
+        Redirect::back().with("status", "Le canal a été mis à jour."),
+        secret,
+    ))
 }
 
 /// Crée ou met à jour un canal ; renvoie le secret de signature s'il vient d'être généré.
@@ -127,7 +133,10 @@ pub async fn save(
     Ok((channel, secret))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, channel: NotificationChannel) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    channel: NotificationChannel,
+) -> laravel::Result<Redirect> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     channel.delete().await?;
@@ -149,36 +158,54 @@ pub fn channel_settings(
     settings: &Monitoring,
 ) -> laravel::Result<(ChannelSettings, Option<String>)> {
     let mut errors = InvalidInput::new();
-    let given = |value: &Option<String>| value.as_deref().map(str::trim).filter(|value| !value.is_empty()).map(str::to_owned);
+    let given = |value: &Option<String>| {
+        value
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
     let mut config = ChannelSettings::default();
     let mut new_secret = None;
 
     match input.kind {
         ChannelType::Email => {
+            let kept = previous.recipients.join(",");
             let recipients: Vec<String> = input
                 .recipients
                 .as_deref()
-                .unwrap_or_default()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or(&kept)
                 .split([',', '\n', ';'])
                 .map(str::trim)
                 .filter(|recipient| !recipient.is_empty())
                 .map(str::to_lowercase)
                 .collect();
-            if recipients.is_empty() || recipients.len() > 20 || !recipients.iter().all(|recipient| is_email(recipient)) {
-                errors.add("recipients", "Indiquez de 1 à 20 adresses e-mail valides, séparées par des virgules.");
+            if recipients.is_empty() || recipients.len() > 20 || !recipients.iter().all(|recipient| is_email(recipient))
+            {
+                errors.add(
+                    "recipients",
+                    "Indiquez de 1 à 20 adresses e-mail valides, séparées par des virgules.",
+                );
             }
             config.recipients = recipients;
         }
         ChannelType::Discord | ChannelType::Slack => {
             let url = given(&input.webhook_url).or_else(|| previous.webhook_url.clone());
             let allowed = match input.kind {
-                ChannelType::Discord => &["https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/"][..],
+                ChannelType::Discord => &[
+                    "https://discord.com/api/webhooks/",
+                    "https://discordapp.com/api/webhooks/",
+                ][..],
                 _ => &["https://hooks.slack.com/"][..],
             };
             match url {
                 Some(url) if allowed.iter().any(|prefix| url.starts_with(prefix)) => config.webhook_url = Some(url),
                 _ => {
-                    errors.add("webhook_url", format!("Indiquez une URL de webhook commençant par {}.", allowed[0]));
+                    errors.add(
+                        "webhook_url",
+                        format!("Indiquez une URL de webhook commençant par {}.", allowed[0]),
+                    );
                 }
             }
         }
@@ -188,8 +215,13 @@ pub fn channel_settings(
             if !config.bot_token.as_deref().is_some_and(is_bot_token) {
                 errors.add("bot_token", "Indiquez le jeton du bot, au format 123456:ABC…");
             }
-            if !config.chat_id.as_deref().is_some_and(|chat| chat.trim_start_matches('-').chars().all(|c| c.is_ascii_digit()) || chat.starts_with('@')) {
-                errors.add("chat_id", "Indiquez l'identifiant numérique de la conversation ou @canal.");
+            if !config.chat_id.as_deref().is_some_and(|chat| {
+                chat.trim_start_matches('-').chars().all(|c| c.is_ascii_digit()) || chat.starts_with('@')
+            }) {
+                errors.add(
+                    "chat_id",
+                    "Indiquez l'identifiant numérique de la conversation ou @canal.",
+                );
             }
         }
         ChannelType::Webhook => {
@@ -271,8 +303,18 @@ pub fn hint(kind: ChannelType, config: &ChannelSettings) -> Option<String> {
     };
 
     match kind {
-        ChannelType::Email => Some(config.recipients.iter().map(|recipient| mask_email(recipient)).collect::<Vec<_>>().join(", ")),
-        ChannelType::Telegram => config.chat_id.as_deref().map(|chat| format!("conversation …{}", &chat[chat.len().saturating_sub(3)..])),
+        ChannelType::Email => Some(
+            config
+                .recipients
+                .iter()
+                .map(|recipient| mask_email(recipient))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        ChannelType::Telegram => config
+            .chat_id
+            .as_deref()
+            .map(|chat| format!("conversation …{}", &chat[chat.len().saturating_sub(3)..])),
         _ => host(),
     }
 }
