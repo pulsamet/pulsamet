@@ -1,5 +1,6 @@
 mod lists;
 mod realtime;
+mod slots;
 mod summary;
 mod timeseries;
 mod visits;
@@ -9,6 +10,7 @@ pub use lists::{
     event_occurrences, event_properties, pages,
 };
 pub use realtime::{MinuteActivity, RecentEvent, active_visitors, active_visits, activity_per_minute, recent_events};
+pub use slots::{SlotVisits, visits_per_slot};
 pub use summary::{Summary, summary};
 pub use timeseries::{Interval, Point, timeseries};
 pub use visits::{

@@ -216,6 +216,45 @@ pub async fn latency_buckets(
         .await
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Row, Deserialize)]
+pub struct MonitorCounts {
+    #[serde(with = "clickhouse::serde::uuid")]
+    pub monitor_id: Uuid,
+    pub monitor_type: String,
+    pub valid: u64,
+    pub up: u64,
+}
+
+/// Disponibilité de plusieurs moniteurs en une requête, par type pour écarter l'historique d'un ancien type.
+pub async fn counts_by_monitor(
+    client: &Client,
+    monitor_ids: &[Uuid],
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+) -> Result<Vec<MonitorCounts>> {
+    if monitor_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    client
+        .query(
+            "SELECT monitor_id, monitor_type,
+                countIf(outcome != 'unknown') AS valid,
+                countIf(outcome = 'up') AS up
+            FROM monitor_checks FINAL
+            WHERE monitor_id IN {monitors:Array(UUID)}
+                AND checked_at >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')
+                AND checked_at < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+                AND kind = 'periodic'
+            GROUP BY monitor_id, monitor_type",
+        )
+        .param("monitors", monitor_ids.iter().map(Uuid::to_string).collect::<Vec<_>>())
+        .param("from", unix_millis(from))
+        .param("to", unix_millis(to))
+        .fetch_all()
+        .await
+}
+
 /// Derniers contrôles d'un moniteur, tous types confondus, du plus récent au plus ancien.
 pub async fn recent(client: &Client, monitor_id: Uuid, limit: u64, offset: u64) -> Result<Vec<CheckRow>> {
     client
