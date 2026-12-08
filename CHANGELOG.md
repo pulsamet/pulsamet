@@ -22,9 +22,19 @@ Les changements notables de chaque version de Pulsamet.
 - Les cibles des moniteurs et des webhooks sont filtrées : pas d'adresse privée, locale ou de métadonnées cloud par défaut.
 - Les secrets (mots de passe, jetons, en-têtes sensibles) sont chiffrés et ne sont jamais renvoyés à l'interface ni à l'API.
 
+### Performances
+
+- L'application occupe environ trois fois moins de mémoire : elle utilise de nouveau l'allocateur du système, qui réserve beaucoup moins de mémoire par processus inactif.
+- ClickHouse occupe moins de mémoire et de CPU au repos : threads internes réduits, journal d'erreurs interne et file d'insertions asynchrones désactivés, mémoire libérée rendue plus vite au système.
+- Les contrôles HTTPS et les vérifications de nom de domaine ne relisent plus les certificats racine du système à chaque passage.
+
+### Corrections
+
+- La page Utilisation affichait un CPU trop élevé pour le planificateur : il est maintenant mesuré sur la minute entière.
+
 ### Mise à jour
 
-- Reprenez le `compose.yaml` de cette version : il autorise le ping sans privilège dans le conteneur de l'application. Les variables du monitoring sont décrites dans `.env.production.example`.
+- Reprenez le `compose.yaml` de cette version : il autorise le ping sans privilège dans le conteneur de l'application. Il contient aussi les nouveaux réglages de ClickHouse. Les variables du monitoring sont décrites dans `.env.production.example`.
 
 ## 0.1.12 - 2026-12-05
 
