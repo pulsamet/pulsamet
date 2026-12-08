@@ -1,0 +1,271 @@
+use laravel::auth::Authenticated;
+use laravel::cache;
+use laravel::db;
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::validation::InvalidInput;
+use serde_json::{Value, json};
+
+use crate::models::{Monitor, MonitoringPolicy, StatusAnnouncement, StatusPage, User};
+
+pub mod announcements;
+
+#[laravel::input]
+#[validate(authorize(MonitoringPolicy::manage))]
+pub struct StatusPageInput {
+    #[transform(lowercase)]
+    #[validate(required, alpha_dash, ascii, min_length(2), max_length(64))]
+    slug: String,
+    #[validate(required, max_length(255))]
+    title: String,
+    #[validate(max_length(2000))]
+    description: Option<String>,
+    #[validate(url("https"), max_length(2048))]
+    logo_url: Option<String>,
+    #[serde(default)]
+    published: bool,
+    #[serde(default)]
+    monitors: Vec<PageMonitorInput>,
+}
+
+#[laravel::input]
+pub struct PageMonitorInput {
+    #[validate(required, uuid)]
+    monitor_id: String,
+    #[validate(max_length(255))]
+    group_name: Option<String>,
+    #[validate(max_length(255))]
+    display_name: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct PageMonitorRow {
+    monitor_id: Uuid,
+    group_name: String,
+    display_name: Option<String>,
+}
+
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(MonitoringPolicy::manage, ()).await?;
+
+    let pages: Vec<Value> = StatusPage::query()
+        .order_by(StatusPage::title)
+        .get()
+        .await?
+        .iter()
+        .map(|page| {
+            json!({
+                "slug": page.slug,
+                "title": page.title,
+                "published": page.published,
+                "url": format!("/status/{}", page.slug),
+                "importBatchId": page.import_batch_id,
+            })
+        })
+        .collect();
+
+    Ok(inertia::render("Monitoring/StatusPages/Index", props! { pages }))
+}
+
+pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(MonitoringPolicy::manage, ()).await?;
+
+    let page = json!({
+        "slug": "",
+        "title": "",
+        "description": "",
+        "logo_url": "",
+        "published": false,
+        "monitors": [],
+    });
+
+    Ok(inertia::render(
+        "Monitoring/StatusPages/Form",
+        props! { page, monitors => monitor_options().await?, announcements => Vec::<Value>::new() },
+    ))
+}
+
+pub async fn store(Authenticated(user): Authenticated<User>, Valid(input): Valid<StatusPageInput>) -> laravel::Result<Redirect> {
+    user.authorize(MonitoringPolicy::manage, ()).await?;
+    ensure_unique_slug(&input.slug, None).await?;
+
+    let page = db::transaction(async |_| {
+        let page = create!(StatusPage {
+            slug: &input.slug,
+            title: &input.title,
+            description: blank_to_none(&input.description),
+            logo_url: blank_to_none(&input.logo_url),
+            published: input.published,
+        })
+        .await?;
+        sync_monitors(page.id, &input.monitors).await?;
+
+        Ok(page)
+    })
+    .await?;
+
+    Ok(redirect!(edit, &page).with("status", "La page de statut a été créée."))
+}
+
+pub async fn show(Authenticated(user): Authenticated<User>, page: StatusPage) -> laravel::Result<Redirect> {
+    user.authorize(MonitoringPolicy::manage, ()).await?;
+
+    Ok(redirect!(edit, &page))
+}
+
+pub async fn edit(Authenticated(user): Authenticated<User>, page: StatusPage) -> laravel::Result<Page> {
+    user.authorize(MonitoringPolicy::manage, ()).await?;
+
+    let page_id = page.id;
+    let rows: Vec<PageMonitorRow> = db::query!(
+        "SELECT monitor_id, group_name, display_name FROM status_page_monitors
+        WHERE status_page_id = {page_id} ORDER BY position"
+    )
+    .select_as()
+    .await?;
+    let announcements: Vec<Value> = StatusAnnouncement::query()
+        .filter(StatusAnnouncement::status_page_id.eq(page.id))
+        .order_by(StatusAnnouncement::published_at.desc())
+        .get()
+        .await?
+        .iter()
+        .map(announcement_json)
+        .collect();
+
+    Ok(inertia::render(
+        "Monitoring/StatusPages/Form",
+        props! {
+            page => json!({
+                "id": page.id,
+                "slug": page.slug,
+                "title": page.title,
+                "description": page.description,
+                "logo_url": page.logo_url,
+                "published": page.published,
+                "monitors": rows.iter().map(|row| json!({
+                    "monitor_id": row.monitor_id,
+                    "group_name": row.group_name,
+                    "display_name": row.display_name,
+                })).collect::<Vec<_>>(),
+            }),
+            monitors => monitor_options().await?,
+            announcements,
+        },
+    ))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut page: StatusPage,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    user.authorize(MonitoringPolicy::manage, ()).await?;
+
+    let input: StatusPageInput = request.validate().await?;
+    ensure_unique_slug(&input.slug, Some(page.id)).await?;
+    let previous_slug = page.slug.clone();
+    db::transaction(async |_| {
+        update!(page {
+            slug: &input.slug,
+            title: &input.title,
+            description: blank_to_none(&input.description),
+            logo_url: blank_to_none(&input.logo_url),
+            published: input.published,
+        })
+        .await?;
+        sync_monitors(page.id, &input.monitors).await
+    })
+    .await?;
+    forget(&previous_slug).await?;
+    forget(&page.slug).await?;
+
+    Ok(redirect!(edit, &page).with("status", "La page de statut a été enregistrée."))
+}
+
+pub async fn destroy(Authenticated(user): Authenticated<User>, page: StatusPage) -> laravel::Result<Redirect> {
+    user.authorize(MonitoringPolicy::manage, ()).await?;
+
+    let slug = page.slug.clone();
+    page.delete().await?;
+    forget(&slug).await?;
+
+    Ok(redirect!(index).with("status", "La page de statut a été supprimée."))
+}
+
+pub fn cache_key(slug: &str) -> String {
+    format!("status-page:{slug}")
+}
+
+pub async fn forget(slug: &str) -> laravel::Result<()> {
+    cache::forget(&cache_key(slug)).await?;
+
+    Ok(())
+}
+
+async fn ensure_unique_slug(slug: &str, except: Option<i64>) -> laravel::Result<()> {
+    let taken = StatusPage::first_where(StatusPage::slug.eq(slug))
+        .await?
+        .is_some_and(|page| Some(page.id) != except);
+    if taken {
+        let mut errors = InvalidInput::new();
+        errors.add("slug", "Cette adresse est déjà utilisée.");
+        return Err(errors.into());
+    }
+
+    Ok(())
+}
+
+async fn sync_monitors(page_id: i64, monitors: &[PageMonitorInput]) -> laravel::Result<()> {
+    db::query!("DELETE FROM status_page_monitors WHERE status_page_id = {page_id}")
+        .delete()
+        .await?;
+
+    let mut position = 0_i32;
+    for entry in monitors {
+        let Ok(monitor_id) = entry.monitor_id.parse::<Uuid>() else {
+            continue;
+        };
+        if Monitor::find(monitor_id).await?.is_none() {
+            continue;
+        }
+        let group_name = blank_to_none(&entry.group_name).unwrap_or_default();
+        let display_name = blank_to_none(&entry.display_name);
+        db::query!(
+            "INSERT INTO status_page_monitors (status_page_id, monitor_id, group_name, display_name, position)
+            VALUES ({page_id}, {monitor_id}, {group_name}, {display_name}, {position})
+            ON CONFLICT DO NOTHING"
+        )
+        .insert()
+        .await?;
+        position += 1;
+    }
+
+    Ok(())
+}
+
+async fn monitor_options() -> laravel::Result<Vec<Value>> {
+    Ok(Monitor::query()
+        .order_by(Monitor::name)
+        .get()
+        .await?
+        .iter()
+        .map(|monitor| json!({ "id": monitor.id, "name": monitor.name }))
+        .collect())
+}
+
+pub fn announcement_json(announcement: &StatusAnnouncement) -> Value {
+    json!({
+        "id": announcement.id,
+        "title": announcement.title,
+        "body": announcement.body,
+        "kind": announcement.kind,
+        "publishedAt": announcement.published_at,
+        "endedAt": announcement.ended_at,
+    })
+}
+
+fn blank_to_none(value: &Option<String>) -> Option<String> {
+    value.as_deref().map(str::trim).filter(|value| !value.is_empty()).map(str::to_owned)
+}

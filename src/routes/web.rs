@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::{
-    backups, changelog, documentation, invitations, monitors, password_reset_links, password_resets, registrations, sessions,
+    backups, changelog, documentation, invitations, maintenance_windows, monitor_channels, monitors, status,
+    status_pages, password_reset_links, password_resets, registrations, sessions,
     setup, sites, usage, users,
 };
 
@@ -52,6 +53,26 @@ pub fn routes(route: &mut Router) {
         route.get("/monitors/{monitor}/tests/{test}", monitors::tests::show);
         route.get("/monitors/{monitor}/incidents/{incident}/impact", monitors::impact::show);
 
+        route.get("/monitor-channels", monitor_channels::index);
+        route.post("/monitor-channels", monitor_channels::store);
+        route.put("/monitor-channels/{channel}", monitor_channels::update);
+        route.delete("/monitor-channels/{channel}", monitor_channels::destroy);
+        route.post("/monitor-channels/{channel}/test", monitor_channels::test::store);
+        route.get("/maintenance-windows", maintenance_windows::index);
+        route.post("/maintenance-windows", maintenance_windows::store);
+        route.put("/maintenance-windows/{window}", maintenance_windows::update);
+        route.delete("/maintenance-windows/{window}", maintenance_windows::destroy);
+        route.get("/status-pages", status_pages::index);
+        route.get("/status-pages/create", status_pages::create);
+        route.post("/status-pages", status_pages::store);
+        route.get("/status-pages/{page}", status_pages::show);
+        route.get("/status-pages/{page}/edit", status_pages::edit);
+        route.put("/status-pages/{page}", status_pages::update);
+        route.delete("/status-pages/{page}", status_pages::destroy);
+        route.post("/status-pages/{page}/announcements", status_pages::announcements::store);
+        route.put("/status-pages/{page}/announcements/{announcement}", status_pages::announcements::update);
+        route.delete("/status-pages/{page}/announcements/{announcement}", status_pages::announcements::destroy);
+
         route.get("/usage", usage::show);
         route.get("/changelog", changelog::show);
         route.get("/docs", documentation::index);
@@ -74,6 +95,10 @@ pub fn routes(route: &mut Router) {
         route.get("/sites/{site}/sessions/{session}", sites::sessions::show);
         route.delete("/sites/{site}/instant-sessions", sites::instant_sessions::destroy);
     });
+
+    route
+        .get("/status/{page}", status::show)
+        .middleware(Throttle::per_minute(120).bucket("status-page"));
 
     route.fallback(async || laravel::abort(404));
 }
