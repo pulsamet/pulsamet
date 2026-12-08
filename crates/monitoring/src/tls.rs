@@ -1,3 +1,38 @@
+use std::sync::{Arc, OnceLock};
+
+use rustls::ClientConfig;
+use rustls_platform_verifier::Verifier;
+
+/// Un client HTTP est construit à chaque vérification, pour épingler la connexion sur les adresses
+/// validées. Sans cette configuration partagée, chacun relirait tous les certificats racine du
+/// système : ils ne sont lus qu'une fois par processus.
+pub(crate) fn client_builder() -> reqwest::ClientBuilder {
+    static CONFIG: OnceLock<Option<ClientConfig>> = OnceLock::new();
+
+    match CONFIG.get_or_init(shared_config) {
+        Some(config) => reqwest::Client::builder().tls_backend_preconfigured(config.clone()),
+        None => {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+            reqwest::Client::builder()
+        }
+    }
+}
+
+fn shared_config() -> Option<ClientConfig> {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let verifier = Verifier::new(Arc::clone(&provider)).ok()?;
+    let mut config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .ok()?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth();
+    // reqwest ne renseigne ALPN que sur la configuration qu'il construit lui-même.
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+
+    Some(config)
+}
+
 const TAG_SEQUENCE: u8 = 0x30;
 const TAG_CONTEXT_0: u8 = 0xa0;
 const TAG_UTC_TIME: u8 = 0x17;

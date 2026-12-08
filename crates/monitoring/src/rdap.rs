@@ -105,9 +105,7 @@ pub fn registered_domain(host: &str) -> Option<String> {
 
 /// Client dédié : pas de proxy, trois redirections au plus, délai de 15 secondes.
 pub fn client() -> reqwest::Client {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-
-    reqwest::Client::builder()
+    crate::tls::client_builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::limited(3))

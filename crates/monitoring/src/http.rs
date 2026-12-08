@@ -36,7 +36,6 @@ struct Body {
 }
 
 pub async fn check(target: &HttpTarget, options: &ProbeOptions) -> CheckResult {
-    let _ = rustls::crypto::ring::default_provider().install_default();
     let started = Instant::now();
 
     match tokio::time::timeout(options.timeout, attempt(target, options, started)).await {
@@ -116,7 +115,7 @@ async fn send(
 }
 
 fn build_client(url: &Url, addresses: &[SocketAddr]) -> reqwest::Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder()
+    let mut builder = tls::client_builder()
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
         .tls_info(true);
