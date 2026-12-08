@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { announcementKinds, formatInstant } from '@/lib/monitoring';
+import { announcementKinds, announcementTones, formatInstant } from '@/lib/monitoring';
 import type { AnnouncementKind, StatusAnnouncementRow, StatusPageFormValues } from '@/types/monitoring';
 import { Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowDown, ArrowUp, ExternalLink, Plus, Trash2 } from '@lucide/vue';
@@ -245,7 +245,9 @@ const checkbox = 'size-4 accent-primary';
                 <ul v-if="announcements.length" class="divide-y rounded-xl border">
                     <li v-for="row in announcements" :key="row.id" class="space-y-2 p-3">
                         <div class="flex flex-wrap items-center gap-2">
-                            <Badge variant="outline">{{ announcementKinds[row.kind] }}</Badge>
+                            <Badge variant="outline" :class="announcementTones[row.kind].badge">{{
+                                announcementKinds[row.kind]
+                            }}</Badge>
                             <p class="text-sm font-medium">{{ row.title }}</p>
                             <span class="text-xs text-muted-foreground">
                                 {{ formatInstant(row.publishedAt) }}

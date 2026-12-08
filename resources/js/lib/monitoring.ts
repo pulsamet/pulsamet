@@ -20,6 +20,13 @@ export const announcementKinds: Record<AnnouncementKind, string> = {
     resolved: 'Résolu',
 };
 
+export const announcementTones: Record<AnnouncementKind, { badge: string; accent: string }> = {
+    info: { badge: 'border-primary/40 bg-primary/10 text-primary', accent: 'border-l-primary' },
+    maintenance: { badge: 'border-chart-5/40 bg-chart-5/10 text-chart-5', accent: 'border-l-chart-5' },
+    incident: { badge: 'border-destructive/40 bg-destructive/10 text-destructive', accent: 'border-l-destructive' },
+    resolved: { badge: 'border-success/40 bg-success/10 text-success', accent: 'border-l-success' },
+};
+
 export const overallMeta: Record<StatusOverall, { label: string; banner: string }> = {
     operational: {
         label: 'Tous les systèmes sont opérationnels',
