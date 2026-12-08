@@ -1,0 +1,31 @@
+[package]
+name = "pulsamet-monitoring"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clickhouse.workspace = true
+futures-util = "0.3"
+hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "system-config"] }
+ipnet = { version = "2", features = ["serde"] }
+psl = "2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream", "gzip", "deflate"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde.workspace = true
+serde_json = "1"
+socket2 = { version = "0.6", features = ["all"] }
+thiserror.workspace = true
+time = { workspace = true, features = ["parsing"] }
+tokio = { version = "1", features = ["net", "time", "rt", "macros", "io-util"] }
+url = "2"
+uuid.workspace = true
+
+[dev-dependencies]
+flate2 = "1"
+rustls-pki-types = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+hickory-proto = "0.26"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
