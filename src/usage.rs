@@ -14,6 +14,7 @@ pub const SCHEDULER: &str = "scheduler";
 /// alors le CPU sur une courte fenêtre.
 const STALE_AFTER: Duration = Duration::from_secs(5 * 60);
 const WINDOW: Duration = Duration::from_millis(500);
+const SCHEDULER_PERIOD: Duration = Duration::from_secs(60);
 
 struct Probe {
     system: System,
@@ -29,19 +30,29 @@ pub async fn record_current_host() -> laravel::Result<()> {
         _ => return Ok(()),
     };
 
-    record(process).await
-}
-
-pub async fn record_scheduler() -> laravel::Result<()> {
-    record(SCHEDULER).await
-}
-
-async fn record(process: &str) -> laravel::Result<()> {
     if let Some((memory_bytes, cpu_percent)) = measure().await {
         ProcessUsage::record(process, memory_bytes, cpu_percent).await?;
     }
 
     Ok(())
+}
+
+/// Le planificateur relance un processus chaque minute : son CPU se compte donc sur la minute
+/// entière, pas sur les quelques instants où ce processus existe.
+pub async fn record_scheduler() -> laravel::Result<()> {
+    let Ok(pid) = sysinfo::get_current_pid() else {
+        return Ok(());
+    };
+    let Ok(mut system) = System::new() else {
+        return Ok(());
+    };
+    refresh(&mut system, pid);
+    let Some(process) = system.process(pid) else {
+        return Ok(());
+    };
+    let cpu_percent = process.accumulated_cpu_time() as f32 / SCHEDULER_PERIOD.as_millis() as f32 * 100.0;
+
+    ProcessUsage::record(SCHEDULER, process.memory(), cpu_percent).await
 }
 
 /// La mémoire résidente du processus et son CPU moyen depuis la mesure précédente, en pourcentage
