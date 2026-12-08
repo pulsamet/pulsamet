@@ -1,8 +1,10 @@
 mod support;
 
-use app::models::{Installation, Monitor, NotificationChannel, SiteRole, StatusPage, User};
+use app::jobs::CheckNewDomain;
+use app::models::{Installation, Monitor, MonitorDomainState, NotificationChannel, SiteRole, StatusPage, User};
 use laravel::db;
 use laravel::model::{create, update};
+use laravel::queue;
 use laravel::testing::prelude::*;
 use pulsamet_monitoring::Auth;
 use serde_json::{Value, json};
@@ -84,6 +86,39 @@ async fn managers_create_monitors_whose_secrets_never_leave_the_server(app: Appl
             "{path} leaks a sensitive URL parameter"
         );
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_domain_is_checked_without_waiting_for_the_schedule(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake();
+    let site = site().await?;
+    let manager = member(&site, SiteRole::Manager).await?;
+
+    app.post("/monitors")
+        .acting_as(&manager)
+        .json(http_monitor(Some(site.id)))
+        .await
+        .assert_redirect();
+    queue.assert_pushed_where::<CheckNewDomain>(|job| job.domain == "example.com");
+
+    create!(MonitorDomainState {
+        domain: "example.org",
+        state: "valid",
+        checked_at: Some(laravel::now()),
+        next_check_at: laravel::now(),
+        notified_thresholds: db::Json(Vec::<String>::new()),
+    })
+    .await?;
+    let mut known = http_monitor(Some(site.id));
+    known["url"] = json!("https://www.example.org/health");
+    app.post("/monitors")
+        .acting_as(&manager)
+        .json(known)
+        .await
+        .assert_redirect();
+    queue.assert_pushed_times::<CheckNewDomain>(1);
 
     Ok(())
 }

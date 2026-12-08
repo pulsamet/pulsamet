@@ -162,6 +162,7 @@ pub async fn create(input: MonitorInput, settings: &Monitoring) -> laravel::Resu
     })
     .await?;
     monitor.channels().sync(channels).await?;
+    domains::queue_first_check(&monitor).await?;
 
     Ok(monitor)
 }
@@ -205,6 +206,7 @@ pub async fn update(monitor: &mut Monitor, input: MonitorInput, settings: &Monit
     })
     .await?;
     monitor.channels().sync(channels).await?;
+    domains::queue_first_check(monitor).await?;
 
     let after = (
         monitor.target(),

@@ -12,6 +12,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use pulsamet_monitoring::rdap::{self, Bootstrap, DomainExpiry, RdapError};
 
+use crate::jobs::CheckNewDomain;
 use crate::models::{Monitor, MonitorDomainState};
 use crate::monitoring::notifications;
 
@@ -71,6 +72,48 @@ pub async fn check_due(limit: u64) -> laravel::Result<()> {
         .limit(limit)
         .get()
         .await?;
+    check(due).await
+}
+
+/// Le contrôle planifié ne passe qu'une fois par quart d'heure : un domaine qui vient d'être ajouté
+/// est vérifié tout de suite, en tâche de fond, pour ne pas rester inconnu jusque-là.
+pub async fn queue_first_check(monitor: &Monitor) -> laravel::Result<()> {
+    let Some(domain) = monitor
+        .registered_domain
+        .clone()
+        .filter(|_| monitor.domain_check_enabled)
+    else {
+        return Ok(());
+    };
+    let checked = MonitorDomainState::first_where(MonitorDomainState::domain.eq(&domain))
+        .await?
+        .is_some_and(|state| state.checked_at.is_some());
+    if !checked {
+        CheckNewDomain { domain }.dispatch().await?;
+    }
+
+    Ok(())
+}
+
+pub async fn check_new(domain: &str) -> laravel::Result<()> {
+    let state = match MonitorDomainState::first_where(MonitorDomainState::domain.eq(domain)).await? {
+        Some(state) if state.checked_at.is_some() => return Ok(()),
+        Some(state) => state,
+        None => {
+            create!(MonitorDomainState {
+                domain: domain,
+                state: "unknown",
+                next_check_at: crate::monitoring::now(),
+                notified_thresholds: Json(Vec::<String>::new()),
+            })
+            .await?
+        }
+    };
+
+    check(vec![state]).await
+}
+
+async fn check(due: Vec<MonitorDomainState>) -> laravel::Result<()> {
     if due.is_empty() {
         return Ok(());
     }

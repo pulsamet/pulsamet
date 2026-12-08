@@ -6,13 +6,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::models::{JobKind, JobStatus, Monitor, MonitorJob, MonitorPolicy, User};
-use crate::monitoring::{notifications, scheduler};
+use crate::monitoring::{domains, notifications, scheduler};
 
 /// Lance un test manuel ; le résultat s'affiche sans modifier l'état ni les statistiques.
 pub async fn store(Authenticated(user): Authenticated<User>, monitor: Monitor) -> laravel::Result<Json<Value>> {
     user.authorize(MonitorPolicy::update, &monitor).await?;
 
     let job = queue(&user, &monitor).await?;
+    domains::queue_first_check(&monitor).await?;
 
     Ok(Json(json!({ "id": job.id, "status": job.status })))
 }

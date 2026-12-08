@@ -7,7 +7,20 @@ use laravel::time::Timestamp;
 use crate::backups::{self, Trigger};
 use crate::config::pulsamet::Pulsamet;
 use crate::models::BackupSetting;
+use crate::monitoring::domains;
 use crate::services::clickhouse::Clickhouse;
+
+#[derive(Queueable)]
+pub struct CheckNewDomain {
+    pub domain: String,
+}
+
+#[job]
+impl CheckNewDomain {
+    pub async fn handle(self) -> laravel::Result<()> {
+        domains::check_new(&self.domain).await
+    }
+}
 
 #[derive(Queueable)]
 pub struct DeleteSiteEvents {

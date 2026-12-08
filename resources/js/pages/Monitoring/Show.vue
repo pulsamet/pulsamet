@@ -33,7 +33,7 @@ import type {
     MonitorStats,
     MonitorSummary,
 } from '@/types/monitoring';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePoll } from '@inertiajs/vue3';
 import { LoaderCircle, Pause, Pencil, Play, TriangleAlert, Zap } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -184,6 +184,10 @@ const domainStates: Record<string, { label: string; class: string }> = {
     expired: { label: 'Expiré', class: 'text-destructive' },
     unknown: { label: 'Inconnu', class: 'text-muted-foreground' },
 };
+
+const domainPending = computed(() => props.domain !== null && props.domain.checkedAt === null);
+const domainPoll = usePoll(5000, { only: ['domain'] }, { autoStart: false });
+watch(domainPending, (pending) => (pending ? domainPoll.start() : domainPoll.stop()), { immediate: true });
 
 const expiry = (value: string | null) =>
     value === null
@@ -422,7 +426,13 @@ const latencyStats = computed(() => props.stats.latency);
         </div>
         <div class="space-y-2 rounded-xl border p-4">
             <h2 class="text-sm font-semibold">Nom de domaine</h2>
-            <template v-if="domain">
+            <template v-if="domain && domainPending">
+                <p class="text-sm">{{ domain.domain }}</p>
+                <p class="text-sm text-muted-foreground">
+                    Première vérification auprès du registre en cours, le résultat s'affiche dans un instant.
+                </p>
+            </template>
+            <template v-else-if="domain">
                 <p class="text-sm">{{ domain.domain }}</p>
                 <p :class="['text-sm font-medium', (domainStates[domain.state] ?? domainStates.unknown)?.class]">
                     {{ domainStates[domain.state]?.label ?? domain.state }}
