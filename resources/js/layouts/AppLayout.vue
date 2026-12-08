@@ -269,14 +269,14 @@ function switchSite(id: number) {
                     <nav
                         v-if="isMonitoring && visibleMonitoringSections.length > 1"
                         aria-label="Monitoring"
-                        class="-mt-2 flex gap-1 overflow-x-auto border-b"
+                        class="-mt-2 flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--border)] [scrollbar-width:none]"
                     >
                         <Link
                             v-for="section in visibleMonitoringSections"
                             :key="section.href"
                             :href="section.href"
                             :aria-current="isMonitoringSection(section.href) ? 'page' : undefined"
-                            class="-mb-px border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+                            class="border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
                         >
                             {{ section.label }}
                         </Link>
