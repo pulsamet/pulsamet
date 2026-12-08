@@ -9,15 +9,15 @@ use laravel::schedule::{self, Schedule};
 use crate::backups;
 use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
-use crate::monitoring;
 use crate::services::clickhouse::Clickhouse;
+use crate::usage;
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.use_cache("database");
 
     schedule
-        .call(monitoring::record_scheduler)
+        .call(usage::record_scheduler)
         .name("scheduler-usage")
         .every_minute();
 

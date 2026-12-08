@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use crate::http::dashboard;
 use crate::models::{ProcessUsage, User};
-use crate::monitoring::{SCHEDULER, SERVER, WORKER};
 use crate::services::clickhouse::Clickhouse;
+use crate::usage::{SCHEDULER, SERVER, WORKER};
 
 pub async fn show(Authenticated(user): Authenticated<User>, clickhouse: Inject<Clickhouse>) -> laravel::Result<Page> {
     if !user.is_admin {

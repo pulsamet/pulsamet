@@ -8,9 +8,9 @@ use crate::config::smtp::Smtp;
 use crate::http::middleware::{HandleInertiaRequests, cache_built_assets, redirect_to_setup};
 use crate::ingestion;
 use crate::models::User;
-use crate::monitoring;
 use crate::routes;
 use crate::services::smtp::SmtpTransport;
+use crate::usage;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -31,7 +31,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_ticks(|ticks, _| {
             ticks
-                .every(30.seconds(), monitoring::record_current_host)
+                .every(30.seconds(), usage::record_current_host)
                 .name("record-process-usage")
                 .immediately();
 
