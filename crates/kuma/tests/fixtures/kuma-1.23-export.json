@@ -1,189 +1,189 @@
 {
-  "version": "1.23.16",
-  "notificationList": [
-    {
-      "id": 1,
-      "name": "Discord equipe",
-      "config": "{\"name\":\"Discord equipe\",\"type\":\"discord\",\"isDefault\":true,\"applyExisting\":false,\"discordWebhookUrl\":\"https://discord.com/api/webhooks/111/discord-token-secret\",\"discordUsername\":\"Kuma\"}",
-      "active": 1,
-      "isDefault": 1
-    },
-    {
-      "id": 2,
-      "name": "Telegram astreinte",
-      "config": "{\"name\":\"Telegram astreinte\",\"type\":\"telegram\",\"telegramBotToken\":\"123456:telegram-token-secret\",\"telegramChatID\":\"-100200300\"}",
-      "active": 1,
-      "isDefault": 0
-    },
-    {
-      "id": 3,
-      "name": "Slack ops",
-      "config": "{\"name\":\"Slack ops\",\"type\":\"slack\",\"slackwebhookURL\":\"https://hooks.slack.com/services/T0/B0/slack-token-secret\",\"slackchannel\":\"#ops\"}",
-      "active": 1,
-      "isDefault": 0
-    },
-    {
-      "id": 4,
-      "name": "Webhook interne",
-      "config": "{\"name\":\"Webhook interne\",\"type\":\"webhook\",\"webhookURL\":\"https://hooks.example.test/in/webhook-token-secret\",\"webhookContentType\":\"form-data\"}",
-      "active": 1,
-      "isDefault": 0
-    },
-    {
-      "id": 5,
-      "name": "Mail admins",
-      "config": "{\"name\":\"Mail admins\",\"type\":\"smtp\",\"smtpHost\":\"smtp.example.test\",\"smtpPort\":587,\"smtpUsername\":\"kuma\",\"smtpPassword\":\"smtp-password-secret\",\"smtpFrom\":\"kuma@example.test\",\"smtpTo\":\"ops@example.test, astreinte@example.test; pas-un-mail\",\"smtpCC\":\"boss@example.test\"}",
-      "active": 1,
-      "isDefault": 0
-    },
-    {
-      "id": 6,
-      "name": "Pushover",
-      "config": "{\"name\":\"Pushover\",\"type\":\"pushover\",\"pushoverUserKey\":\"pushover-user-secret\",\"pushoverAppToken\":\"pushover-app-secret\"}",
-      "active": 0,
-      "isDefault": 0
-    }
-  ],
-  "monitorList": [
-    {
-      "id": 1,
-      "name": "Production",
-      "type": "group",
-      "active": true,
-      "interval": 60,
-      "parent": null,
-      "notificationIDList": {}
-    },
-    {
-      "id": 2,
-      "name": "API publique",
-      "type": "http",
-      "active": true,
-      "url": "https://api.example.test/health",
-      "method": "POST",
-      "interval": 30,
-      "retryInterval": 15,
-      "maxretries": 2,
-      "timeout": 24,
-      "maxredirects": 5,
-      "accepted_statuscodes": ["200-299", "301"],
-      "headers": "{\"X-Api-Key\": \"api-key-secret\", \"Accept\": \"application/json\"}",
-      "body": "{\"ping\": true}",
-      "httpBodyEncoding": "json",
-      "authMethod": "basic",
-      "basic_auth_user": "monitor",
-      "basic_auth_pass": "hunter2-secret",
-      "ignoreTls": true,
-      "expiryNotification": true,
-      "resendInterval": 3,
-      "parent": 1,
-      "tags": [{"tag_id": 1, "name": "prod", "value": ""}],
-      "notificationIDList": {"1": true, "2": true, "3": false}
-    },
-    {
-      "id": 3,
-      "name": "Page d'accueil",
-      "type": "keyword",
-      "active": true,
-      "url": "https://www.example.test/",
-      "method": "GET",
-      "keyword": "Maintenance en cours",
-      "invertKeyword": true,
-      "interval": 60,
-      "maxredirects": 20,
-      "accepted_statuscodes": ["200-299"],
-      "parent": 1,
-      "notificationIDList": {"1": true}
-    },
-    {
-      "id": 4,
-      "name": "Statut JSON",
-      "type": "json-query",
-      "active": true,
-      "url": "https://api.example.test/status",
-      "method": "GET",
-      "jsonPath": "data.services[0].status",
-      "expectedValue": "ok",
-      "interval": 120,
-      "accepted_statuscodes": ["200-299"],
-      "parent": 1
-    },
-    {
-      "id": 5,
-      "name": "Base de donnees",
-      "type": "port",
-      "active": true,
-      "hostname": "db.example.test",
-      "port": 5432,
-      "interval": 60,
-      "notificationIDList": {"2": true}
-    },
-    {
-      "id": 6,
-      "name": "Passerelle",
-      "type": "ping",
-      "active": false,
-      "hostname": "gw.example.test",
-      "interval": 20
-    },
-    {
-      "id": 7,
-      "name": "MX example",
-      "type": "dns",
-      "active": true,
-      "hostname": "example.test",
-      "dns_resolve_type": "MX",
-      "dns_resolve_server": "9.9.9.9",
-      "port": 53,
-      "interval": 300
-    },
-    {
-      "id": 8,
-      "name": "Conteneur web",
-      "type": "docker",
-      "active": true,
-      "docker_container": "web",
-      "docker_host": 1,
-      "interval": 60
-    },
-    {
-      "id": 9,
-      "name": "Cron sauvegarde",
-      "type": "push",
-      "active": true,
-      "pushToken": "push-token-secret",
-      "interval": 86400
-    },
-    {
-      "id": 10,
-      "name": "Somme des prix",
-      "type": "json-query",
-      "active": true,
-      "url": "https://api.example.test/prices",
-      "method": "GET",
-      "jsonPath": "$sum(data.items.price)",
-      "expectedValue": "42",
-      "interval": 60
-    },
-    {
-      "id": 11,
-      "name": "Inverse",
-      "type": "http",
-      "active": true,
-      "url": "https://down.example.test/",
-      "method": "GET",
-      "upsideDown": true,
-      "interval": 60
-    },
-    {
-      "id": 12,
-      "name": "Corps XML",
-      "type": "http",
-      "active": true,
-      "url": "https://soap.example.test/",
-      "method": "POST",
-      "body": "<ping/>",
-      "interval": 60
-    }
-  ]
+    "version": "1.23.16",
+    "notificationList": [
+        {
+            "id": 1,
+            "name": "Discord equipe",
+            "config": "{\"name\":\"Discord equipe\",\"type\":\"discord\",\"isDefault\":true,\"applyExisting\":false,\"discordWebhookUrl\":\"https://discord.com/api/webhooks/111/discord-token-secret\",\"discordUsername\":\"Kuma\"}",
+            "active": 1,
+            "isDefault": 1
+        },
+        {
+            "id": 2,
+            "name": "Telegram astreinte",
+            "config": "{\"name\":\"Telegram astreinte\",\"type\":\"telegram\",\"telegramBotToken\":\"123456:telegram-token-secret\",\"telegramChatID\":\"-100200300\"}",
+            "active": 1,
+            "isDefault": 0
+        },
+        {
+            "id": 3,
+            "name": "Slack ops",
+            "config": "{\"name\":\"Slack ops\",\"type\":\"slack\",\"slackwebhookURL\":\"https://hooks.slack.com/services/T0/B0/slack-token-secret\",\"slackchannel\":\"#ops\"}",
+            "active": 1,
+            "isDefault": 0
+        },
+        {
+            "id": 4,
+            "name": "Webhook interne",
+            "config": "{\"name\":\"Webhook interne\",\"type\":\"webhook\",\"webhookURL\":\"https://hooks.example.test/in/webhook-token-secret\",\"webhookContentType\":\"form-data\"}",
+            "active": 1,
+            "isDefault": 0
+        },
+        {
+            "id": 5,
+            "name": "Mail admins",
+            "config": "{\"name\":\"Mail admins\",\"type\":\"smtp\",\"smtpHost\":\"smtp.example.test\",\"smtpPort\":587,\"smtpUsername\":\"kuma\",\"smtpPassword\":\"smtp-password-secret\",\"smtpFrom\":\"kuma@example.test\",\"smtpTo\":\"ops@example.test, astreinte@example.test; pas-un-mail\",\"smtpCC\":\"boss@example.test\"}",
+            "active": 1,
+            "isDefault": 0
+        },
+        {
+            "id": 6,
+            "name": "Pushover",
+            "config": "{\"name\":\"Pushover\",\"type\":\"pushover\",\"pushoverUserKey\":\"pushover-user-secret\",\"pushoverAppToken\":\"pushover-app-secret\"}",
+            "active": 0,
+            "isDefault": 0
+        }
+    ],
+    "monitorList": [
+        {
+            "id": 1,
+            "name": "Production",
+            "type": "group",
+            "active": true,
+            "interval": 60,
+            "parent": null,
+            "notificationIDList": {}
+        },
+        {
+            "id": 2,
+            "name": "API publique",
+            "type": "http",
+            "active": true,
+            "url": "https://api.example.test/health",
+            "method": "POST",
+            "interval": 30,
+            "retryInterval": 15,
+            "maxretries": 2,
+            "timeout": 24,
+            "maxredirects": 5,
+            "accepted_statuscodes": ["200-299", "301"],
+            "headers": "{\"X-Api-Key\": \"api-key-secret\", \"Accept\": \"application/json\"}",
+            "body": "{\"ping\": true}",
+            "httpBodyEncoding": "json",
+            "authMethod": "basic",
+            "basic_auth_user": "monitor",
+            "basic_auth_pass": "hunter2-secret",
+            "ignoreTls": true,
+            "expiryNotification": true,
+            "resendInterval": 3,
+            "parent": 1,
+            "tags": [{ "tag_id": 1, "name": "prod", "value": "" }],
+            "notificationIDList": { "1": true, "2": true, "3": false }
+        },
+        {
+            "id": 3,
+            "name": "Page d'accueil",
+            "type": "keyword",
+            "active": true,
+            "url": "https://www.example.test/",
+            "method": "GET",
+            "keyword": "Maintenance en cours",
+            "invertKeyword": true,
+            "interval": 60,
+            "maxredirects": 20,
+            "accepted_statuscodes": ["200-299"],
+            "parent": 1,
+            "notificationIDList": { "1": true }
+        },
+        {
+            "id": 4,
+            "name": "Statut JSON",
+            "type": "json-query",
+            "active": true,
+            "url": "https://api.example.test/status",
+            "method": "GET",
+            "jsonPath": "data.services[0].status",
+            "expectedValue": "ok",
+            "interval": 120,
+            "accepted_statuscodes": ["200-299"],
+            "parent": 1
+        },
+        {
+            "id": 5,
+            "name": "Base de donnees",
+            "type": "port",
+            "active": true,
+            "hostname": "db.example.test",
+            "port": 5432,
+            "interval": 60,
+            "notificationIDList": { "2": true }
+        },
+        {
+            "id": 6,
+            "name": "Passerelle",
+            "type": "ping",
+            "active": false,
+            "hostname": "gw.example.test",
+            "interval": 20
+        },
+        {
+            "id": 7,
+            "name": "MX example",
+            "type": "dns",
+            "active": true,
+            "hostname": "example.test",
+            "dns_resolve_type": "MX",
+            "dns_resolve_server": "9.9.9.9",
+            "port": 53,
+            "interval": 300
+        },
+        {
+            "id": 8,
+            "name": "Conteneur web",
+            "type": "docker",
+            "active": true,
+            "docker_container": "web",
+            "docker_host": 1,
+            "interval": 60
+        },
+        {
+            "id": 9,
+            "name": "Cron sauvegarde",
+            "type": "push",
+            "active": true,
+            "pushToken": "push-token-secret",
+            "interval": 86400
+        },
+        {
+            "id": 10,
+            "name": "Somme des prix",
+            "type": "json-query",
+            "active": true,
+            "url": "https://api.example.test/prices",
+            "method": "GET",
+            "jsonPath": "$sum(data.items.price)",
+            "expectedValue": "42",
+            "interval": 60
+        },
+        {
+            "id": 11,
+            "name": "Inverse",
+            "type": "http",
+            "active": true,
+            "url": "https://down.example.test/",
+            "method": "GET",
+            "upsideDown": true,
+            "interval": 60
+        },
+        {
+            "id": 12,
+            "name": "Corps XML",
+            "type": "http",
+            "active": true,
+            "url": "https://soap.example.test/",
+            "method": "POST",
+            "body": "<ping/>",
+            "interval": 60
+        }
+    ]
 }
