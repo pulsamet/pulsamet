@@ -34,7 +34,7 @@ Les changements notables de chaque version de Pulsamet.
 
 ### Mise à jour
 
-- Reprenez le `compose.yaml` de cette version : il autorise le ping sans privilège dans le conteneur de l'application. Il contient aussi les nouveaux réglages de ClickHouse. Les variables du monitoring sont décrites dans `.env.production.example`.
+- Reprenez le `compose.yaml` de cette version : il autorise le ping sans privilège dans le conteneur de l'application. Il contient aussi les nouveaux réglages de ClickHouse. Docker Compose ne les applique pas à un conteneur déjà créé : après `docker compose up -d`, lancez une fois `docker compose up -d --force-recreate clickhouse`. Les variables du monitoring sont décrites dans `.env.production.example`.
 
 ## 0.1.12 - 2026-12-05
 
