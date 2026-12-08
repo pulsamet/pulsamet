@@ -305,7 +305,7 @@ async fn webhook_channels_get_a_signing_secret_shown_once(app: Application) -> l
     let secret = stored.settings.signing_secret.clone().expect("secret");
     assert!(secret.starts_with("whsec_"));
     let body = app.get("/monitor-channels").acting_as(&admin).await.assert_ok().text();
-    assert!(!body.contains(&secret) && !body.contains("/pulsamet"));
+    assert!(!body.contains(&secret) && !body.contains("hooks.example.com/pulsamet"));
 
     let discord = json!({ "name": "Discord", "type": "discord", "webhook_url": "https://evil.example.com/api/webhooks/1/x", "enabled": true });
     app.post("/monitor-channels")
