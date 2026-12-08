@@ -9,6 +9,7 @@ use laravel::schedule::{self, Schedule};
 use crate::backups;
 use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
+use crate::monitoring;
 use crate::services::clickhouse::Clickhouse;
 use crate::usage;
 
@@ -34,6 +35,18 @@ fn schedule(schedule: &mut Schedule) {
         .on_one_runner();
 
     schedule
+        .call(check_domains)
+        .name("monitoring-domains")
+        .every_fifteen_minutes()
+        .on_one_runner();
+
+    schedule
+        .call(monitoring::purge)
+        .name("monitoring-purge")
+        .hourly()
+        .on_one_runner();
+
+    schedule
         .call(purge_expired_events)
         .name("events-purge")
         .daily()
@@ -46,4 +59,8 @@ async fn purge_expired_events(clickhouse: Inject<Clickhouse>, settings: Section<
 
 async fn schedule_backups(settings: Section<Pulsamet>) -> laravel::Result<()> {
     backups::run_schedule(&settings).await
+}
+
+async fn check_domains() -> laravel::Result<()> {
+    monitoring::domains::check_due(20).await
 }

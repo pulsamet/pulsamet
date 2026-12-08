@@ -26,6 +26,7 @@ impl TestClickhouse {
         pulsamet_analytics::create_database(&config).await.unwrap();
         let service = app.swap(Clickhouse::new(config));
         pulsamet_analytics::migrate(service.client()).await.unwrap();
+        pulsamet_monitoring::store::migrate(service.client()).await.unwrap();
 
         Self { service }
     }

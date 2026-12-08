@@ -34,3 +34,12 @@ impl Invitation {
         url::temporary_signed_route(invitations::show, Self::VALIDITY_DAYS.days(), user)
     }
 }
+
+/// Alerte de monitoring : uniquement un diagnostic expurgé, jamais de corps ni d'en-tête de réponse.
+#[derive(Mailable)]
+#[mail(subject = "{title}", view = "mail.monitor_alert")]
+pub struct MonitorAlert {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub url: Option<String>,
+}

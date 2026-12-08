@@ -8,6 +8,7 @@ use crate::config::smtp::Smtp;
 use crate::http::middleware::{HandleInertiaRequests, cache_built_assets, redirect_to_setup};
 use crate::ingestion;
 use crate::models::User;
+use crate::monitoring;
 use crate::routes;
 use crate::services::smtp::SmtpTransport;
 use crate::usage;
@@ -42,6 +43,20 @@ pub fn configure() -> ApplicationBuilder {
                 .name("events-flush")
                 .when(|host| host.is_server())
                 .run_on_shutdown();
+
+            ticks
+                .every(1.seconds(), monitoring::dispatch)
+                .name("monitoring-dispatch")
+                .when(|host| host.is_worker());
+            ticks
+                .every(5.seconds(), monitoring::export_checks)
+                .name("monitoring-export")
+                .when(|host| host.is_worker())
+                .run_on_shutdown();
+            ticks
+                .every(5.seconds(), monitoring::notify)
+                .name("monitoring-notify")
+                .when(|host| host.is_worker());
         })
         .with_routing(|routing, _| {
             routing

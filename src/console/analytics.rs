@@ -10,7 +10,8 @@ use crate::services::clickhouse::Clickhouse;
 #[command("clickhouse:migrate")]
 pub async fn migrate(console: &mut Console, clickhouse: Inject<Clickhouse>) -> laravel::Result<()> {
     pulsamet_analytics::create_database(clickhouse.config()).await?;
-    let applied = pulsamet_analytics::migrate(clickhouse.client()).await?;
+    let mut applied = pulsamet_analytics::migrate(clickhouse.client()).await?;
+    applied.extend(pulsamet_monitoring::store::migrate(clickhouse.client()).await?);
 
     if applied.is_empty() {
         console.info("Aucune migration ClickHouse en attente.");

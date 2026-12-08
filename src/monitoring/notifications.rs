@@ -1,0 +1,496 @@
+//! Alertes de monitoring via une outbox durable.
+//!
+//! Chaque alerte est d'abord écrite dans `monitor_notification_outbox` avec une clé
+//! d'idempotence par événement et par canal, puis envoyée en tâche de fond avec un backoff borné.
+//! La livraison externe « exactement une fois » ne peut pas être garantie : un envoi réussi dont
+//! l'accusé se perd peut être répété, mais jamais une nouvelle alerte pour le même événement.
+
+use hmac::{KeyInit, Mac};
+use laravel::db;
+use laravel::http::client::{self, PendingRequest};
+use laravel::mail;
+use laravel::model::update;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use pulsamet_monitoring::{CheckResult, ErrorCategory};
+use serde_json::{Value, json};
+use sha2::Sha256;
+
+use crate::config::monitoring::Monitoring;
+use crate::mail::MonitorAlert;
+use crate::models::{
+    ChannelSettings, ChannelType, Monitor, MonitorIncident, NotificationChannel, OutboxMessage, OutboxStatus,
+};
+
+pub const PAYLOAD_VERSION: u8 = 1;
+const MAX_ATTEMPTS: i32 = 6;
+const SEND_TIMEOUT_SECONDS: i64 = 10;
+
+pub async fn incident_down(monitor: &Monitor, incident: &MonitorIncident) -> laravel::Result<()> {
+    let category = category(&incident.error_category);
+    let status = incident
+        .status_code
+        .map(|code| format!(" (HTTP {code})"))
+        .unwrap_or_default();
+    let title = format!(
+        "Pulsamet - {} indisponible : {}{status}",
+        monitor.name,
+        category.map_or("Erreur", ErrorCategory::label)
+    );
+    let lines = vec![
+        format!("Incident confirmé à {}.", clock(incident.confirmed_at)),
+        format!("Cible : {} ({})", monitor.display_target(), protocol(monitor)),
+        format!("Premier échec : {}", clock(incident.first_failure_at)),
+        format!("Tentatives : {}", incident.attempts),
+    ];
+    let details = json!({
+        "incident": incident_json(incident),
+    });
+
+    enqueue(
+        monitor,
+        "monitor.down",
+        &incident.id.to_string(),
+        Some(incident.id),
+        title,
+        lines,
+        details,
+    )
+    .await
+}
+
+pub async fn incident_up(monitor: &Monitor, incident: &MonitorIncident, result: &CheckResult) -> laravel::Result<()> {
+    let ended_at = incident.ended_at.unwrap_or_else(crate::monitoring::now);
+    let duration = observed_duration(incident.first_failure_at, ended_at);
+    let title = format!("Pulsamet - {} rétabli", monitor.name);
+    let mut lines = vec![
+        format!("Rétabli à {}.", clock(ended_at)),
+        format!("Durée observée : {duration}."),
+    ];
+    if let Some(latency) = result.latency_ms {
+        lines.push(format!("Dernier contrôle réussi en {latency} ms."));
+    }
+    let details = json!({
+        "incident": incident_json(incident),
+        "check": { "latency_ms": result.latency_ms, "status_code": result.status_code },
+    });
+
+    enqueue(
+        monitor,
+        "monitor.up",
+        &incident.id.to_string(),
+        Some(incident.id),
+        title,
+        lines,
+        details,
+    )
+    .await
+}
+
+pub async fn certificate_expiring(
+    monitor: &Monitor,
+    expires_at: Timestamp,
+    days: i64,
+    threshold: i64,
+) -> laravel::Result<()> {
+    let title = format!(
+        "Pulsamet - certificat TLS de {} : expiration dans {days} jour(s)",
+        monitor.name
+    );
+    let lines = vec![
+        format!("Cible : {}", monitor.display_target()),
+        format!("Expiration : {}", clock(expires_at)),
+        format!("Seuil d'alerte : {threshold} jour(s)."),
+    ];
+    let details = json!({
+        "certificate": { "expires_at": expires_at.to_string(), "days_left": days, "threshold": threshold },
+    });
+    let subject = format!("{}:{}:{threshold}", monitor.id, expires_at.as_second());
+
+    enqueue(monitor, "certificate.expiring", &subject, None, title, lines, details).await
+}
+
+pub async fn domain_expiring(
+    monitor: &Monitor,
+    domain: &str,
+    expires_at: Timestamp,
+    days: i64,
+    threshold: i64,
+) -> laravel::Result<()> {
+    let state = if days < 0 { "expiré" } else { "expiration proche" };
+    let title = format!("Pulsamet - domaine {domain} : {state}");
+    let lines = vec![
+        format!("Expiration annoncée par le registre : {}", clock(expires_at)),
+        format!("Jours restants : {days}."),
+        format!("Seuil d'alerte : {threshold} jour(s)."),
+    ];
+    let details = json!({
+        "domain": { "name": domain, "expires_at": expires_at.to_string(), "days_left": days, "threshold": threshold },
+    });
+    let subject = format!("{domain}:{}:{threshold}", expires_at.as_second());
+
+    enqueue(monitor, "domain.expiring", &subject, None, title, lines, details).await
+}
+
+async fn enqueue(
+    monitor: &Monitor,
+    event_type: &str,
+    subject: &str,
+    incident_id: Option<Uuid>,
+    title: String,
+    lines: Vec<String>,
+    details: Value,
+) -> laravel::Result<()> {
+    let channels: Vec<NotificationChannel> = monitor
+        .channels()
+        .query()
+        .filter(NotificationChannel::enabled.eq(true))
+        .get()
+        .await?;
+    if channels.is_empty() {
+        return Ok(());
+    }
+
+    let event_id = laravel::str::uuid();
+    let now = crate::monitoring::now();
+    let url = dashboard_url(monitor);
+    let mut payload = json!({
+        "version": PAYLOAD_VERSION,
+        "event": event_type,
+        "event_id": event_id,
+        "occurred_at": now.to_string(),
+        "monitor": {
+            "id": monitor.id,
+            "name": monitor.name,
+            "type": monitor.kind.as_str(),
+            "target": monitor.display_target(),
+        },
+        "title": title,
+        "lines": lines,
+        "url": url,
+    });
+    if let (Value::Object(payload), Value::Object(details)) = (&mut payload, details) {
+        payload.extend(details);
+    }
+
+    let monitor_id = monitor.id;
+    for channel in channels {
+        let key = format!("{event_type}:{subject}:{}", channel.id);
+        let channel_id = channel.id;
+        db::query!(
+            "INSERT INTO monitor_notification_outbox
+                (event_id, idempotency_key, monitor_id, incident_id, channel_id, event_type, payload, status, attempts, next_attempt_at, created_at, updated_at)
+            VALUES ({event_id}, {key}, {monitor_id}, {incident_id}, {channel_id}, {event_type}, {payload}, 'pending', 0, {now}, {now}, {now})
+            ON CONFLICT (idempotency_key) DO NOTHING"
+        )
+        .insert()
+        .await?;
+    }
+
+    Ok(())
+}
+
+/// Envoie les alertes dues et renvoie le nombre de messages traités.
+pub async fn deliver_due(settings: &Monitoring, limit: i64) -> laravel::Result<usize> {
+    let now = crate::monitoring::now();
+    let lease = now + 2.minutes();
+    let ids: Vec<i64> = db::query!(
+        "UPDATE monitor_notification_outbox SET next_attempt_at = {lease}, updated_at = {now}
+        WHERE id IN (
+            SELECT id FROM monitor_notification_outbox
+            WHERE status = 'pending' AND next_attempt_at <= {now}
+            ORDER BY next_attempt_at
+            LIMIT {limit}
+            FOR UPDATE SKIP LOCKED
+        )
+        RETURNING id"
+    )
+    .update_returning_all_as()
+    .await?;
+
+    let messages = OutboxMessage::query()
+        .filter(OutboxMessage::id.is_in(ids))
+        .get()
+        .await?;
+    let count = messages.len();
+    for message in messages {
+        deliver(message, settings).await?;
+    }
+
+    Ok(count)
+}
+
+async fn deliver(mut message: OutboxMessage, settings: &Monitoring) -> laravel::Result<()> {
+    let Some(channel) = NotificationChannel::find(message.channel_id).await? else {
+        return Ok(());
+    };
+
+    let outcome = if channel.enabled {
+        send(&channel, &message.payload, settings).await
+    } else {
+        Err("Canal désactivé".to_owned())
+    };
+    let attempts = message.attempts + 1;
+    let now = crate::monitoring::now();
+
+    match outcome {
+        Ok(()) => {
+            update!(message {
+                status: OutboxStatus::Sent,
+                attempts,
+                sent_at: Some(now),
+                last_error: None::<String>,
+            })
+            .await?
+        }
+        Err(error) => {
+            let exhausted = attempts >= MAX_ATTEMPTS || !channel.enabled;
+            tracing::warn!(channel = channel.id, attempts, error = %error, "monitoring notification failed");
+            update!(message {
+                status: if exhausted {
+                    OutboxStatus::Failed
+                } else {
+                    OutboxStatus::Pending
+                },
+                attempts,
+                next_attempt_at: now + backoff(attempts),
+                last_error: Some(error),
+            })
+            .await?
+        }
+    };
+
+    Ok(())
+}
+
+/// 30 s, 1 min, 2 min… plafonné à une heure.
+fn backoff(attempts: i32) -> laravel::time::Span {
+    let seconds = 30_i64.saturating_mul(1_i64 << (attempts - 1).clamp(0, 10)).min(3600);
+
+    seconds.seconds()
+}
+
+/// Envoie un message de test, sans passer par l'outbox.
+pub async fn test(channel: &NotificationChannel, settings: &Monitoring) -> Result<(), String> {
+    let payload = json!({
+        "version": PAYLOAD_VERSION,
+        "event": "channel.test",
+        "event_id": laravel::str::uuid(),
+        "occurred_at": crate::monitoring::now().to_string(),
+        "title": format!("Pulsamet - test du canal « {} »", channel.name),
+        "lines": ["Ce message confirme que le canal reçoit les alertes de monitoring."],
+        "url": Value::Null,
+    });
+
+    send(channel, &payload, settings).await
+}
+
+async fn send(channel: &NotificationChannel, payload: &Value, settings: &Monitoring) -> Result<(), String> {
+    let config: &ChannelSettings = &channel.settings;
+    let text = plain_text(payload);
+
+    match channel.kind {
+        ChannelType::Email => send_email(config, payload).await,
+        ChannelType::Discord => {
+            post(required(&config.webhook_url)?, None, |request| {
+                request.json(json!({ "content": truncate(&text, 2000) }))
+            })
+            .await
+        }
+        ChannelType::Slack => {
+            post(required(&config.webhook_url)?, None, |request| {
+                request.json(json!({ "text": text }))
+            })
+            .await
+        }
+        ChannelType::Telegram => {
+            let url = format!(
+                "https://api.telegram.org/bot{}/sendMessage",
+                required(&config.bot_token)?
+            );
+            let chat_id = required(&config.chat_id)?.to_owned();
+            post(&url, None, |request| {
+                request.json(
+                    json!({ "chat_id": chat_id, "text": truncate(&text, 4000), "disable_web_page_preview": true }),
+                )
+            })
+            .await
+        }
+        ChannelType::Webhook => {
+            let body = serde_json::to_vec(payload).map_err(|_| "Charge utile invalide".to_owned())?;
+            let timestamp = crate::monitoring::now().as_second().to_string();
+            let signature = sign(required(&config.signing_secret)?, &timestamp, &body);
+            let event = payload["event"].as_str().unwrap_or_default().to_owned();
+            let event_id = payload["event_id"].as_str().unwrap_or_default().to_owned();
+            post(required(&config.webhook_url)?, Some(settings), |request| {
+                request
+                    .header("X-Pulsamet-Event", &event)
+                    .header("X-Pulsamet-Event-Id", &event_id)
+                    .header("X-Pulsamet-Timestamp", &timestamp)
+                    .header("X-Pulsamet-Signature", format!("v1={signature}"))
+                    .body(body, "application/json")
+            })
+            .await
+        }
+    }
+}
+
+/// Signature HMAC-SHA256 de `"{timestamp}.{corps}"`, en hexadécimal.
+pub fn sign(secret: &str, timestamp: &str, body: &[u8]) -> String {
+    let Ok(mut mac) = hmac::Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
+        return String::new();
+    };
+    mac.update(timestamp.as_bytes());
+    mac.update(b".");
+    mac.update(body);
+
+    hex::encode(mac.finalize().into_bytes())
+}
+
+async fn send_email(config: &ChannelSettings, payload: &Value) -> Result<(), String> {
+    let alert = || MonitorAlert {
+        title: payload["title"].as_str().unwrap_or("Pulsamet").to_owned(),
+        lines: lines(payload),
+        url: payload["url"].as_str().map(str::to_owned),
+    };
+
+    for recipient in &config.recipients {
+        mail::to(recipient.as_str())
+            .send(alert())
+            .await
+            .map_err(|_| "Envoi de l'e-mail impossible".to_owned())?;
+    }
+
+    Ok(())
+}
+
+/// POST vers un webhook, sans proxy ni redirection. Les hôtes de Discord, Slack et Telegram sont
+/// imposés à la saisie ; un webhook générique (`policy`) est validé contre la politique réseau
+/// puis épinglé, pour qu'une URL de webhook ne serve pas à joindre un réseau interne.
+async fn post(
+    url: &str,
+    policy: Option<&Monitoring>,
+    build: impl FnOnce(PendingRequest) -> PendingRequest,
+) -> Result<(), String> {
+    let parsed = url::Url::parse(url).map_err(|_| "URL de destination invalide".to_owned())?;
+    if parsed.scheme() != "https" {
+        return Err("Seules les destinations HTTPS sont permises".to_owned());
+    }
+    let host = parsed.host_str().ok_or("URL de destination invalide")?.to_owned();
+    let pinned = match policy {
+        Some(settings) => Some(
+            settings
+                .network_policy()
+                .resolve(
+                    &host,
+                    parsed.port_or_known_default().unwrap_or(443),
+                    std::time::Duration::from_secs(5),
+                )
+                .await
+                .map_err(|_| "Destination interdite ou introuvable".to_owned())?,
+        ),
+        None => None,
+    };
+
+    let request = client::post(url)
+        .timeout(SEND_TIMEOUT_SECONDS.seconds())
+        .configure_transport(move |transport| {
+            let transport = transport.redirect(client::reqwest::redirect::Policy::none()).no_proxy();
+            match &pinned {
+                Some(addresses) => transport.resolve_to_addrs(&host, addresses),
+                None => transport,
+            }
+        });
+
+    match build(request).send().await {
+        Ok(response) if response.successful() => Ok(()),
+        Ok(response) => Err(format!("HTTP {}", response.status().as_u16())),
+        Err(error) if error.is_timeout() => Err("Délai dépassé".to_owned()),
+        Err(_) => Err("Connexion impossible".to_owned()),
+    }
+}
+
+fn required(value: &Option<String>) -> Result<&str, String> {
+    value
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Canal incomplet".to_owned())
+}
+
+fn lines(payload: &Value) -> Vec<String> {
+    payload["lines"]
+        .as_array()
+        .map(|lines| lines.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+fn plain_text(payload: &Value) -> String {
+    let mut text = payload["title"].as_str().unwrap_or("Pulsamet").to_owned();
+    for line in lines(payload) {
+        text.push('\n');
+        text.push_str(&line);
+    }
+    if let Some(url) = payload["url"].as_str() {
+        text.push('\n');
+        text.push_str(url);
+    }
+
+    text
+}
+
+fn truncate(text: &str, max_chars: usize) -> String {
+    text.chars().take(max_chars).collect()
+}
+
+fn incident_json(incident: &MonitorIncident) -> Value {
+    json!({
+        "id": incident.id,
+        "first_failure_at": incident.first_failure_at.to_string(),
+        "confirmed_at": incident.confirmed_at.to_string(),
+        "ended_at": incident.ended_at.map(|at| at.to_string()),
+        "duration_seconds": incident.ended_at.map(|ended| (ended.as_second() - incident.first_failure_at.as_second()).max(0)),
+        "error_category": incident.error_category,
+        "error_label": category(&incident.error_category).map(ErrorCategory::label),
+        "status_code": incident.status_code,
+        "attempts": incident.attempts,
+    })
+}
+
+pub fn category(value: &str) -> Option<ErrorCategory> {
+    serde_json::from_value(Value::String(value.to_owned())).ok()
+}
+
+fn protocol(monitor: &Monitor) -> &'static str {
+    match monitor.kind {
+        crate::models::MonitorType::Http if monitor.is_https() => "HTTPS",
+        crate::models::MonitorType::Http => "HTTP",
+        crate::models::MonitorType::Icmp => "ICMP",
+        crate::models::MonitorType::Tcp => "TCP",
+        crate::models::MonitorType::Dns => "DNS",
+    }
+}
+
+pub fn clock(at: Timestamp) -> String {
+    at.strftime("%Y-%m-%d %H:%M UTC").to_string()
+}
+
+/// Durée lisible, ex. « 1 h 05 min » ou « 42 s ».
+pub fn observed_duration(from: Timestamp, to: Timestamp) -> String {
+    let seconds = (to.as_second() - from.as_second()).max(0);
+    let (hours, minutes) = (seconds / 3600, (seconds % 3600) / 60);
+
+    match (hours, minutes) {
+        (0, 0) => format!("{seconds} s"),
+        (0, _) => format!("{minutes} min"),
+        _ => format!("{hours} h {minutes:02} min"),
+    }
+}
+
+fn dashboard_url(monitor: &Monitor) -> String {
+    format!(
+        "{}/monitors/{}",
+        laravel::config().app.url.trim_end_matches('/'),
+        monitor.id
+    )
+}

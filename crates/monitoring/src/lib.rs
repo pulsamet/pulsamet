@@ -18,6 +18,7 @@ pub use config::{
     RecordType, Target,
 };
 pub use outcome::{CheckResult, ErrorCategory, Status};
+pub use reqwest;
 pub use ssrf::NetworkPolicy;
 
 /// Lance une tentative avec l'adaptateur du protocole visé.
