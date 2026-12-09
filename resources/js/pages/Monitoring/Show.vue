@@ -265,6 +265,13 @@ const detailsOpen = ref(false);
                     Dernière vérification : {{ at(monitor.lastCheckAt) }}
                     <template v-if="monitor.enabled">· Prochaine : {{ at(monitor.nextCheckAt) }}</template>
                 </p>
+                <p v-if="!monitor.enabled" class="text-sm text-muted-foreground">
+                    {{
+                        monitor.pausedUntil
+                            ? `En pause jusqu'au ${at(monitor.pausedUntil)} : la surveillance reprendra toute seule.`
+                            : 'En pause : aucune vérification ni alerte tant que vous ne reprenez pas.'
+                    }}
+                </p>
                 <p v-if="monitor.lastError" class="text-sm text-destructive">{{ monitor.lastError }}</p>
             </div>
 
@@ -329,6 +336,28 @@ const detailsOpen = ref(false);
             </template>
         </div>
     </header>
+
+    <section class="space-y-3" aria-label="Historique sur 90 jours">
+        <h2 class="text-sm font-semibold">90 derniers jours</h2>
+        <div v-if="timeline.length" class="rounded-xl border p-4">
+            <ul class="flex h-9 gap-px">
+                <li
+                    v-for="day in timeline"
+                    :key="day.day"
+                    :title="dayTitle(day)"
+                    :class="['min-w-0 flex-1 rounded-xs', dayColors[day.status]]"
+                >
+                    <span class="sr-only">{{ dayTitle(day) }}</span>
+                </li>
+            </ul>
+            <div class="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                <span v-for="(label, status) in dayLabels" :key="status" class="flex items-center gap-1.5">
+                    <span :class="['size-2.5 rounded-xs', dayColors[status]]" aria-hidden="true" />{{ label }}
+                </span>
+            </div>
+        </div>
+        <EmptyState v-else title="Aucun historique pour le moment" />
+    </section>
 
     <section class="space-y-3" aria-label="Indicateurs">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -404,34 +433,45 @@ const detailsOpen = ref(false);
         </div>
     </section>
 
-    <section class="space-y-3" aria-label="Temps de réponse">
-        <h2 class="text-sm font-semibold">Temps de réponse</h2>
-        <div class="rounded-xl border px-3 pt-5 pb-3 sm:px-5">
-            <MonitorLatencyChart v-if="latency.length > 1" :points="latency" :timezone="timezone" />
-            <p v-else class="py-8 text-center text-sm text-muted-foreground">Pas assez de mesures sur la période.</p>
+    <section class="space-y-3" aria-label="Incidents">
+        <h2 class="text-sm font-semibold">Incidents</h2>
+        <EmptyState v-if="!incidents.length" title="Aucun incident sur la période" />
+        <div v-else class="overflow-x-auto rounded-xl border">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead class="pl-4">Début</TableHead>
+                        <TableHead>Fin</TableHead>
+                        <TableHead>Durée</TableHead>
+                        <TableHead>Cause</TableHead>
+                        <TableHead class="text-right">Tentatives</TableHead>
+                        <TableHead class="pr-4"><span class="sr-only">Impact</span></TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    <TableRow v-for="incident in incidents" :key="incident.id">
+                        <TableCell class="pl-4 text-xs">
+                            {{ at(incident.firstFailureAt) }}
+                            <Badge v-if="incident.imported" variant="outline" class="ml-1">Importé</Badge>
+                        </TableCell>
+                        <TableCell class="text-xs">
+                            {{ incident.endedAt === null ? 'En cours' : at(incident.endedAt) }}
+                        </TableCell>
+                        <TableCell class="tabular-nums">{{ formatLongDuration(incident.durationMs) }}</TableCell>
+                        <TableCell class="max-w-64 truncate text-xs text-muted-foreground">
+                            <template v-if="incident.statusCode !== null">HTTP {{ incident.statusCode }} · </template>
+                            {{ incident.error ?? incident.detail ?? '-' }}
+                        </TableCell>
+                        <TableCell class="text-right tabular-nums">{{ incident.attempts }}</TableCell>
+                        <TableCell class="pr-4 text-right">
+                            <Button variant="ghost" size="sm" as-child>
+                                <Link :href="`/monitors/${monitor.id}/incidents/${incident.id}/impact`">Impact</Link>
+                            </Button>
+                        </TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>
         </div>
-    </section>
-
-    <section class="space-y-3" aria-label="Historique sur 90 jours">
-        <h2 class="text-sm font-semibold">90 derniers jours</h2>
-        <div v-if="timeline.length" class="rounded-xl border p-4">
-            <ul class="flex h-9 gap-px">
-                <li
-                    v-for="day in timeline"
-                    :key="day.day"
-                    :title="dayTitle(day)"
-                    :class="['min-w-0 flex-1 rounded-xs', dayColors[day.status]]"
-                >
-                    <span class="sr-only">{{ dayTitle(day) }}</span>
-                </li>
-            </ul>
-            <div class="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                <span v-for="(label, status) in dayLabels" :key="status" class="flex items-center gap-1.5">
-                    <span :class="['size-2.5 rounded-xs', dayColors[status]]" aria-hidden="true" />{{ label }}
-                </span>
-            </div>
-        </div>
-        <EmptyState v-else title="Aucun historique pour le moment" />
     </section>
 
     <section class="grid gap-4 md:grid-cols-2" aria-label="Domaine et certificat">
@@ -473,44 +513,11 @@ const detailsOpen = ref(false);
         </div>
     </section>
 
-    <section class="space-y-3" aria-label="Incidents">
-        <h2 class="text-sm font-semibold">Incidents</h2>
-        <EmptyState v-if="!incidents.length" title="Aucun incident sur la période" />
-        <div v-else class="overflow-x-auto rounded-xl border">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead class="pl-4">Début</TableHead>
-                        <TableHead>Fin</TableHead>
-                        <TableHead>Durée</TableHead>
-                        <TableHead>Cause</TableHead>
-                        <TableHead class="text-right">Tentatives</TableHead>
-                        <TableHead class="pr-4"><span class="sr-only">Impact</span></TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    <TableRow v-for="incident in incidents" :key="incident.id">
-                        <TableCell class="pl-4 text-xs">
-                            {{ at(incident.firstFailureAt) }}
-                            <Badge v-if="incident.imported" variant="outline" class="ml-1">Importé</Badge>
-                        </TableCell>
-                        <TableCell class="text-xs">
-                            {{ incident.endedAt === null ? 'En cours' : at(incident.endedAt) }}
-                        </TableCell>
-                        <TableCell class="tabular-nums">{{ formatLongDuration(incident.durationMs) }}</TableCell>
-                        <TableCell class="max-w-64 truncate text-xs text-muted-foreground">
-                            <template v-if="incident.statusCode !== null">HTTP {{ incident.statusCode }} · </template>
-                            {{ incident.error ?? incident.detail ?? '-' }}
-                        </TableCell>
-                        <TableCell class="text-right tabular-nums">{{ incident.attempts }}</TableCell>
-                        <TableCell class="pr-4 text-right">
-                            <Button variant="ghost" size="sm" as-child>
-                                <Link :href="`/monitors/${monitor.id}/incidents/${incident.id}/impact`">Impact</Link>
-                            </Button>
-                        </TableCell>
-                    </TableRow>
-                </TableBody>
-            </Table>
+    <section class="space-y-3" aria-label="Temps de réponse">
+        <h2 class="text-sm font-semibold">Temps de réponse</h2>
+        <div class="rounded-xl border px-3 pt-5 pb-3 sm:px-5">
+            <MonitorLatencyChart v-if="latency.length > 1" :points="latency" :timezone="timezone" />
+            <p v-else class="py-8 text-center text-sm text-muted-foreground">Pas assez de mesures sur la période.</p>
         </div>
     </section>
 
