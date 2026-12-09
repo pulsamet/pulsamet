@@ -205,7 +205,16 @@ export interface MonitorFormOptions {
     customResolvers: boolean;
 }
 
-export type ChannelType = 'email' | 'discord' | 'telegram' | 'slack' | 'webhook';
+export type ChannelType =
+    | 'email'
+    | 'discord'
+    | 'telegram'
+    | 'slack'
+    | 'webhook'
+    | 'ntfy'
+    | 'gotify'
+    | 'teams'
+    | 'pushover';
 
 export interface MonitorChannel {
     id: number;

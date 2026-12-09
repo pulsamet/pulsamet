@@ -26,7 +26,34 @@ const channelTypes: { value: ChannelType; label: string }[] = [
     { value: 'telegram', label: 'Telegram' },
     { value: 'slack', label: 'Slack' },
     { value: 'webhook', label: 'Webhook' },
+    { value: 'ntfy', label: 'ntfy' },
+    { value: 'gotify', label: 'Gotify' },
+    { value: 'teams', label: 'Microsoft Teams' },
+    { value: 'pushover', label: 'Pushover' },
 ];
+
+const urlFields: Partial<Record<ChannelType, { label: string; help?: string }>> = {
+    discord: { label: 'URL du webhook' },
+    slack: { label: 'URL du webhook' },
+    webhook: { label: 'URL du webhook' },
+    ntfy: { label: 'Adresse du sujet', help: 'Par exemple https://ntfy.sh/mon-sujet, ou le sujet de votre serveur.' },
+    gotify: { label: 'Adresse du serveur', help: 'Par exemple https://gotify.exemple.fr.' },
+    teams: {
+        label: 'Adresse du webhook',
+        help: 'Créez un webhook dans le canal Teams (Workflows) et collez son adresse.',
+    },
+};
+
+const tokenFields: Partial<Record<ChannelType, { label: string; help?: string; optional?: boolean }>> = {
+    telegram: { label: 'Jeton du bot' },
+    ntfy: {
+        label: "Jeton d'accès (facultatif)",
+        help: 'Nécessaire seulement si le sujet est protégé.',
+        optional: true,
+    },
+    gotify: { label: "Jeton d'application" },
+    pushover: { label: "Jeton d'application" },
+};
 
 const verificationExample = `X-Pulsamet-Signature: v1=<hex>
 <hex> = HMAC-SHA256(secret, "{timestamp}.{corps}")`;
@@ -50,8 +77,20 @@ const open = ref(false);
 const confirmingDeletion = ref<number | null>(null);
 
 const errors = computed(() => form.errors as Record<string, string | undefined>);
-const usesWebhookUrl = computed(() => ['discord', 'slack', 'webhook'].includes(form.type));
-const urlHint = computed(() => (editing.value ? "Laissez vide pour conserver l'adresse actuelle." : undefined));
+const urlField = computed(() => urlFields[form.type]);
+const tokenField = computed(() => tokenFields[form.type]);
+const urlHint = computed(
+    () =>
+        [urlField.value?.help, editing.value ? "Laissez vide pour conserver l'adresse actuelle." : undefined]
+            .filter(Boolean)
+            .join(' ') || undefined,
+);
+const tokenHint = computed(
+    () =>
+        [tokenField.value?.help, editing.value ? 'Laissez vide pour conserver le jeton actuel.' : undefined]
+            .filter(Boolean)
+            .join(' ') || undefined,
+);
 
 function openCreate() {
     editing.value = null;
@@ -244,9 +283,9 @@ const checkbox = 'size-4 accent-primary';
                     </FormControl>
 
                     <FormControl
-                        v-if="usesWebhookUrl"
+                        v-if="urlField"
                         id="channel-webhook-url"
-                        label="URL du webhook"
+                        :label="urlField.label"
                         :error="errors.webhook_url"
                         :hint="urlHint"
                     >
@@ -259,25 +298,40 @@ const checkbox = 'size-4 accent-primary';
                         />
                     </FormControl>
 
-                    <template v-if="form.type === 'telegram'">
-                        <FormControl
+                    <FormControl
+                        v-if="tokenField"
+                        id="channel-bot-token"
+                        :label="tokenField.label"
+                        :error="errors.bot_token"
+                        :hint="tokenHint"
+                    >
+                        <Input
                             id="channel-bot-token"
-                            label="Jeton du bot"
-                            :error="errors.bot_token"
-                            :hint="editing ? 'Laissez vide pour conserver le jeton actuel.' : undefined"
-                        >
-                            <Input
-                                id="channel-bot-token"
-                                v-model="form.bot_token"
-                                type="password"
-                                autocomplete="off"
-                                :required="!editing"
-                            />
-                        </FormControl>
-                        <FormControl id="channel-chat-id" label="Identifiant du chat" :error="errors.chat_id">
-                            <Input id="channel-chat-id" v-model="form.chat_id" autocomplete="off" required />
-                        </FormControl>
-                    </template>
+                            v-model="form.bot_token"
+                            type="password"
+                            autocomplete="off"
+                            :required="!editing && !tokenField.optional"
+                        />
+                    </FormControl>
+
+                    <FormControl
+                        v-if="form.type === 'telegram' || form.type === 'pushover'"
+                        id="channel-chat-id"
+                        :label="form.type === 'telegram' ? 'Identifiant du chat' : 'Clé d\'utilisateur ou de groupe'"
+                        :error="errors.chat_id"
+                        :hint="
+                            editing && form.type === 'pushover'
+                                ? 'Laissez vide pour conserver la clé actuelle.'
+                                : undefined
+                        "
+                    >
+                        <Input
+                            id="channel-chat-id"
+                            v-model="form.chat_id"
+                            autocomplete="off"
+                            :required="!editing || form.type === 'telegram'"
+                        />
+                    </FormControl>
 
                     <label v-if="form.type === 'webhook'" class="flex items-start gap-2 text-sm">
                         <input v-model="form.regenerate_secret" type="checkbox" :class="[checkbox, 'mt-0.5']" />

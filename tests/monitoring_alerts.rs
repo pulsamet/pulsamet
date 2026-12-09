@@ -641,3 +641,33 @@ async fn expiration_alerts_reach_each_channel_once(_app: Application) -> laravel
 
     Ok(())
 }
+
+#[laravel::test]
+async fn an_outage_reaches_a_push_channel_as_urgent_with_a_link(_app: Application) -> laravel::Result<()> {
+    let http = client::fake();
+    let mut monitor = monitor().await?;
+    update!(monitor { max_retries: 0_i16 }).await?;
+    let pushover = ChannelSettings {
+        bot_token: Some("app-token".to_owned()),
+        chat_id: Some("user-key".to_owned()),
+        ..ChannelSettings::default()
+    };
+    channel(&monitor, ChannelType::Pushover, pushover).await?;
+
+    play(&monitor, vec![down()]).await?;
+    notifications::deliver_due(&settings(), 10).await?;
+
+    http.assert_sent(|request| {
+        let body: serde_json::Value = request.json().unwrap_or_default();
+        request.url() == "https://api.pushover.net/1/messages.json"
+            && body["priority"] == 1
+            && body["url"]
+                .as_str()
+                .is_some_and(|url| url.ends_with(&format!("/monitors/{}", monitor.id)))
+            && body["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("Tentatives : 1"))
+    });
+
+    Ok(())
+}

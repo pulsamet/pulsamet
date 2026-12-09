@@ -360,6 +360,96 @@ async fn send(channel: &NotificationChannel, payload: &Value, settings: &Monitor
             })
             .await
         }
+        ChannelType::Ntfy => {
+            let (server, topic) = ntfy_endpoint(required(&config.webhook_url)?).ok_or("Canal incomplet")?;
+            let event = payload["event"].as_str().unwrap_or_default();
+            let mut body = json!({
+                "topic": topic,
+                "title": payload["title"],
+                "message": message(payload),
+                "priority": if event == "monitor.down" { 4 } else { 3 },
+                "tags": [match event {
+                    "monitor.down" => "rotating_light",
+                    "monitor.up" => "white_check_mark",
+                    _ => "warning",
+                }],
+            });
+            if let Some(url) = payload["url"].as_str() {
+                body["click"] = json!(url);
+            }
+            let token = config.bot_token.as_deref().filter(|token| !token.is_empty());
+            post(&server, Some(settings), |request| {
+                let request = request.json(body);
+                match token {
+                    Some(token) => request.header("Authorization", format!("Bearer {token}")),
+                    None => request,
+                }
+            })
+            .await
+        }
+        ChannelType::Gotify => {
+            let url = format!("{}/message", required(&config.webhook_url)?.trim_end_matches('/'));
+            let token = required(&config.bot_token)?;
+            let mut body = json!({
+                "title": payload["title"],
+                "message": message(payload),
+                "priority": if payload["event"] == "monitor.down" { 8 } else { 5 },
+            });
+            if let Some(link) = payload["url"].as_str() {
+                body["extras"] = json!({ "client::notification": { "click": { "url": link } } });
+            }
+            post(&url, Some(settings), |request| {
+                request.header("X-Gotify-Key", token).json(body)
+            })
+            .await
+        }
+        ChannelType::Teams => {
+            let mut blocks = vec![json!({
+                "type": "TextBlock",
+                "text": payload["title"].as_str().unwrap_or("Pulsamet"),
+                "weight": "Bolder",
+                "wrap": true,
+            })];
+            blocks.extend(
+                lines(payload)
+                    .into_iter()
+                    .map(|line| json!({ "type": "TextBlock", "text": line, "wrap": true })),
+            );
+            let mut card = json!({
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                "type": "AdaptiveCard",
+                "version": "1.4",
+                "body": blocks,
+            });
+            if let Some(url) = payload["url"].as_str() {
+                card["actions"] = json!([{ "type": "Action.OpenUrl", "title": "Ouvrir dans Pulsamet", "url": url }]);
+            }
+            let body = json!({
+                "type": "message",
+                "attachments": [{ "contentType": "application/vnd.microsoft.card.adaptive", "content": card }],
+            });
+            post(required(&config.webhook_url)?, Some(settings), |request| {
+                request.json(body)
+            })
+            .await
+        }
+        ChannelType::Pushover => {
+            let mut body = json!({
+                "token": required(&config.bot_token)?,
+                "user": required(&config.chat_id)?,
+                "title": payload["title"],
+                "message": truncate(&message(payload), 1024),
+                "priority": if payload["event"] == "monitor.down" { 1 } else { 0 },
+            });
+            if let Some(url) = payload["url"].as_str() {
+                body["url"] = json!(url);
+                body["url_title"] = json!("Ouvrir dans Pulsamet");
+            }
+            post("https://api.pushover.net/1/messages.json", None, |request| {
+                request.json(body)
+            })
+            .await
+        }
         ChannelType::Webhook => {
             let body = serde_json::to_vec(payload).map_err(|_| "Charge utile invalide".to_owned())?;
             let timestamp = crate::monitoring::now().as_second().to_string();
@@ -466,6 +556,25 @@ fn lines(payload: &Value) -> Vec<String> {
         .as_array()
         .map(|lines| lines.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+fn message(payload: &Value) -> String {
+    lines(payload).join("\n")
+}
+
+/// Racine du serveur ntfy et nom du sujet, tirés de l'adresse complète du sujet.
+pub fn ntfy_endpoint(url: &str) -> Option<(String, String)> {
+    let mut parsed = url::Url::parse(url).ok()?;
+    let mut segments = parsed.path_segments()?.map(str::to_owned).collect::<Vec<_>>();
+    while segments.last().is_some_and(String::is_empty) {
+        segments.pop();
+    }
+    let topic = segments.pop().filter(|topic| !topic.is_empty())?;
+    parsed.set_path(&format!("/{}", segments.join("/")));
+    parsed.set_query(None);
+    parsed.set_fragment(None);
+
+    Some((parsed.to_string(), topic))
 }
 
 fn plain_text(payload: &Value) -> String {

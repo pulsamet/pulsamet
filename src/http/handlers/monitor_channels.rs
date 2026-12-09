@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::config::monitoring::Monitoring;
 use crate::models::{ChannelSettings, ChannelType, MonitoringPolicy, NotificationChannel, User};
+use crate::monitoring::notifications;
 
 pub mod test;
 
@@ -254,6 +255,47 @@ pub fn channel_settings(
                 }
             };
         }
+        ChannelType::Ntfy | ChannelType::Gotify | ChannelType::Teams => {
+            let url = given(&input.webhook_url).or_else(|| previous.webhook_url.clone());
+            let (empty, missing_topic) = match input.kind {
+                ChannelType::Ntfy => (
+                    "Indiquez l'adresse complète du sujet, par exemple https://ntfy.sh/mon-sujet.",
+                    true,
+                ),
+                ChannelType::Gotify => ("Indiquez l'adresse HTTPS du serveur Gotify.", false),
+                _ => ("Indiquez l'adresse HTTPS du webhook Teams.", false),
+            };
+            match url.as_deref() {
+                None => {
+                    errors.add("webhook_url", empty);
+                }
+                Some(url) => match webhook_url_error(url, settings) {
+                    Some(message) => {
+                        errors.add("webhook_url", message);
+                    }
+                    None if missing_topic && notifications::ntfy_endpoint(url).is_none() => {
+                        errors.add("webhook_url", "L'adresse doit se terminer par le nom du sujet.");
+                    }
+                    None => config.webhook_url = Some(url.to_owned()),
+                },
+            }
+            if matches!(input.kind, ChannelType::Ntfy | ChannelType::Gotify) {
+                config.bot_token = given(&input.bot_token).or_else(|| previous.bot_token.clone());
+                if input.kind == ChannelType::Gotify && config.bot_token.is_none() {
+                    errors.add("bot_token", "Indiquez le jeton de l'application Gotify.");
+                }
+            }
+        }
+        ChannelType::Pushover => {
+            config.bot_token = given(&input.bot_token).or_else(|| previous.bot_token.clone());
+            config.chat_id = given(&input.chat_id).or_else(|| previous.chat_id.clone());
+            if config.bot_token.is_none() {
+                errors.add("bot_token", "Indiquez le jeton de l'application Pushover.");
+            }
+            if config.chat_id.is_none() {
+                errors.add("chat_id", "Indiquez la clé d'utilisateur ou de groupe Pushover.");
+            }
+        }
     }
 
     if errors.is_empty() {
@@ -325,6 +367,7 @@ pub fn hint(kind: ChannelType, config: &ChannelSettings) -> Option<String> {
             .chat_id
             .as_deref()
             .map(|chat| format!("conversation …{}", &chat[chat.len().saturating_sub(3)..])),
+        ChannelType::Pushover => Some("Pushover".to_owned()),
         _ => host(),
     }
 }

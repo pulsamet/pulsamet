@@ -14,6 +14,10 @@ pub enum ChannelType {
     Telegram,
     Slack,
     Webhook,
+    Ntfy,
+    Gotify,
+    Teams,
+    Pushover,
 }
 
 impl ChannelType {
@@ -24,6 +28,10 @@ impl ChannelType {
             Self::Telegram => "Telegram",
             Self::Slack => "Slack",
             Self::Webhook => "Webhook",
+            Self::Ntfy => "ntfy",
+            Self::Gotify => "Gotify",
+            Self::Teams => "Microsoft Teams",
+            Self::Pushover => "Pushover",
         }
     }
 }
