@@ -34,7 +34,7 @@ import type {
     MonitorSummary,
 } from '@/types/monitoring';
 import { Link, router, usePoll } from '@inertiajs/vue3';
-import { LoaderCircle, Pause, Pencil, Play, TriangleAlert, Zap } from '@lucide/vue';
+import { ChevronDown, LoaderCircle, Pause, Pencil, Play, TriangleAlert, Zap } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 defineOptions({ layout: AppLayout });
@@ -242,6 +242,7 @@ async function loadMoreChecks() {
 }
 
 const latencyStats = computed(() => props.stats.latency);
+const detailsOpen = ref(false);
 </script>
 
 <template>
@@ -349,41 +350,62 @@ const latencyStats = computed(() => props.stats.latency);
         <div class="overflow-hidden rounded-xl border bg-card">
             <div class="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
                 <StatCard label="Disponibilité" :value="formatAvailability(stats.availability)" />
-                <StatCard
-                    label="Disponibilité hors maintenance"
-                    :value="formatAvailability(stats.availability_outside_maintenance)"
-                />
-                <StatCard label="Couverture" :value="formatAvailability(stats.coverage)" />
+                <StatCard label="Temps de réponse moyen" :value="formatLatency(latencyStats?.average_ms ?? null)" />
                 <StatCard label="Incidents" :value="formatNumber(stats.incidents)" />
-                <StatCard label="Latence moyenne" :value="formatLatency(latencyStats?.average_ms ?? null)" />
                 <StatCard
-                    label="Min / max"
-                    :value="
-                        latencyStats
-                            ? `${formatLatency(latencyStats.min_ms)} / ${formatLatency(latencyStats.max_ms)}`
-                            : '-'
-                    "
+                    label="Durée de panne"
+                    :value="stats.downtime_ms ? formatLongDuration(stats.downtime_ms) : 'Aucune'"
                 />
-                <StatCard label="Indisponibilité" :value="formatLongDuration(stats.downtime_ms)" />
-                <StatCard
-                    label="Indisponibilité hors maintenance"
-                    :value="formatLongDuration(stats.downtime_outside_maintenance_ms)"
-                />
-                <StatCard label="P50" :value="formatLatency(latencyStats?.p50_ms ?? null)" />
-                <StatCard label="P95" :value="formatLatency(latencyStats?.p95_ms ?? null)" />
-                <StatCard label="P99" :value="formatLatency(latencyStats?.p99_ms ?? null)" />
-                <StatCard label="Mesures de latence" :value="formatNumber(latencyStats?.count ?? 0)" />
             </div>
         </div>
-        <p class="text-xs text-muted-foreground">
-            {{ formatNumber(stats.observed_checks) }} vérifications observées, dont
-            {{ formatNumber(stats.valid_checks) }} valides, pour {{ formatNumber(stats.expected_checks) }} attendues sur
-            la période.
-        </p>
+
+        <button
+            type="button"
+            class="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+            :aria-expanded="detailsOpen"
+            aria-controls="monitor-stats-details"
+            @click="detailsOpen = !detailsOpen"
+        >
+            <ChevronDown class="size-4 transition-transform" :class="detailsOpen ? undefined : '-rotate-90'" />
+            Détails
+        </button>
+
+        <div v-show="detailsOpen" id="monitor-stats-details" class="space-y-3">
+            <div class="overflow-hidden rounded-xl border bg-card">
+                <div class="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
+                    <StatCard
+                        label="Disponibilité hors maintenance"
+                        :value="formatAvailability(stats.availability_outside_maintenance)"
+                    />
+                    <StatCard
+                        label="Durée de panne hors maintenance"
+                        :value="formatLongDuration(stats.downtime_outside_maintenance_ms)"
+                    />
+                    <StatCard
+                        label="Temps de réponse min / max"
+                        :value="
+                            latencyStats
+                                ? `${formatLatency(latencyStats.min_ms)} / ${formatLatency(latencyStats.max_ms)}`
+                                : '-'
+                        "
+                    />
+                    <StatCard label="Part de la période mesurée" :value="formatAvailability(stats.coverage)" />
+                    <StatCard label="Médiane (P50)" :value="formatLatency(latencyStats?.p50_ms ?? null)" />
+                    <StatCard label="P95" :value="formatLatency(latencyStats?.p95_ms ?? null)" />
+                    <StatCard label="P99" :value="formatLatency(latencyStats?.p99_ms ?? null)" />
+                    <StatCard label="Mesures" :value="formatNumber(latencyStats?.count ?? 0)" />
+                </div>
+            </div>
+            <p class="text-xs text-muted-foreground">
+                {{ formatNumber(stats.observed_checks) }} vérifications observées, dont
+                {{ formatNumber(stats.valid_checks) }} valides, pour {{ formatNumber(stats.expected_checks) }} attendues
+                sur la période.
+            </p>
+        </div>
     </section>
 
-    <section class="space-y-3" aria-label="Latence">
-        <h2 class="text-sm font-semibold">Latence</h2>
+    <section class="space-y-3" aria-label="Temps de réponse">
+        <h2 class="text-sm font-semibold">Temps de réponse</h2>
         <div class="rounded-xl border px-3 pt-5 pb-3 sm:px-5">
             <MonitorLatencyChart v-if="latency.length > 1" :points="latency" :timezone="timezone" />
             <p v-else class="py-8 text-center text-sm text-muted-foreground">Pas assez de mesures sur la période.</p>
@@ -504,7 +526,7 @@ const latencyStats = computed(() => props.stats.latency);
                             <TableHead>Type</TableHead>
                             <TableHead>Résultat</TableHead>
                             <TableHead>Statut</TableHead>
-                            <TableHead class="text-right">Latence</TableHead>
+                            <TableHead class="text-right">Temps de réponse</TableHead>
                             <TableHead class="pr-4">Détail</TableHead>
                         </TableRow>
                     </TableHeader>

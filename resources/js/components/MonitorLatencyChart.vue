@@ -101,7 +101,7 @@ const tooltip = computed(() => {
 
 <template>
     <div class="relative">
-        <svg :viewBox="`0 0 ${width} ${height}`" class="w-full" role="img" aria-label="Latence sur la période">
+        <svg :viewBox="`0 0 ${width} ${height}`" class="w-full" role="img" aria-label="Temps de réponse sur la période">
             <g v-for="tick in yTicks" :key="tick">
                 <line :x1="margin.left" :x2="width - margin.right" :y1="y(tick)" :y2="y(tick)" stroke="var(--border)" />
                 <text
@@ -161,7 +161,7 @@ const tooltip = computed(() => {
         </div>
 
         <div class="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
-            <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-chart-1" />Latence</span>
+            <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-chart-1" />Temps de réponse</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-0.5 bg-destructive/40" />Échec</span>
         </div>
     </div>
