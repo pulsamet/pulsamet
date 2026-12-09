@@ -425,6 +425,36 @@ pub async fn pause(monitor: &mut Monitor, until: Option<Timestamp>) -> laravel::
     .await
 }
 
+/// Seuls les moniteurs actifs sont mis en pause : un moniteur déjà arrêté garde sa pause.
+pub async fn pause_site(site_id: i64, until: Timestamp) -> laravel::Result<usize> {
+    let monitors = Monitor::query()
+        .filter(Monitor::site_id.eq(site_id) & Monitor::enabled.eq(true))
+        .get()
+        .await?;
+    let paused = monitors.len();
+
+    for mut monitor in monitors {
+        pause(&mut monitor, Some(until)).await?;
+    }
+
+    Ok(paused)
+}
+
+/// Une pause posée à la main, sans limite, n'est jamais levée par la reprise d'un site.
+pub async fn resume_site(site_id: i64) -> laravel::Result<usize> {
+    let monitors = Monitor::query()
+        .filter(Monitor::site_id.eq(site_id) & Monitor::enabled.eq(false) & Monitor::paused_until.is_not_null())
+        .get()
+        .await?;
+    let resumed = monitors.len();
+
+    for mut monitor in monitors {
+        resume(&mut monitor).await?;
+    }
+
+    Ok(resumed)
+}
+
 /// Relance les moniteurs dont la pause à durée limitée est écoulée.
 pub async fn resume_expired(now: Timestamp) -> laravel::Result<()> {
     let expired = Monitor::query()

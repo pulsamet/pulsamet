@@ -4,7 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::guards::ApiTokens;
 use crate::http::handlers::api::{
-    maintenance_windows, monitor_imports, monitor_notification_channels as channels, monitors, status_pages,
+    maintenance_windows, monitor_imports, monitor_notification_channels as channels, monitors, site_monitors,
+    status_pages,
 };
 use crate::http::handlers::{collected_events, server_events};
 
@@ -47,6 +48,9 @@ pub fn routes(route: &mut Router) {
                 "/v1/monitors/{monitor}/incidents/{incident}/impact",
                 monitors::impact::show,
             );
+
+            route.post("/v1/sites/{site}/monitors/pause", site_monitors::pause::store);
+            route.post("/v1/sites/{site}/monitors/resume", site_monitors::resume::store);
 
             route.get("/v1/status-pages", status_pages::index);
             route.post("/v1/status-pages", status_pages::store);

@@ -124,6 +124,8 @@ pub fn routes(route: &mut Router) {
         route.get("/sites/{site}/events", sites::events::show);
         route.get("/sites/{site}/sessions", sites::sessions::index);
         route.get("/sites/{site}/bots", sites::bots::show);
+        route.post("/sites/{site}/monitor-pause", sites::monitor_pause::store);
+        route.delete("/sites/{site}/monitor-pause", sites::monitor_pause::destroy);
         route.post("/sites/{site}/server-key", sites::server_key::store);
         route.delete("/sites/{site}/server-key", sites::server_key::destroy);
         route.get("/sites/{site}/sessions/{session}", sites::sessions::show);

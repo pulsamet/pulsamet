@@ -21,7 +21,7 @@ import {
 } from '@/lib/monitoring';
 import type { DisplayState, MonitorSummary } from '@/types/monitoring';
 import { Form, Link, router, usePoll } from '@inertiajs/vue3';
-import { ChevronDown, Pause, Play, Plus, TriangleAlert } from '@lucide/vue';
+import { CalendarClock, ChevronDown, Pause, Play, Plus, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 
 defineOptions({ layout: AppLayout });
@@ -128,6 +128,26 @@ function pause(monitor: MonitorSummary, minutes: number | null) {
 
 function resume(monitor: MonitorSummary) {
     router.delete(`/monitors/${monitor.id}/pause`, { preserveScroll: true });
+}
+
+const selectedSite = computed(() => props.sites.find((site) => String(site.id) === siteFilter.value) ?? null);
+const siteMonitors = computed(() => props.monitors.filter((monitor) => String(monitor.siteId) === siteFilter.value));
+const canBulkManage = computed(
+    () =>
+        selectedSite.value !== null && (props.isAdmin || selectedSite.value.canManage) && siteMonitors.value.length > 0,
+);
+const hasTimedPause = computed(() => siteMonitors.value.some((monitor) => !monitor.enabled && monitor.pausedUntil));
+const siteMenuOpen = ref(false);
+const sitePauseDurations = pauseDurations.filter((duration) => duration.minutes !== null);
+
+function pauseSite(minutes: number) {
+    siteMenuOpen.value = false;
+    router.post(`/sites/${siteFilter.value}/monitor-pause`, { minutes }, { preserveScroll: true });
+}
+
+function resumeSite() {
+    siteMenuOpen.value = false;
+    router.delete(`/sites/${siteFilter.value}/monitor-pause`, { preserveScroll: true });
 }
 
 const apiOpen = ref(props.newApiToken !== null);
@@ -237,6 +257,63 @@ const firstSteps = [
                     </NativeSelectOption>
                 </NativeSelect>
             </template>
+            <div v-if="canBulkManage" class="relative">
+                <Button
+                    type="button"
+                    variant="outline"
+                    aria-haspopup="menu"
+                    :aria-expanded="siteMenuOpen"
+                    @click="siteMenuOpen = !siteMenuOpen"
+                >
+                    Tout le site <ChevronDown />
+                </Button>
+                <template v-if="siteMenuOpen">
+                    <button
+                        type="button"
+                        class="fixed inset-0 z-10 cursor-default"
+                        aria-label="Fermer le menu"
+                        @click="siteMenuOpen = false"
+                    />
+                    <div
+                        class="absolute right-0 z-20 mt-1 w-56 rounded-lg border bg-popover p-1 text-left text-popover-foreground shadow-md"
+                        role="menu"
+                        aria-label="Actions sur tout le site"
+                    >
+                        <p class="px-2 py-1.5 text-xs text-muted-foreground">Mettre en pause pendant</p>
+                        <button
+                            v-for="duration in sitePauseDurations"
+                            :key="duration.label"
+                            type="button"
+                            role="menuitem"
+                            class="block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                            @click="pauseSite(duration.minutes!)"
+                        >
+                            {{ duration.label }}
+                        </button>
+                        <template v-if="hasTimedPause">
+                            <hr class="my-1" />
+                            <button
+                                type="button"
+                                role="menuitem"
+                                class="block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                                @click="resumeSite"
+                            >
+                                Reprendre
+                            </button>
+                        </template>
+                        <template v-if="isAdmin">
+                            <hr class="my-1" />
+                            <Link
+                                :href="`/maintenance-windows?site=${siteFilter}`"
+                                role="menuitem"
+                                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                            >
+                                <CalendarClock class="size-4" /> Planifier une maintenance
+                            </Link>
+                        </template>
+                    </div>
+                </template>
+            </div>
         </div>
 
         <EmptyState v-if="!filtered.length" title="Aucun moniteur ne correspond à ces filtres" />

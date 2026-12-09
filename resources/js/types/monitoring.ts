@@ -253,6 +253,7 @@ export interface MaintenanceMonitorOption {
     id: string;
     name: string;
     target: string;
+    siteId: number | null;
 }
 
 export type StatusOverall = 'operational' | 'degraded' | 'partial_outage' | 'major_outage' | 'maintenance' | 'unknown';

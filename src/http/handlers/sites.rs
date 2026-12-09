@@ -20,6 +20,7 @@ pub mod audience;
 pub mod bots;
 pub mod events;
 pub mod instant_sessions;
+pub mod monitor_pause;
 pub mod overview;
 pub mod pages;
 pub mod realtime;

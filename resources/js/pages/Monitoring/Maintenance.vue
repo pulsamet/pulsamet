@@ -14,11 +14,15 @@ import { formatInstant } from '@/lib/monitoring';
 import type { MaintenanceKind, MaintenanceMonitorOption, MaintenanceWindow } from '@/types/monitoring';
 import { router, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 defineOptions({ layout: AppLayout });
 
-const props = defineProps<{ windows: MaintenanceWindow[]; monitors: MaintenanceMonitorOption[] }>();
+const props = defineProps<{
+    windows: MaintenanceWindow[];
+    monitors: MaintenanceMonitorOption[];
+    prefillSiteId: number | null;
+}>();
 
 const weekdayLabels = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 const timezones = ['UTC', ...Intl.supportedValuesOf('timeZone').filter((name) => name !== 'UTC')];
@@ -61,6 +65,17 @@ function openCreate() {
     form.clearErrors();
     open.value = true;
 }
+
+onMounted(() => {
+    if (props.prefillSiteId === null) {
+        return;
+    }
+
+    openCreate();
+    form.monitor_ids = props.monitors
+        .filter((monitor) => monitor.siteId === props.prefillSiteId)
+        .map((monitor) => monitor.id);
+});
 
 function openEdit(window: MaintenanceWindow) {
     editing.value = window;

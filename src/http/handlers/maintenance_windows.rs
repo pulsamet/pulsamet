@@ -43,7 +43,12 @@ struct Schedule {
     monitor_ids: Vec<Uuid>,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+#[laravel::query]
+pub struct IndexQuery {
+    site: Option<i64>,
+}
+
+pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<IndexQuery>) -> laravel::Result<Page> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
     let windows = MaintenanceWindow::query()
@@ -59,12 +64,14 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .get()
         .await?
         .iter()
-        .map(|monitor| json!({ "id": monitor.id, "name": monitor.name, "target": monitor.display_target() }))
+        .map(|monitor| {
+            json!({ "id": monitor.id, "name": monitor.name, "target": monitor.display_target(), "siteId": monitor.site_id })
+        })
         .collect();
 
     Ok(inertia::render(
         "Monitoring/Maintenance",
-        props! { windows => rows, monitors },
+        props! { windows => rows, monitors, prefillSiteId => query.site },
     ))
 }
 

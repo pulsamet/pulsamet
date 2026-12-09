@@ -4,4 +4,5 @@ pub mod maintenance_windows;
 pub mod monitor_imports;
 pub mod monitor_notification_channels;
 pub mod monitors;
+pub mod site_monitors;
 pub mod status_pages;
