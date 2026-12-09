@@ -106,6 +106,7 @@ pub struct Monitor {
     pub enabled: bool,
     pub state: MonitorState,
     pub next_check_at: Option<Timestamp>,
+    pub paused_until: Option<Timestamp>,
     pub last_check_at: Option<Timestamp>,
     pub last_latency_ms: Option<i32>,
     pub last_error_category: Option<String>,

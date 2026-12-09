@@ -55,6 +55,7 @@ static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
 /// vérifications sans attendre leur fin, dans la limite de la concurrence configurée.
 pub async fn dispatch(settings: Section<Monitoring>) -> laravel::Result<()> {
     let now = now();
+    scheduler::resume_expired(now).await?;
     scheduler::plan_due(now).await?;
 
     let available = settings.concurrency.saturating_sub(IN_FLIGHT.load(Ordering::Acquire));

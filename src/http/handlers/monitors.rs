@@ -286,6 +286,7 @@ pub async fn summary(monitor: &Monitor, day: Option<f64>, month: Option<f64>) ->
         "state": monitor.state,
         "displayState": display_state(monitor, in_maintenance),
         "enabled": monitor.enabled,
+        "pausedUntil": monitor.paused_until,
         "availability24h": day,
         "availability30d": month,
         "lastLatencyMs": monitor.last_latency_ms,
@@ -386,7 +387,7 @@ async fn manageable_sites(user: &User) -> laravel::Result<Vec<Value>> {
         .collect())
 }
 
-async fn default_channels() -> laravel::Result<Vec<i64>> {
+pub(crate) async fn default_channels() -> laravel::Result<Vec<i64>> {
     NotificationChannel::query()
         .filter(NotificationChannel::is_default.eq(true))
         .filter(NotificationChannel::enabled.eq(true))

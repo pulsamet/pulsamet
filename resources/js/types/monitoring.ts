@@ -18,6 +18,7 @@ export interface MonitorSummary {
     lastError: string | null;
     lastCheckAt: string | null;
     nextCheckAt: string | null;
+    pausedUntil: string | null;
     intervalSeconds: number;
     timeoutSeconds: number;
     maxRetries: number;

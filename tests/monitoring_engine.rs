@@ -9,7 +9,7 @@ use laravel::db::{self, Json};
 use laravel::http::client;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, ToSpan};
 use pulsamet_monitoring::{CheckResult, ErrorCategory};
 
 fn at(value: &str) -> Timestamp {
@@ -292,7 +292,7 @@ async fn pausing_closes_the_observed_period_without_a_recovery(_app: Application
     play(&monitor, vec![down()]).await?;
 
     let mut monitor = reload(&monitor).await?;
-    scheduler::pause(&mut monitor).await?;
+    scheduler::pause(&mut monitor, None).await?;
 
     assert_eq!(monitor.state, MonitorState::Paused);
     assert_eq!(incidents(&monitor).await?[0].end_reason.as_deref(), Some("paused"));
@@ -300,6 +300,25 @@ async fn pausing_closes_the_observed_period_without_a_recovery(_app: Application
 
     scheduler::resume(&mut monitor).await?;
     assert_eq!(monitor.state, MonitorState::Unknown);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_timed_pause_ends_by_itself(_app: Application) -> laravel::Result<()> {
+    let monitor = monitor(0).await?;
+    let now = scheduler_now();
+    let mut monitor = reload(&monitor).await?;
+    scheduler::pause(&mut monitor, Some(now + 10.minutes())).await?;
+
+    scheduler::resume_expired(now + 5.minutes()).await?;
+    assert_eq!(reload(&monitor).await?.state, MonitorState::Paused);
+
+    scheduler::resume_expired(now + 11.minutes()).await?;
+    let resumed = reload(&monitor).await?;
+    assert!(resumed.enabled);
+    assert_eq!(resumed.state, MonitorState::Unknown);
+    assert_eq!(resumed.paused_until, None);
 
     Ok(())
 }

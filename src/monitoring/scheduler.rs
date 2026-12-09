@@ -350,7 +350,7 @@ async fn cancel_pending(monitor_id: Uuid) -> laravel::Result<()> {
 }
 
 /// La pause clôt la période observée avec le motif « paused », sans prétendre que le site est rétabli.
-pub async fn pause(monitor: &mut Monitor) -> laravel::Result<()> {
+pub async fn pause(monitor: &mut Monitor, until: Option<Timestamp>) -> laravel::Result<()> {
     let now = crate::monitoring::now();
     db::transaction(async |_| {
         close_incident(monitor, "paused", None, now).await?;
@@ -361,12 +361,27 @@ pub async fn pause(monitor: &mut Monitor) -> laravel::Result<()> {
             failure_count: 0,
             first_failure_at: None::<Timestamp>,
             next_check_at: None::<Timestamp>,
+            paused_until: until,
         })
         .await?;
 
         Ok(())
     })
     .await
+}
+
+/// Relance les moniteurs dont la pause à durée limitée est écoulée.
+pub async fn resume_expired(now: Timestamp) -> laravel::Result<()> {
+    let expired = Monitor::query()
+        .filter(Monitor::enabled.eq(false) & Monitor::paused_until.le(now))
+        .get()
+        .await?;
+
+    for mut monitor in expired {
+        resume(&mut monitor).await?;
+    }
+
+    Ok(())
 }
 
 /// À la reprise, l'état repart de UNKNOWN et une vérification est due aussitôt.
@@ -377,6 +392,7 @@ pub async fn resume(monitor: &mut Monitor) -> laravel::Result<()> {
         failure_count: 0,
         first_failure_at: None::<Timestamp>,
         next_check_at: Some(crate::monitoring::now()),
+        paused_until: None::<Timestamp>,
     })
     .await?;
 

@@ -6,6 +6,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::queue;
 use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
 use pulsamet_monitoring::Auth;
 use serde_json::{Value, json};
 use support::{TestClickhouse, member, site};
@@ -199,6 +200,39 @@ async fn risky_or_unreachable_targets_are_refused(app: Application) -> laravel::
         .await
         .assert_invalid(&["host"]);
     app.assert_database_count("monitors", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn managers_pause_a_monitor_for_a_limited_time(app: Application) -> laravel::Result<()> {
+    let _clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    let manager = member(&site, SiteRole::Manager).await?;
+    let mut monitor = Monitor::factory().create().await?;
+    update!(monitor { site_id: Some(site.id) }).await?;
+
+    app.post(format!("/monitors/{}/pause", monitor.id))
+        .acting_as(&manager)
+        .json(json!({ "minutes": 0 }))
+        .await
+        .assert_invalid(&["minutes"]);
+
+    app.post(format!("/monitors/{}/pause", monitor.id))
+        .acting_as(&manager)
+        .json(json!({ "minutes": 30 }))
+        .await
+        .assert_redirect();
+    let paused = Monitor::find(monitor.id).await?.expect("monitor");
+    assert!(!paused.enabled);
+    let until = paused.paused_until.expect("paused_until");
+    assert!(until > app::monitoring::now() + 29.minutes());
+
+    app.post(format!("/monitors/{}/pause", monitor.id))
+        .acting_as(&manager)
+        .await
+        .assert_redirect();
+    assert_eq!(Monitor::find(monitor.id).await?.expect("monitor").paused_until, None);
 
     Ok(())
 }
