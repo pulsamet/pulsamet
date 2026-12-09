@@ -13,7 +13,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { formatNumber } from '@/lib/format';
 import { formatAvailability, formatInstant, formatLatency, stateMeta, typeLabels } from '@/lib/monitoring';
 import type { DisplayState, MonitorSummary } from '@/types/monitoring';
-import { Form, Link, router } from '@inertiajs/vue3';
+import { Form, Link, router, usePoll } from '@inertiajs/vue3';
 import { Pause, Play, Plus, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 
@@ -28,6 +28,8 @@ const props = defineProps<{
     apiToken: { hint: string } | null;
     newApiToken: string | null;
 }>();
+
+usePoll(30_000, { only: ['monitors', 'openIncidents'] });
 
 const apiExample = `curl -H "Authorization: Bearer <jeton>" https://votre-domaine/api/v1/monitors`;
 const confirmingTokenAction = ref<'regenerate' | 'revoke' | null>(null);
@@ -138,7 +140,7 @@ function toggle(monitor: MonitorSummary) {
                         <TableHead>État</TableHead>
                         <TableHead class="text-right">24 h</TableHead>
                         <TableHead class="text-right">30 j</TableHead>
-                        <TableHead class="text-right">Latence</TableHead>
+                        <TableHead class="text-right">Temps de réponse</TableHead>
                         <TableHead>Dernière vérification</TableHead>
                         <TableHead>Prochaine vérification</TableHead>
                         <TableHead class="pr-4"><span class="sr-only">Actions</span></TableHead>
