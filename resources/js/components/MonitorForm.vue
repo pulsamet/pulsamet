@@ -48,7 +48,7 @@ const tab = ref(props.monitor.type === 'http' ? 'request' : 'retries');
 const retriesTab = {
     value: 'retries',
     label: 'Tentatives',
-    fields: ['timeout_seconds', 'max_retries', 'retry_interval_seconds', 'enabled'],
+    fields: ['timeout_seconds', 'max_retries', 'retry_interval_seconds'],
 };
 
 const tabs = computed(() =>
@@ -698,11 +698,6 @@ const checkbox = 'size-4 accent-primary';
                             />
                         </FormControl>
                     </div>
-
-                    <label class="flex items-center gap-2 text-sm">
-                        <input v-model="form.enabled" type="checkbox" :class="checkbox" />
-                        Moniteur actif
-                    </label>
                 </TabsContent>
 
                 <TabsContent v-if="isHttp" value="domain" class="space-y-5">
