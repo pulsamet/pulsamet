@@ -190,6 +190,18 @@ fn expiry(expires_in_days: i64) -> Result<DomainExpiry, RdapError> {
     })
 }
 
+fn embed(request: &client::Request) -> serde_json::Value {
+    let body: serde_json::Value = request.json().unwrap_or_default();
+
+    body["embeds"][0].clone()
+}
+
+fn field(embed: &serde_json::Value, name: &str) -> Option<String> {
+    embed["fields"].as_array()?.iter().find(|field| field["name"] == name)?["value"]
+        .as_str()
+        .map(str::to_owned)
+}
+
 #[laravel::test]
 async fn a_certificate_alert_is_sent_once_per_threshold_until_the_next_one_is_crossed(
     _app: Application,
@@ -448,11 +460,7 @@ async fn an_incident_is_delivered_to_every_channel_without_leaking_secrets(_app:
     play(&monitor, vec![down(), down(), down()]).await?;
     assert_eq!(notifications::deliver_due(&settings(), 10).await?, 4);
 
-    let expected = [
-        ("discord.com/api/webhooks/*", "content"),
-        ("hooks.slack.com/*", "text"),
-        ("api.telegram.org/*", "text"),
-    ];
+    let expected = [("hooks.slack.com/*", "text"), ("api.telegram.org/*", "text")];
     for (pattern, field) in expected {
         http.assert_sent(|request| {
             let host = pattern.split('/').next().unwrap();
@@ -466,6 +474,19 @@ async fn an_incident_is_delivered_to_every_channel_without_leaking_secrets(_app:
                 && text.contains("https://api.example.test/health?token=***")
         });
     }
+    http.assert_sent(|request| {
+        let embed = embed(request);
+        request.url() == DISCORD_URL
+            && embed["title"]
+                .as_str()
+                .is_some_and(|title| title.ends_with("est indisponible"))
+            && embed["description"] == "Le serveur a répondu 503 au lieu de 200-299."
+            && embed["color"] == 0xE5484D
+            && field(&embed, "Cible").as_deref() == Some("https://api.example.test/health?token=***")
+            && field(&embed, "Tentatives").as_deref() == Some("3")
+            && field(&embed, "Code HTTP").as_deref() == Some("503")
+            && field(&embed, "Début de la panne").is_some_and(|start| start.starts_with("<t:"))
+    });
     http.assert_sent_count(3);
     http.assert_sent(|request| {
         let body = String::from_utf8_lossy(request.body()).into_owned();
@@ -560,10 +581,12 @@ async fn a_recovery_reports_the_observed_duration_on_every_channel(_app: Applica
 
     assert_eq!(outbox("monitor.up").await?.len(), 4);
     http.assert_sent(|request| {
-        let body: serde_json::Value = request.json().unwrap_or_default();
-        body["content"]
+        let embed = embed(request);
+        embed["title"]
             .as_str()
-            .is_some_and(|text| text.contains("rétabli") && text.contains("Durée observée : 15 s"))
+            .is_some_and(|title| title.ends_with("est rétabli"))
+            && field(&embed, "Durée de la panne").as_deref() == Some("15 s")
+            && field(&embed, "Temps de réponse").as_deref() == Some("120 ms")
     });
     http.assert_sent(|request| {
         let body: serde_json::Value = request.json().unwrap_or_default();
@@ -632,11 +655,7 @@ async fn expiration_alerts_reach_each_channel_once(_app: Application) -> laravel
             && request.url() == SLACK_URL
     });
     http.assert_sent(|request| {
-        let body: serde_json::Value = request.json().unwrap_or_default();
-        body["content"]
-            .as_str()
-            .is_some_and(|text| text.contains("domaine example.org") && text.contains("Jours restants : 20"))
-            && request.url() == DISCORD_URL
+        embed(request)["title"] == "🟡 Domaine example.org : expire dans 20 jours" && request.url() == DISCORD_URL
     });
 
     Ok(())

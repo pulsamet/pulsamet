@@ -2,6 +2,7 @@
 
 pub mod certificates;
 pub mod digest;
+pub mod discord;
 pub mod domains;
 pub mod export;
 pub mod form;

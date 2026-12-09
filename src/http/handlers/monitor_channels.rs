@@ -106,8 +106,7 @@ pub async fn save(
         .unwrap_or_default();
     let (config, secret) = channel_settings(input, &previous, settings)?;
     let hint = hint(input.kind, &config);
-    let is_email = input.kind == ChannelType::Email;
-    let weekly_digest = is_email
+    let weekly_digest = matches!(input.kind, ChannelType::Email | ChannelType::Discord)
         && input
             .weekly_digest
             .or_else(|| channel.as_ref().map(|channel| channel.weekly_digest))

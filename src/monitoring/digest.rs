@@ -1,4 +1,4 @@
-//! Résumé hebdomadaire du monitoring, envoyé par e-mail aux canaux qui l'ont demandé.
+//! Résumé hebdomadaire du monitoring, envoyé aux canaux e-mail et Discord qui l'ont demandé.
 
 use std::collections::HashMap;
 
@@ -11,21 +11,20 @@ use pulsamet_monitoring::store;
 
 use crate::mail::MonitoringDigest;
 use crate::models::{ChannelType, Monitor, MonitorDomainState, MonitorIncident, MonitorTlsState, NotificationChannel};
-use crate::monitoring::notifications::observed_duration;
-use crate::monitoring::{millis, now, to_offset};
+use crate::monitoring::notifications::{self, observed_duration};
+use crate::monitoring::{discord, millis, now, to_offset};
 use crate::services::clickhouse::Clickhouse;
 
 const PERIOD_DAYS: i64 = 7;
 const UPCOMING_DAYS: i64 = 30;
 
-/// Tâche planifiée : envoie le résumé des sept derniers jours aux canaux e-mail abonnés.
+/// Tâche planifiée : envoie le résumé des sept derniers jours aux canaux abonnés.
 pub async fn send_weekly(clickhouse: Inject<Clickhouse>) -> laravel::Result<()> {
     send(&clickhouse).await
 }
 
 pub async fn send(clickhouse: &Clickhouse) -> laravel::Result<()> {
     let channels: Vec<NotificationChannel> = NotificationChannel::query()
-        .filter(NotificationChannel::kind.eq(ChannelType::Email))
         .filter(NotificationChannel::enabled.eq(true))
         .filter(NotificationChannel::weekly_digest.eq(true))
         .get()
@@ -43,31 +42,63 @@ pub async fn send(clickhouse: &Clickhouse) -> laravel::Result<()> {
         return Ok(());
     }
 
-    let lines = lines(clickhouse, &monitors).await?;
-    let url = format!("{}/monitors", laravel::config().app.url.trim_end_matches('/'));
+    let digest = digest(clickhouse, &monitors).await?;
     for channel in channels {
-        for recipient in &channel.settings.recipients {
-            mail::to(recipient.as_str())
-                .send(MonitoringDigest {
-                    title: "Pulsamet - résumé hebdomadaire du monitoring".to_owned(),
-                    lines: lines.clone(),
-                    url: url.clone(),
-                })
-                .await?;
+        match channel.kind {
+            ChannelType::Email => {
+                for recipient in &channel.settings.recipients {
+                    mail::to(recipient.as_str())
+                        .send(MonitoringDigest {
+                            title: "Pulsamet - résumé hebdomadaire du monitoring".to_owned(),
+                            lines: digest.lines(),
+                            url: digest.url.clone(),
+                        })
+                        .await?;
+                }
+            }
+            ChannelType::Discord => {
+                let body = discord::digest(&digest, now());
+                if let Err(error) = notifications::send_discord(&channel.settings, body).await {
+                    tracing::warn!(channel = channel.id, %error, "monitoring digest not delivered");
+                }
+            }
+            _ => {}
         }
     }
 
     Ok(())
 }
 
-struct Week {
-    availability: Option<f64>,
-    latency_ms: Option<f64>,
-    incidents: usize,
-    downtime_ms: i64,
+pub struct Digest {
+    pub headline: String,
+    pub monitors: Vec<Week>,
+    /// Certificats et noms de domaine à renouveler, du plus proche au plus lointain.
+    pub upcoming: Vec<String>,
+    pub url: String,
 }
 
-async fn lines(clickhouse: &Clickhouse, monitors: &[Monitor]) -> laravel::Result<Vec<String>> {
+pub struct Week {
+    pub name: String,
+    pub availability: Option<f64>,
+    pub latency_ms: Option<f64>,
+    pub incidents: usize,
+    pub downtime_ms: i64,
+}
+
+impl Digest {
+    fn lines(&self) -> Vec<String> {
+        let mut lines = vec![self.headline.clone()];
+        lines.extend(self.monitors.iter().map(monitor_line));
+        if !self.upcoming.is_empty() {
+            lines.push("À renouveler dans les 30 prochains jours :".to_owned());
+            lines.extend(self.upcoming.iter().cloned());
+        }
+
+        lines
+    }
+}
+
+async fn digest(clickhouse: &Clickhouse, monitors: &[Monitor]) -> laravel::Result<Digest> {
     let to = now();
     let from = to - (PERIOD_DAYS * 24).hours();
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
@@ -85,6 +116,7 @@ async fn lines(clickhouse: &Clickhouse, monitors: &[Monitor]) -> laravel::Result
                 .find(|row| row.monitor_id == monitor.id && row.monitor_type == monitor.kind.as_str());
 
             Week {
+                name: monitor.name.clone(),
                 availability: monitor_counts.and_then(|row| stats::availability(row.up, row.valid)),
                 latency_ms: latencies
                     .iter()
@@ -96,13 +128,12 @@ async fn lines(clickhouse: &Clickhouse, monitors: &[Monitor]) -> laravel::Result
         })
         .collect();
 
-    let mut lines = vec![headline(&weeks)];
-    for (monitor, week) in monitors.iter().zip(&weeks) {
-        lines.push(monitor_line(monitor, week));
-    }
-    lines.extend(upcoming(monitors, to).await?);
-
-    Ok(lines)
+    Ok(Digest {
+        headline: headline(&weeks),
+        monitors: weeks,
+        upcoming: upcoming(monitors, to).await?,
+        url: format!("{}/monitors", laravel::config().app.url.trim_end_matches('/')),
+    })
 }
 
 fn headline(weeks: &[Week]) -> String {
@@ -119,7 +150,7 @@ fn headline(weeks: &[Week]) -> String {
     )
 }
 
-fn monitor_line(monitor: &Monitor, week: &Week) -> String {
+fn monitor_line(week: &Week) -> String {
     let availability = week.availability.map_or_else(
         || "disponibilité inconnue".to_owned(),
         |value| format!("{} % de disponibilité", percent(value)),
@@ -137,17 +168,17 @@ fn monitor_line(monitor: &Monitor, week: &Week) -> String {
         ),
     };
 
-    format!("{} : {availability}, {latency}, {incidents}.", monitor.name)
+    format!("{} : {availability}, {latency}, {incidents}.", week.name)
 }
 
-fn percent(value: f64) -> String {
+pub fn percent(value: f64) -> String {
     format!("{value:.2}")
         .trim_end_matches('0')
         .trim_end_matches('.')
         .replace('.', ",")
 }
 
-fn duration(milliseconds: i64) -> String {
+pub fn duration(milliseconds: i64) -> String {
     let from = Timestamp::UNIX_EPOCH;
     observed_duration(from, from + (milliseconds / 1000).seconds())
 }
@@ -228,13 +259,7 @@ async fn upcoming(monitors: &[Monitor], to: Timestamp) -> laravel::Result<Vec<St
     }
     entries.sort_by_key(|(at, _)| *at);
 
-    let mut lines = Vec::new();
-    if !entries.is_empty() {
-        lines.push("À renouveler dans les 30 prochains jours :".to_owned());
-        lines.extend(entries.into_iter().map(|(_, line)| line));
-    }
-
-    Ok(lines)
+    Ok(entries.into_iter().map(|(_, line)| line).collect())
 }
 
 fn entry(subject: &str, expires_at: Timestamp, to: Timestamp) -> String {

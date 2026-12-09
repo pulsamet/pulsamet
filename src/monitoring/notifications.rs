@@ -23,7 +23,7 @@ use crate::models::{
     ChannelSettings, ChannelType, Monitor, MonitorIncident, MonitorType, NotificationChannel, OutboxMessage,
     OutboxStatus,
 };
-use crate::monitoring::{form, scheduler};
+use crate::monitoring::{discord, form, scheduler};
 
 pub const PAYLOAD_VERSION: u8 = 1;
 /// Détail posé par la sonde HTTP quand le certificat présenté est périmé.
@@ -335,12 +335,7 @@ async fn send(channel: &NotificationChannel, payload: &Value, settings: &Monitor
 
     match channel.kind {
         ChannelType::Email => send_email(config, payload).await,
-        ChannelType::Discord => {
-            post(required(&config.webhook_url)?, None, |request| {
-                request.json(json!({ "content": truncate(&text, 2000) }))
-            })
-            .await
-        }
+        ChannelType::Discord => send_discord(config, discord::alert(payload)).await,
         ChannelType::Slack => {
             post(required(&config.webhook_url)?, None, |request| {
                 request.json(json!({ "text": text }))
@@ -467,6 +462,10 @@ async fn send(channel: &NotificationChannel, payload: &Value, settings: &Monitor
             .await
         }
     }
+}
+
+pub async fn send_discord(config: &ChannelSettings, body: Value) -> Result<(), String> {
+    post(required(&config.webhook_url)?, None, |request| request.json(body)).await
 }
 
 /// Signature HMAC-SHA256 de `"{timestamp}.{corps}"`, en hexadécimal.

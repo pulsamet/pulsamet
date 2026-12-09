@@ -351,7 +351,10 @@ const checkbox = 'size-4 accent-primary';
                         <input v-model="form.is_default" type="checkbox" :class="checkbox" />
                         Appliqué par défaut aux nouveaux moniteurs
                     </label>
-                    <label v-if="form.type === 'email'" class="flex items-center gap-2 text-sm">
+                    <label
+                        v-if="form.type === 'email' || form.type === 'discord'"
+                        class="flex items-center gap-2 text-sm"
+                    >
                         <input v-model="form.weekly_digest" type="checkbox" :class="checkbox" />
                         Recevoir le résumé hebdomadaire
                     </label>
