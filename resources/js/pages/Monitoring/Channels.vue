@@ -40,7 +40,7 @@ const blank = {
     chat_id: '',
     regenerate_secret: false,
     enabled: true,
-    is_default: false,
+    is_default: true,
 };
 
 const form = useForm({ ...blank });
