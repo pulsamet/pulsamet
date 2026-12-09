@@ -10,6 +10,7 @@ export interface SiteSummary {
     name: string;
     domain: string;
     canManage: boolean;
+    monitoring: 'up' | 'down' | null;
 }
 
 export interface SharedProps {

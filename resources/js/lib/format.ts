@@ -106,6 +106,16 @@ export function formatDateTime(timestamp: number, timeZone: string): string {
     return new Date(timestamp).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone });
 }
 
+/** Date et heure d'une valeur locale sans décalage, comme `2026-03-04T13:20:00`. */
+export function formatLocalDateTime(value: string): string {
+    return new Date(value).toLocaleString('fr-FR', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
 const deviceNames: Record<string, string> = { desktop: 'Ordinateur', mobile: 'Mobile', tablet: 'Tablette' };
 
 export function deviceName(device: string): string {

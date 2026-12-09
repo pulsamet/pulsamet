@@ -12,6 +12,7 @@ import {
     ComboboxTrigger,
     ComboboxViewport,
 } from '@/components/ui/combobox';
+import MonitoringDot from '@/components/MonitoringDot.vue';
 import type { SharedProps, SiteSummary } from '@/types';
 import { CheckIcon, ChevronsUpDownIcon, Plus } from '@lucide/vue';
 import type { AcceptableValue } from 'reka-ui';
@@ -67,7 +68,10 @@ function select(value: AcceptableValue) {
                     @error="forgetFavicon(current)"
                 />
                 <span class="min-w-0 flex-1 leading-tight">
-                    <span class="block truncate text-sm font-medium">{{ current?.name ?? 'Aucun site' }}</span>
+                    <span class="flex items-center gap-1.5">
+                        <span class="truncate text-sm font-medium">{{ current?.name ?? 'Aucun site' }}</span>
+                        <MonitoringDot v-if="current" :site="current" />
+                    </span>
                     <span class="block truncate text-xs text-muted-foreground">{{ current?.domain }}</span>
                 </span>
                 <ChevronsUpDownIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -93,7 +97,10 @@ function select(value: AcceptableValue) {
                     />
                     <span v-else class="size-4 shrink-0" aria-hidden="true" />
                     <span class="min-w-0 flex-1 leading-tight">
-                        <span class="block truncate">{{ site.name }}</span>
+                        <span class="flex items-center gap-1.5">
+                            <span class="truncate">{{ site.name }}</span>
+                            <MonitoringDot :site="site" />
+                        </span>
                         <span class="block truncate text-xs text-muted-foreground">{{ site.domain }}</span>
                     </span>
                     <ComboboxItemIndicator>

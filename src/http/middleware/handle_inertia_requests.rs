@@ -2,6 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::http::dashboard;
 use crate::models::User;
 use crate::services::geoip::GeoIp;
 
@@ -16,10 +17,14 @@ impl inertia::Middleware for HandleInertiaRequests {
             None => Vec::new(),
         };
 
+        let health = dashboard::monitoring_health(sites.iter().map(|(site, _)| site.id).collect()).await?;
+
         let sites: Vec<_> = sites
             .iter()
             .map(|(site, can_manage)| {
-                json!({ "id": site.id, "name": site.name, "domain": site.domain, "canManage": can_manage })
+                let monitoring = health.get(&site.id).map(|down| if *down { "down" } else { "up" });
+
+                json!({ "id": site.id, "name": site.name, "domain": site.domain, "canManage": can_manage, "monitoring": monitoring })
             })
             .collect();
 

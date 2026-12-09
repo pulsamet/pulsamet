@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, usePoll } from '@inertiajs/vue3';
-import { Info } from '@lucide/vue';
-import { ref } from 'vue';
+import { Info, TriangleAlert } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import BreakdownTable from '@/components/BreakdownTable.vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import GeoipAttribution from '@/components/GeoipAttribution.vue';
@@ -15,21 +15,44 @@ import type {
     DashboardFilters,
     DashboardPeriod,
     DashboardSite,
+    DownMonitor,
     Metric,
     OverviewStats,
+    Outage,
     Unavailable,
 } from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{
+const props = defineProps<{
     site: DashboardSite;
     period: DashboardPeriod;
     filters: DashboardFilters;
+    downMonitors: DownMonitor[];
+    outages: Outage[];
     stats?: OverviewStats | Unavailable;
 }>();
 
 usePoll(60_000, { only: ['stats'] });
+
+const outageSummary = computed(() => {
+    const [first] = props.downMonitors;
+
+    if (first === undefined) {
+        return null;
+    }
+
+    if (props.downMonitors.length > 1) {
+        return { text: `${props.downMonitors.length} moniteurs en panne`, href: '/monitors' };
+    }
+
+    const since = first.since === null ? null : Math.max(0, (Date.now() - Date.parse(first.since)) / 1000);
+
+    return {
+        text: `${first.name} est en panne${since === null ? '' : ` depuis ${formatDuration(since)}`}`,
+        href: `/monitors/${first.id}`,
+    };
+});
 
 const metrics: { key: Metric; label: string }[] = [
     { key: 'visitors', label: 'Visiteurs' },
@@ -45,6 +68,14 @@ function metricLabel(key: Metric): string {
 
 <template>
     <DashboardHeader :site="site" title="Vue d'ensemble" :period="period" :filters="filters" />
+
+    <Alert v-if="outageSummary" role="status" class="border-destructive/40">
+        <TriangleAlert />
+        <AlertDescription>
+            {{ outageSummary.text }}.
+            <Link :href="outageSummary.href" class="font-medium text-primary hover:underline">Voir le détail</Link>
+        </AlertDescription>
+    </Alert>
 
     <Alert v-if="site.lastEventAt === null" role="status">
         <Info />
@@ -118,6 +149,7 @@ function metricLabel(key: Metric): string {
                             :metric="metric"
                             :metric-label="metricLabel(metric)"
                             :interval="period.interval"
+                            :outages="outages"
                         />
                     </div>
                 </section>

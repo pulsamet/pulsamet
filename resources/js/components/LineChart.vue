@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { formatBucket, formatNumber } from '@/lib/format';
-import type { Metric, SeriesPoint } from '@/types/dashboard';
+import { formatBucket, formatLocalDateTime, formatNumber } from '@/lib/format';
+import type { Metric, Outage, SeriesPoint } from '@/types/dashboard';
 
 const props = defineProps<{
     current: SeriesPoint[];
@@ -9,6 +9,7 @@ const props = defineProps<{
     metric: Metric;
     metricLabel: string;
     interval: 'day' | 'hour';
+    outages?: Outage[];
 }>();
 
 const width = 800;
@@ -67,6 +68,44 @@ const xLabels = computed(() => {
     });
 });
 
+const MINIMUM_OUTAGE_WIDTH = 3;
+
+function localMs(value: string): number {
+    return Date.parse(`${value.slice(0, 19).replace(' ', 'T')}Z`);
+}
+
+const outageBands = computed(() => {
+    const count = props.current.length;
+    const first = props.current[0];
+
+    if (count === 0 || first === undefined) {
+        return [];
+    }
+
+    const start = localMs(props.interval === 'hour' ? first.bucket : `${first.bucket.slice(0, 10)}T00:00:00`);
+    const step = props.interval === 'hour' ? 3_600_000 : 86_400_000;
+    const position = (value: string) => Math.min(count - 1, Math.max(0, (localMs(value) - start) / step));
+
+    return (props.outages ?? []).map((outage) => {
+        const from = position(outage.startedAt);
+        const to = outage.endedAt === null ? count - 1 : position(outage.endedAt);
+        const left = x(from, count);
+        const width = Math.max(MINIMUM_OUTAGE_WIDTH, x(to, count) - left);
+
+        return { outage, from, to, left: Math.min(left, margin.left + plotWidth - width), width };
+    });
+});
+
+function outagesAt(index: number) {
+    return outageBands.value.filter((band) => index >= band.from - 0.5 && index <= band.to + 0.5);
+}
+
+function describe(outage: Outage): string {
+    const end = outage.endedAt === null ? 'en cours' : `à ${formatLocalDateTime(outage.endedAt)}`;
+
+    return `Panne : ${outage.monitorName}, de ${formatLocalDateTime(outage.startedAt)} ${end}`;
+}
+
 function track(event: MouseEvent) {
     const target = event.currentTarget as SVGRectElement;
     const bounds = target.getBoundingClientRect();
@@ -88,6 +127,7 @@ const tooltip = computed(() => {
 
     return {
         left: (x(index, props.current.length) / width) * 100,
+        outages: outagesAt(index).map((band) => describe(band.outage)),
         current: { label: formatBucket(point.bucket, props.interval, true), value: point[props.metric] },
         previous: before && {
             label: formatBucket(before.bucket, props.interval, true),
@@ -137,6 +177,16 @@ const tooltip = computed(() => {
                 {{ label.text }}
             </text>
 
+            <rect
+                v-for="band in outageBands"
+                :key="`${band.outage.monitorId}-${band.outage.startedAt}`"
+                :x="band.left"
+                :y="margin.top"
+                :width="band.width"
+                :height="plotHeight"
+                class="pointer-events-none fill-destructive/15"
+            />
+
             <path :d="areaPath" fill="url(#line-area)" />
             <path
                 :d="previousPath"
@@ -178,6 +228,7 @@ const tooltip = computed(() => {
         >
             <p class="font-medium text-foreground">{{ tooltip.current.label }}</p>
             <p class="text-chart-1 tabular-nums">{{ metricLabel }} : {{ formatNumber(tooltip.current.value) }}</p>
+            <p v-for="line in tooltip.outages" :key="line" class="mt-1 text-destructive">{{ line }}</p>
             <template v-if="tooltip.previous">
                 <p class="mt-1 text-muted-foreground">{{ tooltip.previous.label }}</p>
                 <p class="text-muted-foreground tabular-nums">
@@ -190,6 +241,9 @@ const tooltip = computed(() => {
             <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 bg-chart-1" />Période</span>
             <span class="flex items-center gap-1.5"
                 ><span class="h-0.5 w-4 border-t border-dashed border-muted-foreground" />Période précédente</span
+            >
+            <span v-if="outageBands.length" class="flex items-center gap-1.5"
+                ><span class="h-3 w-3 bg-destructive/15" />Panne</span
             >
         </div>
     </div>

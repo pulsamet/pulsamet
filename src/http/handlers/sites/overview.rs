@@ -28,6 +28,8 @@ pub async fn show(
             site => dashboard.site(),
             period => dashboard.period(),
             filters => dashboard.filters(),
+            downMonitors => dashboard::down_monitors(&site).await?,
+            outages => dashboard::outages(&site, dashboard.from, dashboard.to).await?,
             stats => inertia::defer(async move || stats(&clickhouse, &scope, &previous, interval).await),
         },
     ))

@@ -1,8 +1,8 @@
 mod support;
 
-use app::models::{Site, SiteMember, SiteRole, User};
+use app::models::{Monitor, MonitorIncident, MonitorState, Site, SiteMember, SiteRole, User};
 use app::services::clickhouse::Clickhouse;
-use laravel::model::{joined, update};
+use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use pulsamet_analytics::{Config, EventRow};
@@ -194,6 +194,51 @@ async fn the_overview_compares_the_period_with_the_previous_one(app: Application
         .equals("stats.pages.0.pageviews", 2)
         .equals("stats.sources.0.value", "Direct")
         .equals("stats.sources.0.visitors", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_overview_shows_the_outages_of_its_own_site_only(app: Application) -> laravel::Result<()> {
+    let _clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    let other = Site::factory().create().await?;
+    app.travel_to(timestamp(NOW));
+
+    let mut down = Monitor::factory().create().await?;
+    update!(down {
+        site_id: Some(site.id),
+        state: MonitorState::Down
+    })
+    .await?;
+    create!(MonitorIncident {
+        monitor_id: down.id,
+        first_failure_at: timestamp("2026-03-10T10:00:00Z"),
+        confirmed_at: timestamp("2026-03-10T10:02:00Z"),
+        error_category: "timeout",
+        attempts: 3,
+        down_notified: true,
+        imported: false,
+    })
+    .await?;
+    let mut elsewhere = Monitor::factory().create().await?;
+    update!(elsewhere {
+        site_id: Some(other.id),
+        state: MonitorState::Down
+    })
+    .await?;
+
+    app.get(format!("/sites/{}/overview?period=7d", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .has_count("downMonitors", 1)
+        .equals("downMonitors.0.id", down.id.to_string())
+        .equals("downMonitors.0.since", "2026-03-10T10:02:00Z")
+        .has_count("outages", 1)
+        .equals("outages.0.monitorName", down.name.as_str())
+        .equals("outages.0.startedAt", "2026-03-10T10:02:00")
+        .equals("outages.0.endedAt", serde_json::Value::Null);
 
     Ok(())
 }

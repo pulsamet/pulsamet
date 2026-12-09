@@ -218,3 +218,17 @@ export interface Journey {
     events: JourneyEvent[];
     sameDayVisits: VisitSummary[];
 }
+
+export interface DownMonitor {
+    id: string;
+    name: string;
+    since: string | null;
+}
+
+/** Heures locales du site, sans décalage, comme les créneaux de la courbe. */
+export interface Outage {
+    monitorId: string;
+    monitorName: string;
+    startedAt: string;
+    endedAt: string | null;
+}

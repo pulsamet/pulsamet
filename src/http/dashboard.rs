@@ -1,10 +1,13 @@
+use std::collections::HashMap;
+
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use pulsamet_analytics::query::{CustomEvent, Filters, Interval, Point, Range, Ranked, Scope, Summary};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::Site;
+use crate::models::{Monitor, MonitorIncident, MonitorState, Site};
 
 const MAX_CUSTOM_DAYS: i64 = 366;
 
@@ -279,4 +282,90 @@ pub fn custom_events_json(events: &[CustomEvent]) -> Value {
 
 pub fn millis(moment: time::OffsetDateTime) -> i64 {
     i64::try_from(moment.unix_timestamp_nanos() / 1_000_000).unwrap_or_default()
+}
+
+/// Pour chaque site ayant un moniteur actif : `true` si au moins l'un d'eux est en panne.
+pub async fn monitoring_health(site_ids: Vec<i64>) -> laravel::Result<HashMap<i64, bool>> {
+    let monitors = Monitor::query()
+        .filter(Monitor::site_id.is_in(site_ids) & Monitor::enabled.eq(true) & Monitor::state.ne(MonitorState::Paused))
+        .get()
+        .await?;
+
+    let mut health = HashMap::new();
+    for monitor in monitors {
+        if let Some(site_id) = monitor.site_id {
+            *health.entry(site_id).or_insert(false) |= monitor.state == MonitorState::Down;
+        }
+    }
+
+    Ok(health)
+}
+
+/// Moniteurs du site actuellement en panne, avec le début de l'incident ouvert.
+pub async fn down_monitors(site: &Site) -> laravel::Result<Value> {
+    let monitors = Monitor::query()
+        .filter(Monitor::site_id.eq(site.id) & Monitor::enabled.eq(true) & Monitor::state.eq(MonitorState::Down))
+        .order_by(Monitor::name)
+        .get()
+        .await?;
+    let open = MonitorIncident::query()
+        .filter(
+            MonitorIncident::monitor_id.is_in(monitors.iter().map(|monitor| monitor.id).collect::<Vec<_>>())
+                & MonitorIncident::ended_at.is_null(),
+        )
+        .get()
+        .await?;
+
+    Ok(monitors
+        .iter()
+        .map(|monitor| {
+            let since = open
+                .iter()
+                .find(|incident| incident.monitor_id == monitor.id)
+                .map(|incident| incident.confirmed_at);
+
+            json!({ "id": monitor.id, "name": monitor.name, "since": since })
+        })
+        .collect())
+}
+
+/// Heures locales du site sans décalage : elles se comparent directement aux créneaux de la courbe.
+pub async fn outages(site: &Site, from: Date, to: Date) -> laravel::Result<Value> {
+    let start = from.at(0, 0, 0, 0).in_tz(&site.timezone)?.timestamp();
+    let end = to
+        .saturating_add(1.day())
+        .at(0, 0, 0, 0)
+        .in_tz(&site.timezone)?
+        .timestamp();
+    let monitors = Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await?;
+    let incidents = MonitorIncident::query()
+        .filter(
+            MonitorIncident::monitor_id.is_in(monitors.iter().map(|monitor| monitor.id).collect::<Vec<_>>())
+                & MonitorIncident::confirmed_at.lt(end)
+                & (MonitorIncident::ended_at.is_null() | MonitorIncident::ended_at.ge(start)),
+        )
+        .order_by(MonitorIncident::confirmed_at)
+        .get()
+        .await?;
+
+    let local = |timestamp: Timestamp| -> laravel::Result<String> {
+        Ok(timestamp.in_tz(&site.timezone)?.format("%Y-%m-%dT%H:%M:%S").to_string())
+    };
+
+    incidents
+        .iter()
+        .filter_map(|incident| {
+            let monitor = monitors.iter().find(|monitor| monitor.id == incident.monitor_id)?;
+
+            Some((|| {
+                Ok(json!({
+                    "monitorId": monitor.id,
+                    "monitorName": monitor.name,
+                    "startedAt": local(incident.confirmed_at)?,
+                    "endedAt": incident.ended_at.map(local).transpose()?,
+                }))
+            })())
+        })
+        .collect::<laravel::Result<Vec<Value>>>()
+        .map(Value::from)
 }
