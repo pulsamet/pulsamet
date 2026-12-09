@@ -17,7 +17,7 @@ pub use config::{
     AssertionOperator, Auth, ContentMatch, ContentMode, DnsTarget, HttpTarget, JsonAssertion, Method, ProbeOptions,
     RecordType, Target,
 };
-pub use outcome::{CheckResult, ErrorCategory, Status};
+pub use outcome::{CheckResult, EXPIRED_CERTIFICATE, ErrorCategory, Status};
 pub use reqwest;
 pub use ssrf::NetworkPolicy;
 

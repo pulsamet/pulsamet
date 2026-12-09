@@ -21,6 +21,7 @@ pub enum MonitorType {
     Icmp,
     Tcp,
     Dns,
+    Heartbeat,
 }
 
 impl MonitorType {
@@ -30,6 +31,7 @@ impl MonitorType {
             Self::Icmp => "icmp",
             Self::Tcp => "tcp",
             Self::Dns => "dns",
+            Self::Heartbeat => "heartbeat",
         }
     }
 }
@@ -110,6 +112,15 @@ pub struct Monitor {
     pub last_check_at: Option<Timestamp>,
     pub last_latency_ms: Option<i32>,
     pub last_error_category: Option<String>,
+    pub last_status_code: Option<i32>,
+    pub last_error_detail: Option<String>,
+    pub slow_threshold_ms: Option<i32>,
+    pub slow_streak: i32,
+    pub slow_reported: bool,
+    #[serde(skip)]
+    pub heartbeat_token: Option<String>,
+    pub heartbeat_grace_seconds: i32,
+    pub last_heartbeat_at: Option<Timestamp>,
     pub failure_count: i32,
     pub first_failure_at: Option<Timestamp>,
     pub config_version: i32,
@@ -157,6 +168,7 @@ impl Monitor {
                     resolver: dns.resolver,
                 }))
             }
+            MonitorType::Heartbeat => None,
         }
     }
 
@@ -220,6 +232,7 @@ impl Monitor {
                 .as_ref()
                 .map(|dns| format!("{} {}", dns.record_type.as_str(), dns.name))
                 .unwrap_or_default(),
+            MonitorType::Heartbeat => String::new(),
         }
     }
 
@@ -331,6 +344,9 @@ impl MonitorFactory {
             enabled: true,
             state: MonitorState::Unknown,
             failure_count: 0,
+            slow_streak: 0,
+            slow_reported: false,
+            heartbeat_grace_seconds: 300,
             config_version: 1,
             domain_check_enabled: false,
             domain_thresholds: Json(Monitor::DEFAULT_THRESHOLDS.to_vec()),

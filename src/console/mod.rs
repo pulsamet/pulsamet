@@ -4,7 +4,7 @@ mod users;
 
 use laravel::config::Section;
 use laravel::container::Inject;
-use laravel::schedule::{self, Schedule};
+use laravel::schedule::{self, Schedule, Weekday};
 
 use crate::backups;
 use crate::config::pulsamet::Pulsamet;
@@ -44,6 +44,12 @@ fn schedule(schedule: &mut Schedule) {
         .call(monitoring::purge)
         .name("monitoring-purge")
         .hourly()
+        .on_one_runner();
+
+    schedule
+        .call(monitoring::digest::send_weekly)
+        .name("monitoring-digest")
+        .weekly_on(Weekday::Monday, "08:00")
         .on_one_runner();
 
     schedule

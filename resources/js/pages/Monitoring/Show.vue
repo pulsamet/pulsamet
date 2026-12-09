@@ -4,6 +4,7 @@ import MonitorLatencyChart from '@/components/MonitorLatencyChart.vue';
 import MonitorStateBadge from '@/components/MonitorStateBadge.vue';
 import StatCard from '@/components/StatCard.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import CodeBlock from '@/components/CodeBlock.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -52,6 +53,7 @@ const props = defineProps<{
     domain: MonitorDomain | null;
     notifications: MonitorNotification[];
     canUpdate: boolean;
+    heartbeatUrl: string | null;
 }>();
 
 const ranges = [
@@ -272,8 +274,7 @@ const detailsOpen = ref(false);
                     <Badge v-if="monitor.importBatchId" variant="outline">Importé</Badge>
                 </div>
                 <p class="text-sm text-muted-foreground">
-                    {{ typeLabels[monitor.type] }}
-                    <span v-if="monitor.method">{{ monitor.method }}</span>
+                    {{ typeLabels[monitor.type] }} {{ monitor.method }}
                     <span class="font-mono">{{ monitor.target }}</span>
                     · toutes les {{ formatInterval(monitor.intervalSeconds) }}
                 </p>
@@ -299,7 +300,12 @@ const detailsOpen = ref(false);
                     <template v-if="monitor.enabled"><Pause /> Mettre en pause</template>
                     <template v-else><Play /> Reprendre</template>
                 </Button>
-                <Button variant="outline" :disabled="test.phase === 'running'" @click="startTest">
+                <Button
+                    v-if="monitor.type !== 'heartbeat'"
+                    variant="outline"
+                    :disabled="test.phase === 'running'"
+                    @click="startTest"
+                >
                     <Zap /> Tester maintenant
                 </Button>
                 <Button v-if="!confirmingDeletion" variant="destructive" @click="confirmingDeletion = true">
@@ -307,6 +313,23 @@ const detailsOpen = ref(false);
                 </Button>
             </div>
         </div>
+
+        <section v-if="heartbeatUrl" class="space-y-3 rounded-xl border p-4" aria-label="Adresse à appeler">
+            <h2 class="text-sm font-semibold">Adresse à appeler</h2>
+            <p class="text-sm text-muted-foreground">
+                Appelez cette adresse à la fin de chaque exécution de votre tâche. Sans signal dans le délai prévu, vous
+                êtes prévenu.
+            </p>
+            <CodeBlock :code="heartbeatUrl" />
+            <p class="text-sm text-muted-foreground">
+                Par exemple, à la fin d'une ligne cron, après la commande de votre tâche :
+            </p>
+            <CodeBlock :code="`curl -fsS ${heartbeatUrl}`" />
+        </section>
+        <p v-if="monitor.type === 'heartbeat'" class="text-sm text-muted-foreground">
+            <template v-if="monitor.lastHeartbeatAt">Dernier signal reçu : {{ at(monitor.lastHeartbeatAt) }}</template>
+            <template v-else>Aucun signal reçu pour le moment</template>
+        </p>
 
         <Alert v-if="confirmingDeletion" class="border-destructive/40">
             <TriangleAlert />
@@ -490,26 +513,30 @@ const detailsOpen = ref(false);
         </div>
     </section>
 
-    <section v-if="certificate || domain" class="space-y-3" aria-label="Domaine et certificat">
+    <section
+        v-if="monitor.type !== 'heartbeat' && (certificate || domain)"
+        class="space-y-3"
+        aria-label="Domaine et certificat"
+    >
         <div class="flex flex-wrap items-center gap-x-8 gap-y-1 rounded-xl border px-4 py-3 text-sm">
             <p v-if="certificate">
                 <span class="text-muted-foreground">Certificat SSL :</span>
-                <span :class="['font-medium', certificateStates[certificate.state].class]">
+                <span :class="['ml-1 font-medium', certificateStates[certificate.state].class]">
                     {{ certificateStates[certificate.state].label }}
                 </span>
                 <span v-if="certificate.expiresAt" class="text-muted-foreground">
-                    , {{ remaining(certificate.expiresAt) }}
+                    ({{ remaining(certificate.expiresAt) }})
                 </span>
             </p>
             <p v-if="domain">
                 <span class="text-muted-foreground">Nom de domaine :</span>
                 <template v-if="domainPending"> vérification en cours</template>
                 <template v-else>
-                    <span :class="['font-medium', (domainStates[domain.state] ?? domainStates.unknown)?.class]">
+                    <span :class="['ml-1 font-medium', (domainStates[domain.state] ?? domainStates.unknown)?.class]">
                         {{ domainStates[domain.state]?.label ?? domain.state }}
                     </span>
                     <span v-if="domain.expiresAt" class="text-muted-foreground">
-                        , {{ remaining(domain.expiresAt) }}
+                        ({{ remaining(domain.expiresAt) }})
                     </span>
                 </template>
             </p>
@@ -564,7 +591,7 @@ const detailsOpen = ref(false);
         </div>
     </section>
 
-    <section class="space-y-3" aria-label="Temps de réponse">
+    <section v-if="monitor.type !== 'heartbeat'" class="space-y-3" aria-label="Temps de réponse">
         <h2 class="text-sm font-semibold">Temps de réponse</h2>
         <div class="rounded-xl border px-3 pt-5 pb-3 sm:px-5">
             <MonitorLatencyChart v-if="latency.length > 1" :points="latency" />

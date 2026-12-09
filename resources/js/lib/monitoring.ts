@@ -11,7 +11,13 @@ export const stateMeta: Record<DisplayState, { label: string; dot: string; text:
     maintenance: { label: 'Maintenance', dot: 'bg-chart-5', text: 'text-chart-5' },
 };
 
-export const typeLabels: Record<MonitorType, string> = { http: 'HTTP', tcp: 'TCP', icmp: 'Ping', dns: 'DNS' };
+export const typeLabels: Record<MonitorType, string> = {
+    http: 'HTTP',
+    tcp: 'TCP',
+    icmp: 'Ping',
+    dns: 'DNS',
+    heartbeat: 'Tâche planifiée',
+};
 
 export const announcementKinds: Record<AnnouncementKind, string> = {
     info: 'Information',
@@ -63,7 +69,14 @@ export function formatInstant(value: string | number | null, timeZone?: string):
 }
 
 export function formatInterval(seconds: number): string {
-    return seconds < 60 ? `${seconds} s` : `${seconds / 60} min`;
+    if (seconds < 60) {
+        return `${seconds} s`;
+    }
+    if (seconds < 3600) {
+        return `${seconds / 60} min`;
+    }
+
+    return seconds < 172_800 ? `${seconds / 3600} h` : `${seconds / 86_400} jours`;
 }
 
 export interface MonitorTestResult {

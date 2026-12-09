@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
-use crate::models::{Monitor, MonitoringPolicy, StatusAnnouncement, StatusPage, User};
+use crate::models::{Monitor, MonitoringPolicy, Site, StatusAnnouncement, StatusPage, User};
 
 pub mod announcements;
 
@@ -47,6 +47,11 @@ struct PageMonitorRow {
     display_name: Option<String>,
 }
 
+#[laravel::query]
+pub struct CreateQuery {
+    site: Option<i64>,
+}
+
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
@@ -66,13 +71,19 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
-    Ok(inertia::render("Monitoring/StatusPages/Index", props! { pages }))
+    Ok(inertia::render(
+        "Monitoring/StatusPages/Index",
+        props! { pages, uncoveredSites => uncovered_sites(&user).await? },
+    ))
 }
 
-pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+pub async fn create(
+    Authenticated(user): Authenticated<User>,
+    Query(query): Query<CreateQuery>,
+) -> laravel::Result<Page> {
     user.authorize(MonitoringPolicy::manage, ()).await?;
 
-    let page = json!({
+    let mut page = json!({
         "slug": "",
         "title": "",
         "description": "",
@@ -80,6 +91,20 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
         "published": false,
         "monitors": [],
     });
+    if let Some(site) = manageable_site(&user, query.site).await? {
+        let monitors = Monitor::query()
+            .filter(Monitor::site_id.eq(site.id))
+            .filter(Monitor::enabled.eq(true))
+            .order_by(Monitor::name)
+            .get()
+            .await?;
+        page["title"] = json!(site.name);
+        page["slug"] = json!(site.name.ascii().slug());
+        page["monitors"] = monitors
+            .iter()
+            .map(|monitor| json!({ "monitor_id": monitor.id, "group_name": "", "display_name": "" }))
+            .collect();
+    }
 
     Ok(inertia::render(
         "Monitoring/StatusPages/Form",
@@ -266,6 +291,41 @@ async fn sync_monitors(page_id: i64, monitors: &[PageMonitorInput]) -> laravel::
     }
 
     Ok(())
+}
+
+async fn manageable_site(user: &User, id: Option<i64>) -> laravel::Result<Option<Site>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+
+    Ok(user
+        .visible_sites()
+        .await?
+        .into_iter()
+        .find(|(site, can_manage)| site.id == id && *can_manage)
+        .map(|(site, _)| site))
+}
+
+/// Sites avec au moins un moniteur dont aucun moniteur n'apparaît encore sur une page de statut.
+async fn uncovered_sites(user: &User) -> laravel::Result<Vec<Value>> {
+    let covered: Vec<Uuid> = db::query!("SELECT DISTINCT monitor_id FROM status_page_monitors")
+        .select_as()
+        .await?;
+    let monitors = Monitor::visible_to(user).await?;
+    let sites = user.visible_sites().await?;
+
+    Ok(sites
+        .iter()
+        .filter(|(_, can_manage)| *can_manage)
+        .filter(|(site, _)| {
+            let own: Vec<&Monitor> = monitors
+                .iter()
+                .filter(|monitor| monitor.site_id == Some(site.id))
+                .collect();
+            !own.is_empty() && own.iter().all(|monitor| !covered.contains(&monitor.id))
+        })
+        .map(|(site, _)| json!({ "id": site.id, "name": site.name }))
+        .collect())
 }
 
 async fn monitor_options() -> laravel::Result<Vec<Value>> {

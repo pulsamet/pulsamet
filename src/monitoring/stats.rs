@@ -1,6 +1,9 @@
 //! Statistiques d'un moniteur sur une période : disponibilité, couverture, latences et indisponibilité.
 
+use std::collections::HashMap;
+
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use pulsamet_monitoring::stats::{self, Interval, LatencySummary};
 use pulsamet_monitoring::store::{self, Period};
@@ -148,6 +151,59 @@ pub async fn daily(
             })
         })
         .collect())
+}
+
+/// Les `count` derniers jours de chaque moniteur, sans trou : un jour sans contrôle est « unknown ».
+/// Une requête par fuseau horaire distinct (en pratique un ou deux), pas une par moniteur.
+pub async fn daily_recent(
+    clickhouse: &Clickhouse,
+    monitors: &[(&Monitor, &str)],
+    count: u32,
+) -> laravel::Result<HashMap<Uuid, Vec<Value>>> {
+    let mut by_timezone: HashMap<&str, Vec<&Monitor>> = HashMap::new();
+    for (monitor, timezone) in monitors {
+        by_timezone.entry(timezone).or_default().push(monitor);
+    }
+
+    let to = now();
+    let from = to - ((i64::from(count) + 1) * 24).hours();
+    let mut histories = HashMap::with_capacity(monitors.len());
+
+    for (timezone, group) in by_timezone {
+        let ids: Vec<Uuid> = group.iter().map(|monitor| monitor.id).collect();
+        let (rows, calendar) = tokio::try_join!(
+            store::days_by_monitor(clickhouse.client(), &ids, to_offset(from), to_offset(to), timezone),
+            store::last_days(clickhouse.client(), count, timezone),
+        )?;
+
+        for monitor in group {
+            let known: HashMap<&str, &store::MonitorDay> = rows
+                .iter()
+                .filter(|row| row.monitor_id == monitor.id && row.monitor_type == monitor.kind.as_str())
+                .map(|row| (row.day.as_str(), row))
+                .collect();
+            let days = calendar
+                .iter()
+                .map(|day| {
+                    let (up, down, unknown) = known
+                        .get(day.as_str())
+                        .map_or((0, 0, 0), |row| (row.up, row.down, row.unknown));
+
+                    json!({
+                        "day": day,
+                        "up": up,
+                        "down": down,
+                        "unknown": unknown,
+                        "availability": stats::availability(up, up + down),
+                        "status": day_status(up, down),
+                    })
+                })
+                .collect();
+            histories.insert(monitor.id, days);
+        }
+    }
+
+    Ok(histories)
 }
 
 /// Vert sans échec, rouge sans succès, orange pour une journée partiellement en panne, gris sans mesure valide.

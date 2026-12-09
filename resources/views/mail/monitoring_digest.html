@@ -1,0 +1,11 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ title }}</h1>
+    {% for line in lines %}
+        <p>{{ line }}</p>
+    {% endfor %}
+
+    {{ mail.button("Ouvrir le monitoring", url) }}
+{% endblock %}

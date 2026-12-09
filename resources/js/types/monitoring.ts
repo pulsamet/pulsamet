@@ -1,4 +1,4 @@
-export type MonitorType = 'http' | 'tcp' | 'icmp' | 'dns';
+export type MonitorType = 'http' | 'tcp' | 'icmp' | 'dns' | 'heartbeat';
 
 export type DisplayState = 'up' | 'down' | 'suspect' | 'unknown' | 'paused' | 'maintenance';
 
@@ -14,9 +14,11 @@ export interface MonitorSummary {
     enabled: boolean;
     availability24h: number | null;
     availability30d: number | null;
+    days: MonitorDay[];
     lastLatencyMs: number | null;
     lastError: string | null;
     lastCheckAt: string | null;
+    lastHeartbeatAt: string | null;
     nextCheckAt: string | null;
     pausedUntil: string | null;
     intervalSeconds: number;
@@ -186,6 +188,8 @@ export interface MonitorFormValues {
     timeout_seconds: number;
     max_retries: number;
     retry_interval_seconds: number;
+    slow_threshold_ms: number | null;
+    heartbeat_grace_minutes: number;
     domain_check_enabled: boolean;
     domain_thresholds: string;
     channel_ids: number[];
@@ -197,6 +201,7 @@ export interface MonitorFormOptions {
     allowSiteless: boolean;
     channels: { id: number; name: string; type: string; enabled: boolean }[];
     intervals: number[];
+    heartbeatIntervals: number[];
     customResolvers: boolean;
 }
 
@@ -210,6 +215,7 @@ export interface MonitorChannel {
     hint: string;
     enabled: boolean;
     isDefault: boolean;
+    weeklyDigest: boolean;
     hasSigningSecret: boolean;
     importBatchId: string | null;
     createdAt: string | number;

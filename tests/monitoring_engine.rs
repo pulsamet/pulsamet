@@ -2,9 +2,9 @@ mod support;
 
 use app::models::{
     ChannelSettings, ChannelType, JobKind, JobStatus, MaintenanceWindow, Monitor, MonitorIncident, MonitorJob,
-    MonitorState, NotificationChannel, OutboxMessage, OutboxStatus,
+    MonitorState, MonitorType, NotificationChannel, OutboxMessage, OutboxStatus,
 };
-use app::monitoring::{maintenance, notifications, scheduler};
+use app::monitoring::{heartbeat, maintenance, notifications, scheduler};
 use laravel::db::{self, Json};
 use laravel::http::client;
 use laravel::model::{create, update};
@@ -45,6 +45,7 @@ async fn webhook_channel(monitor: &Monitor) -> laravel::Result<NotificationChann
         settings: settings,
         enabled: true,
         is_default: false,
+        weekly_digest: false,
     })
     .await?;
     monitor.channels().attach(&channel).await?;
@@ -372,6 +373,85 @@ async fn maintenance_holds_the_alert_until_the_window_ends(_app: Application) ->
 }
 
 #[laravel::test]
+async fn consecutive_slow_checks_alert_once_and_a_return_to_normal_alerts_once(
+    _app: Application,
+) -> laravel::Result<()> {
+    let mut monitor = monitor(0).await?;
+    update!(monitor {
+        slow_threshold_ms: Some(500)
+    })
+    .await?;
+    webhook_channel(&monitor).await?;
+
+    play_from(
+        &monitor,
+        "2026-12-08T11:00:00Z",
+        vec![CheckResult::up(900), CheckResult::up(900)],
+    )
+    .await?;
+    assert!(outbox("monitor.slow").await?.is_empty());
+
+    play_from(
+        &monitor,
+        "2026-12-08T12:00:00Z",
+        vec![CheckResult::up(900), CheckResult::up(900)],
+    )
+    .await?;
+    assert_eq!(outbox("monitor.slow").await?.len(), 1);
+    assert_eq!(reload(&monitor).await?.state, MonitorState::Up);
+    assert!(incidents(&monitor).await?.is_empty());
+
+    play_from(
+        &monitor,
+        "2026-12-08T13:00:00Z",
+        vec![CheckResult::up(100), CheckResult::up(100)],
+    )
+    .await?;
+    assert!(outbox("monitor.slow_recovered").await?.is_empty());
+
+    play_from(
+        &monitor,
+        "2026-12-08T14:00:00Z",
+        vec![CheckResult::up(100), CheckResult::up(100)],
+    )
+    .await?;
+    assert_eq!(outbox("monitor.slow").await?.len(), 1);
+    assert_eq!(outbox("monitor.slow_recovered").await?.len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failure_or_a_pause_restarts_the_slow_count(_app: Application) -> laravel::Result<()> {
+    let mut monitor = monitor(0).await?;
+    update!(monitor {
+        slow_threshold_ms: Some(500)
+    })
+    .await?;
+    webhook_channel(&monitor).await?;
+
+    play_from(
+        &monitor,
+        "2026-12-08T15:00:00Z",
+        vec![CheckResult::up(900), CheckResult::up(900), down()],
+    )
+    .await?;
+    play_from(
+        &monitor,
+        "2026-12-08T16:00:00Z",
+        vec![CheckResult::up(900), CheckResult::up(900)],
+    )
+    .await?;
+    assert!(outbox("monitor.slow").await?.is_empty());
+
+    let mut monitor = reload(&monitor).await?;
+    scheduler::pause(&mut monitor, None).await?;
+    assert_eq!(reload(&monitor).await?.slow_streak, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn webhook_deliveries_are_signed_and_retried(_app: Application) -> laravel::Result<()> {
     let http = client::fake().with("93.184.215.14/*", 500);
     let monitor = monitor(0).await?;
@@ -421,6 +501,87 @@ async fn webhooks_to_private_networks_are_refused(_app: Application) -> laravel:
     assert_eq!(
         message.last_error.as_deref(),
         Some("Destination interdite ou introuvable")
+    );
+
+    Ok(())
+}
+
+async fn scheduled_task(last_signal: Option<&str>) -> laravel::Result<Monitor> {
+    let mut monitor = Monitor::factory().create().await?;
+    update!(monitor {
+        kind: MonitorType::Heartbeat,
+        interval_seconds: 3600,
+        heartbeat_grace_seconds: 300,
+        max_retries: 0_i16,
+        last_heartbeat_at: last_signal.map(at),
+        next_check_at: Some(at("2026-12-08T12:00:00Z")),
+    })
+    .await?;
+
+    Ok(monitor)
+}
+
+async fn check_scheduled_task(monitor: &Monitor, now: Timestamp) -> laravel::Result<Monitor> {
+    let monitor = reload(monitor).await?;
+    let job = running_job(&monitor, JobKind::Periodic, now).await?;
+    scheduler::finish(job.id, heartbeat::evaluate(&monitor, now), now).await?;
+
+    reload(&monitor).await
+}
+
+#[laravel::test]
+async fn a_scheduled_task_goes_down_when_its_signal_is_late_and_recovers_on_the_next_one(
+    _app: Application,
+) -> laravel::Result<()> {
+    let monitor = scheduled_task(Some("2026-12-08T10:00:00Z")).await?;
+
+    let checked = check_scheduled_task(&monitor, at("2026-12-08T11:04:00Z")).await?;
+    assert_eq!(checked.state, MonitorState::Up);
+    assert!(incidents(&monitor).await?.is_empty());
+
+    let checked = check_scheduled_task(&monitor, at("2026-12-08T11:06:00Z")).await?;
+    assert_eq!(checked.state, MonitorState::Down);
+    let incident = incidents(&monitor).await?.remove(0);
+    assert_eq!(
+        notifications::explain(
+            &checked,
+            &incident.error_category,
+            incident.status_code,
+            incident.detail.as_deref()
+        ),
+        "La tâche n'a pas donné signe de vie depuis 1 h 06 min"
+    );
+
+    let signal = at("2026-12-08T11:10:00Z");
+    heartbeat::receive(&checked, signal).await?;
+    let signaled = reload(&monitor).await?;
+    assert_eq!(signaled.last_heartbeat_at, Some(signal));
+    assert_eq!(signaled.next_check_at, Some(signal));
+
+    let recovered = check_scheduled_task(&monitor, signal).await?;
+    assert_eq!(recovered.state, MonitorState::Up);
+    assert!(incidents(&monitor).await?[0].ended_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_resumed_task_is_not_judged_before_a_full_period_and_its_grace(_app: Application) -> laravel::Result<()> {
+    let monitor = scheduled_task(None).await?;
+    let mut paused = reload(&monitor).await?;
+    scheduler::pause(&mut paused, None).await?;
+    let before = app::monitoring::now();
+    scheduler::resume(&mut paused).await?;
+
+    assert_eq!(scheduler::plan_due(before + 64.minutes()).await?, 0);
+    assert_eq!(scheduler::plan_due(app::monitoring::now() + 66.minutes()).await?, 1);
+
+    let checked = check_scheduled_task(&monitor, app::monitoring::now() + 66.minutes()).await?;
+    assert_eq!(checked.state, MonitorState::Down);
+    let incident = incidents(&monitor).await?.remove(0);
+    assert_eq!(
+        notifications::explain(&checked, &incident.error_category, None, incident.detail.as_deref()),
+        "La tâche ne s'est jamais signalée"
     );
 
     Ok(())

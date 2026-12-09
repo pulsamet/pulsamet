@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { formatInterval, typeLabels } from '@/lib/monitoring';
 import type { MonitorFormOptions, MonitorFormValues, MonitorType } from '@/types/monitoring';
-import { Link, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm } from '@inertiajs/vue3';
 import { ChevronDown, Plus, Trash2, TriangleAlert } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 
@@ -38,6 +38,8 @@ const authMode = computed(() => form.auth_mode);
 const matchesContent = computed(() => form.content_match_mode !== null);
 const domainCheckEnabled = computed(() => form.domain_check_enabled);
 const isHttp = computed(() => type.value === 'http');
+const isHeartbeat = computed(() => type.value === 'heartbeat');
+const intervals = computed(() => (isHeartbeat.value ? props.options.heartbeatIntervals : props.options.intervals));
 const sideEffectMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];
 const hasSideEffects = computed(() => sideEffectMethods.includes(form.method));
 const showBody = ref(!['GET', 'HEAD'].includes(props.monitor.method) || (props.monitor.body ?? '') !== '');
@@ -48,7 +50,7 @@ const tab = ref(props.monitor.type === 'http' ? 'request' : 'retries');
 const retriesTab = {
     value: 'retries',
     label: 'Tentatives',
-    fields: ['timeout_seconds', 'max_retries', 'retry_interval_seconds'],
+    fields: ['timeout_seconds', 'max_retries', 'retry_interval_seconds', 'slow_threshold_ms'],
 };
 
 const tabs = computed(() =>
@@ -99,6 +101,11 @@ watch(tabsWithErrors, (withErrors) => {
 
 function changeType(type: MonitorType) {
     form.type = type;
+
+    if (!intervals.value.includes(form.interval_seconds)) {
+        form.interval_seconds = type === 'heartbeat' ? 86_400 : 60;
+    }
+
     tab.value = type === 'http' ? 'request' : 'retries';
 }
 
@@ -139,6 +146,10 @@ watch(suggestedName, (host) => {
 });
 
 const silent = computed(() => form.channel_ids.length === 0);
+
+function refreshChannels() {
+    router.reload({ only: ['options'] });
+}
 
 function toNumber(value: string | number): number | null {
     return value === '' || Number.isNaN(Number(value)) ? null : Number(value);
@@ -243,6 +254,9 @@ const checkbox = 'size-4 accent-primary';
                     </NativeSelect>
                 </FormControl>
             </div>
+            <p v-else-if="isHeartbeat" class="text-sm text-muted-foreground sm:self-end sm:pb-2">
+                Pulsamet vous donnera une adresse à appeler à la fin de chaque exécution de votre tâche.
+            </p>
             <div v-else class="grid gap-5" :class="type === 'tcp' ? 'sm:grid-cols-[1fr_8rem]' : undefined">
                 <FormControl id="host" label="Hôte" :error="errors.host">
                     <Input
@@ -291,11 +305,16 @@ const checkbox = 'size-4 accent-primary';
                 id="name"
                 label="Nom"
                 :error="errors.name"
-                hint="Laissez vide pour reprendre le nom de domaine."
+                :hint="
+                    isHeartbeat
+                        ? 'Il apparaît dans les alertes, par exemple « Sauvegarde de la nuit ».'
+                        : 'Laissez vide pour reprendre le nom de domaine.'
+                "
             >
                 <Input
                     id="name"
                     v-model="form.name"
+                    :required="isHeartbeat"
                     :placeholder="suggestedName"
                     :aria-invalid="errors.name ? true : undefined"
                 />
@@ -322,17 +341,38 @@ const checkbox = 'size-4 accent-primary';
                     </NativeSelectOption>
                 </NativeSelect>
             </FormControl>
-            <FormControl id="interval_seconds" label="Fréquence des vérifications" :error="errors.interval_seconds">
+            <FormControl
+                id="interval_seconds"
+                :label="isHeartbeat ? 'La tâche s\'exécute' : 'Fréquence des vérifications'"
+                :error="errors.interval_seconds"
+            >
                 <NativeSelect
                     id="interval_seconds"
                     class="w-full"
                     :model-value="form.interval_seconds"
                     @update:model-value="form.interval_seconds = Number($event)"
                 >
-                    <NativeSelectOption v-for="seconds in options.intervals" :key="seconds" :value="seconds">
+                    <NativeSelectOption v-for="seconds in intervals" :key="seconds" :value="seconds">
                         Toutes les {{ formatInterval(seconds) }}
                     </NativeSelectOption>
                 </NativeSelect>
+            </FormControl>
+            <FormControl
+                v-if="isHeartbeat"
+                id="heartbeat_grace_minutes"
+                label="Délai de grâce (minutes)"
+                :error="errors.heartbeat_grace_minutes"
+                hint="Temps laissé à la tâche avant de la considérer en retard."
+            >
+                <Input
+                    id="heartbeat_grace_minutes"
+                    type="number"
+                    min="1"
+                    max="1440"
+                    :model-value="form.heartbeat_grace_minutes"
+                    :aria-invalid="errors.heartbeat_grace_minutes ? true : undefined"
+                    @update:model-value="form.heartbeat_grace_minutes = Number($event)"
+                />
             </FormControl>
         </div>
 
@@ -351,19 +391,29 @@ const checkbox = 'size-4 accent-primary';
                 <AlertDescription>
                     <p>
                         Personne ne sera prévenu si ce moniteur tombe en panne.
-                        <Link
-                            v-if="!options.channels.length"
-                            href="/monitor-channels"
-                            class="text-primary underline-offset-4 hover:underline"
-                        >
-                            Ajouter un canal d'alerte
-                        </Link>
+                        <template v-if="!options.channels.length">
+                            <a
+                                href="/monitor-channels"
+                                target="_blank"
+                                class="text-primary underline-offset-4 hover:underline"
+                            >
+                                Ajouter un canal dans un nouvel onglet</a
+                            >, puis
+                            <button
+                                type="button"
+                                class="text-primary underline-offset-4 hover:underline"
+                                @click="refreshChannels"
+                            >
+                                actualiser cette liste
+                            </button>
+                            : votre saisie est conservée.
+                        </template>
                     </p>
                 </AlertDescription>
             </Alert>
         </fieldset>
 
-        <div class="space-y-5 border-t pt-5">
+        <div v-if="!isHeartbeat" class="space-y-5 border-t pt-5">
             <button
                 type="button"
                 class="flex items-center gap-1.5 text-sm font-medium"
@@ -695,6 +745,22 @@ const checkbox = 'size-4 accent-primary';
                                 :model-value="form.retry_interval_seconds"
                                 :aria-invalid="errors.retry_interval_seconds ? true : undefined"
                                 @update:model-value="form.retry_interval_seconds = toNumber($event) ?? 0"
+                            />
+                        </FormControl>
+                        <FormControl
+                            id="slow_threshold_ms"
+                            label="Alerter si le temps de réponse dépasse (ms)"
+                            :error="errors.slow_threshold_ms"
+                            hint="Laissez vide pour ne pas alerter sur la lenteur."
+                        >
+                            <Input
+                                id="slow_threshold_ms"
+                                type="number"
+                                min="50"
+                                max="60000"
+                                :model-value="form.slow_threshold_ms ?? ''"
+                                :aria-invalid="errors.slow_threshold_ms ? true : undefined"
+                                @update:model-value="form.slow_threshold_ms = toNumber($event)"
                             />
                         </FormControl>
                     </div>

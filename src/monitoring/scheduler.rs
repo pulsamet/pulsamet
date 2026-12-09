@@ -14,12 +14,15 @@ use laravel::time::Timestamp;
 use pulsamet_monitoring::{CheckResult, ErrorCategory, Status};
 
 use crate::config::monitoring::Monitoring;
-use crate::models::{JobKind, JobStatus, Monitor, MonitorIncident, MonitorJob, MonitorState, User};
+use crate::models::{JobKind, JobStatus, Monitor, MonitorIncident, MonitorJob, MonitorState, MonitorType, User};
 use crate::monitoring::state::{self, Effect, Snapshot};
-use crate::monitoring::{certificates, maintenance, notifications, probe_options};
+use crate::monitoring::{certificates, heartbeat, maintenance, notifications, probe_options};
 
 /// Délai maximal d'une tentative, imposé à la saisie.
 pub const MAX_TIMEOUT_SECONDS: i64 = 60;
+
+/// Vérifications réussies consécutives, toutes lentes ou toutes rapides, qui font changer l'état de lenteur signalé.
+pub const SLOW_CHECKS_TO_CHANGE: i32 = 3;
 
 /// Marge ajoutée au délai d'une vérification avant qu'un autre worker puisse la reprendre.
 const LEASE_MARGIN_SECONDS: i64 = 30;
@@ -130,9 +133,13 @@ pub async fn run(job: MonitorJob, settings: &Monitoring) -> laravel::Result<()> 
         return skip(&job).await;
     }
 
-    let result = match monitor.target() {
-        Some(target) => pulsamet_monitoring::check(&target, &probe_options(&monitor, settings)).await,
-        None => CheckResult::failed(ErrorCategory::Internal, "Configuration du moniteur incomplète"),
+    let result = if monitor.kind == MonitorType::Heartbeat {
+        heartbeat::evaluate(&monitor, crate::monitoring::now())
+    } else {
+        match monitor.target() {
+            Some(target) => pulsamet_monitoring::check(&target, &probe_options(&monitor, settings)).await,
+            None => CheckResult::failed(ErrorCategory::Internal, "Configuration du moniteur incomplète"),
+        }
     };
 
     finish(job.id, result, crate::monitoring::now()).await
@@ -246,14 +253,60 @@ async fn apply(
         last_check_at: Some(now),
         last_latency_ms: latency,
         last_error_category: category,
+        last_status_code: result.error.and(result.status_code).map(i32::from),
+        last_error_detail: result.error.and(result.detail.clone()),
     })
     .await?;
+
+    if !in_maintenance {
+        track_slowness(&mut monitor, result, now).await?;
+    }
 
     match transition.effect {
         Effect::None => Ok(()),
         Effect::ScheduleRetry { attempt } => schedule_retry(&monitor, attempt, now).await,
         Effect::OpenIncident => open_incident(&monitor, result, in_maintenance, now).await,
         Effect::CloseIncident => close_incident(&monitor, "recovered", Some(result), now).await,
+    }
+}
+
+/// Une vérification qui confirme l'état déjà signalé remet le compteur à zéro : il ne compte que les
+/// vérifications consécutives qui le contredisent (lentes tant que rien n'est signalé, rapides ensuite).
+/// Un échec interrompt la série, car la lenteur ne se juge que sur des vérifications réussies.
+async fn track_slowness(monitor: &mut Monitor, result: &CheckResult, now: Timestamp) -> laravel::Result<()> {
+    let (Some(threshold), Status::Up, Some(latency)) = (monitor.slow_threshold_ms, result.status, result.latency_ms)
+    else {
+        if monitor.slow_streak != 0 {
+            update!(monitor { slow_streak: 0 }).await?;
+        }
+        return Ok(());
+    };
+
+    let slow = i64::from(latency) > i64::from(threshold);
+    let contradicts_reported = slow != monitor.slow_reported;
+    let streak = if contradicts_reported {
+        monitor.slow_streak + 1
+    } else {
+        0
+    };
+
+    if streak < SLOW_CHECKS_TO_CHANGE {
+        if streak != monitor.slow_streak {
+            update!(monitor { slow_streak: streak }).await?;
+        }
+        return Ok(());
+    }
+
+    update!(monitor {
+        slow_streak: 0,
+        slow_reported: slow,
+    })
+    .await?;
+
+    if slow {
+        notifications::response_slow(monitor, latency, threshold, now).await
+    } else {
+        notifications::response_normal(monitor, latency, threshold, now).await
     }
 }
 
@@ -362,6 +415,8 @@ pub async fn pause(monitor: &mut Monitor, until: Option<Timestamp>) -> laravel::
             first_failure_at: None::<Timestamp>,
             next_check_at: None::<Timestamp>,
             paused_until: until,
+            slow_streak: 0,
+            slow_reported: false,
         })
         .await?;
 
@@ -384,14 +439,21 @@ pub async fn resume_expired(now: Timestamp) -> laravel::Result<()> {
     Ok(())
 }
 
-/// À la reprise, l'état repart de UNKNOWN et une vérification est due aussitôt.
+/// À la reprise, l'état repart de UNKNOWN et une vérification est due aussitôt (après une période
+/// complète pour une tâche planifiée, qui n'est pas sondée).
 pub async fn resume(monitor: &mut Monitor) -> laravel::Result<()> {
+    let next_check_at = heartbeat::first_check_at(
+        monitor.kind,
+        monitor.interval_seconds,
+        monitor.heartbeat_grace_seconds,
+        crate::monitoring::now(),
+    );
     update!(monitor {
         enabled: true,
         state: MonitorState::Unknown,
         failure_count: 0,
         first_failure_at: None::<Timestamp>,
-        next_check_at: Some(crate::monitoring::now()),
+        next_check_at: Some(next_check_at),
         paused_until: None::<Timestamp>,
     })
     .await?;
@@ -407,6 +469,12 @@ pub async fn restart(monitor: &mut Monitor) -> laravel::Result<()> {
         close_incident(monitor, "config_changed", None, now).await?;
         cancel_pending(monitor.id).await?;
         let enabled = monitor.enabled;
+        let first_check_at = heartbeat::first_check_at(
+            monitor.kind,
+            monitor.interval_seconds,
+            monitor.heartbeat_grace_seconds,
+            now,
+        );
         update!(monitor {
             config_version: monitor.config_version + 1,
             state: if enabled {
@@ -416,7 +484,9 @@ pub async fn restart(monitor: &mut Monitor) -> laravel::Result<()> {
             },
             failure_count: 0,
             first_failure_at: None::<Timestamp>,
-            next_check_at: enabled.then_some(now),
+            next_check_at: enabled.then_some(first_check_at),
+            slow_streak: 0,
+            slow_reported: false,
         })
         .await?;
 

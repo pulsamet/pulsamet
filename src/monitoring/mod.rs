@@ -1,9 +1,11 @@
 //! Surveillance de disponibilité : planification durable, sondes, états, incidents et alertes.
 
 pub mod certificates;
+pub mod digest;
 pub mod domains;
 pub mod export;
 pub mod form;
+pub mod heartbeat;
 pub mod impact;
 pub mod imports;
 pub mod maintenance;

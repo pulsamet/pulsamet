@@ -11,12 +11,12 @@ use serde_json::{Value, json};
 
 use crate::config::monitoring::Monitoring;
 use crate::models::{
-    Monitor, MonitorDomainState, MonitorIncident, MonitorPolicy, MonitorState, MonitorTlsState, NotificationChannel,
-    OutboxMessage, Site, User,
+    Monitor, MonitorDomainState, MonitorIncident, MonitorPolicy, MonitorState, MonitorTlsState, MonitorType,
+    NotificationChannel, OutboxMessage, Site, User,
 };
 use crate::monitoring::form::{self, MonitorInput};
 use crate::monitoring::stats::{self, Range, Window};
-use crate::monitoring::{maintenance, millis, now, to_offset};
+use crate::monitoring::{heartbeat, maintenance, millis, now, to_offset};
 use crate::services::clickhouse::Clickhouse;
 
 pub mod checks;
@@ -44,10 +44,28 @@ pub async fn index(
         .count()
         .await?;
 
+    let timezones: HashMap<i64, &str> = sites
+        .iter()
+        .map(|(site, _)| (site.id, site.timezone.as_str()))
+        .collect();
+    let located: Vec<(&Monitor, &str)> = monitors
+        .iter()
+        .map(|monitor| {
+            let timezone = monitor
+                .site_id
+                .and_then(|id| timezones.get(&id).copied())
+                .unwrap_or("UTC");
+            (monitor, timezone)
+        })
+        .collect();
+    let mut histories = stats::daily_recent(&clickhouse, &located, 30).await?;
+
     let mut rows = Vec::with_capacity(monitors.len());
     for monitor in &monitors {
         let (day, month) = availability.get(&monitor.id).copied().unwrap_or_default();
-        rows.push(summary(monitor, day, month).await?);
+        let mut row = summary(monitor, day, month).await?;
+        row["days"] = json!(histories.remove(&monitor.id).unwrap_or_default());
+        rows.push(row);
     }
     let sites: Vec<Value> = sites
         .iter()
@@ -99,6 +117,8 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
         "timeout_seconds": 10,
         "max_retries": 2,
         "retry_interval_seconds": 15,
+        "slow_threshold_ms": null,
+        "heartbeat_grace_minutes": heartbeat::DEFAULT_GRACE_SECONDS / 60,
         "domain_check_enabled": true,
         "domain_thresholds": "30, 15, 7, 3, 1",
         "channel_ids": default_channels().await?,
@@ -191,6 +211,7 @@ pub async fn show(
                 "sentAt": message.sent_at,
                 "createdAt": message.created_at,
             })).collect::<Vec<_>>(),
+            heartbeatUrl => heartbeat_url(&monitor, can_update),
             canUpdate => can_update,
         },
     ))
@@ -290,8 +311,9 @@ pub async fn summary(monitor: &Monitor, day: Option<f64>, month: Option<f64>) ->
         "availability24h": day,
         "availability30d": month,
         "lastLatencyMs": monitor.last_latency_ms,
-        "lastError": monitor.last_error_category.as_deref().and_then(crate::monitoring::notifications::category).map(|category| category.label()),
+        "lastError": monitor.last_error_category.as_deref().map(|category| crate::monitoring::notifications::explain(monitor, category, monitor.last_status_code, monitor.last_error_detail.as_deref())),
         "lastCheckAt": monitor.last_check_at,
+        "lastHeartbeatAt": monitor.last_heartbeat_at,
         "nextCheckAt": monitor.enabled.then_some(monitor.next_check_at).flatten(),
         "intervalSeconds": monitor.interval_seconds,
         "timeoutSeconds": monitor.timeout_ms / 1000,
@@ -299,6 +321,11 @@ pub async fn summary(monitor: &Monitor, day: Option<f64>, month: Option<f64>) ->
         "importBatchId": monitor.import_batch_id,
         "createdAt": monitor.created_at,
     }))
+}
+
+/// L'adresse contient le secret du moniteur : seuls ceux qui peuvent le modifier la voient.
+fn heartbeat_url(monitor: &Monitor, can_update: bool) -> Option<String> {
+    heartbeat::url(monitor).filter(|_| can_update && monitor.kind == MonitorType::Heartbeat)
 }
 
 /// MAINTENANCE et PAUSED sont des états de présentation ; l'état réel reste celui de la machine à états.
@@ -410,6 +437,7 @@ async fn options(user: &User, sites: Vec<Value>) -> laravel::Result<Value> {
         "allowSiteless": user.is_admin,
         "channels": channels,
         "intervals": form::INTERVALS,
+        "heartbeatIntervals": heartbeat::INTERVALS,
         "customResolvers": custom_resolvers,
     }))
 }

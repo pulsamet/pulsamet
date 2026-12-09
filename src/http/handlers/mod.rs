@@ -4,6 +4,7 @@ pub mod backups;
 pub mod changelog;
 pub mod collected_events;
 pub mod documentation;
+pub mod heartbeats;
 pub mod invitations;
 pub mod maintenance_windows;
 pub mod monitor_channels;

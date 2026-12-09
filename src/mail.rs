@@ -43,3 +43,11 @@ pub struct MonitorAlert {
     pub lines: Vec<String>,
     pub url: Option<String>,
 }
+
+#[derive(Mailable)]
+#[mail(subject = "{title}", view = "mail.monitoring_digest")]
+pub struct MonitoringDigest {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub url: String,
+}

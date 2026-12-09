@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CodeBlock from '@/components/CodeBlock.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import MonitorDayStrip from '@/components/MonitorDayStrip.vue';
 import MonitorStateBadge from '@/components/MonitorStateBadge.vue';
 import SettingsSection from '@/components/SettingsSection.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -10,7 +11,14 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatNumber } from '@/lib/format';
-import { formatAvailability, formatInstant, formatLatency, stateMeta, typeLabels } from '@/lib/monitoring';
+import {
+    formatAvailability,
+    formatInstant,
+    insufficientData,
+    formatLatency,
+    stateMeta,
+    typeLabels,
+} from '@/lib/monitoring';
 import type { DisplayState, MonitorSummary } from '@/types/monitoring';
 import { Form, Link, router, usePoll } from '@inertiajs/vue3';
 import { ChevronDown, Pause, Play, Plus, TriangleAlert } from '@lucide/vue';
@@ -261,14 +269,21 @@ const firstSteps = [
                                 {{ typeLabels[monitor.type] }} {{ monitor.target }}
                             </p>
                         </TableCell>
-                        <TableCell
-                            :class="[
-                                'text-right tabular-nums',
-                                (monitor.availability30d === null || !monitor.enabled) && 'text-muted-foreground',
-                                monitor.availability30d === null && 'text-xs',
-                            ]"
-                        >
-                            {{ formatAvailability(monitor.availability30d) }}
+                        <TableCell :class="monitor.enabled ? undefined : 'opacity-60'">
+                            <div class="flex items-center justify-end gap-2">
+                                <MonitorDayStrip :days="monitor.days" />
+                                <span
+                                    class="w-14 text-right text-xs tabular-nums"
+                                    :class="monitor.availability30d === null && 'text-muted-foreground'"
+                                    :title="monitor.availability30d === null ? insufficientData : undefined"
+                                >
+                                    {{
+                                        monitor.availability30d === null
+                                            ? '-'
+                                            : formatAvailability(monitor.availability30d)
+                                    }}
+                                </span>
+                            </div>
                         </TableCell>
                         <TableCell
                             class="text-right tabular-nums"

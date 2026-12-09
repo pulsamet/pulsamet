@@ -1,7 +1,7 @@
 mod support;
 
 use app::jobs::CheckNewDomain;
-use app::models::{Installation, Monitor, MonitorDomainState, NotificationChannel, SiteRole, StatusPage, User};
+use app::models::{Installation, Monitor, MonitorDomainState, NotificationChannel, Site, SiteRole, StatusPage, User};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::queue;
@@ -461,6 +461,113 @@ async fn status_pages_show_only_public_information(app: Application) -> laravel:
     assert!(body.contains("Site vitrine") && body.contains("Lenteurs"));
     assert!(!body.contains(monitor.url.as_deref().unwrap_or_default()));
     assert!(!body.contains(&monitor.name));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_status_page_can_start_from_the_monitors_of_a_site(app: Application) -> laravel::Result<()> {
+    let _clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    let admin = admin().await?;
+    let other_site = Site::factory().create().await?;
+    let mut active = Monitor::factory().create().await?;
+    let mut paused = Monitor::factory().create().await?;
+    let mut elsewhere = Monitor::factory().create().await?;
+    update!(active { site_id: Some(site.id) }).await?;
+    update!(paused {
+        site_id: Some(site.id),
+        enabled: false
+    })
+    .await?;
+    update!(elsewhere {
+        site_id: Some(other_site.id)
+    })
+    .await?;
+
+    app.get(format!("/status-pages/create?site={}", site.id))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("page.title", site.name.as_str())
+        .equals("page.slug", site.name.ascii().slug())
+        .has_count("page.monitors", 1)
+        .equals("page.monitors.0.monitor_id", active.id.to_string());
+
+    app.get("/status-pages")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("uncoveredSites", 2);
+
+    Ok(())
+}
+
+fn scheduled_task(site_id: i64) -> Value {
+    json!({
+        "name": "Sauvegarde nocturne",
+        "site_id": site_id,
+        "type": "heartbeat",
+        "interval_seconds": 86400,
+        "timeout_seconds": 10,
+        "max_retries": 2,
+        "retry_interval_seconds": 15,
+        "heartbeat_grace_minutes": 30,
+    })
+}
+
+#[laravel::test]
+async fn a_scheduled_task_reports_through_its_secret_address(app: Application) -> laravel::Result<()> {
+    let _clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    let manager = member(&site, SiteRole::Manager).await?;
+    let viewer = member(&site, SiteRole::Viewer).await?;
+
+    app.post("/monitors")
+        .acting_as(&manager)
+        .json(scheduled_task(site.id))
+        .await
+        .assert_redirect();
+    let monitor = Monitor::first_where(Monitor::name.eq("Sauvegarde nocturne"))
+        .await?
+        .expect("monitor");
+    let token = monitor.heartbeat_token.clone().expect("token");
+    assert_eq!(monitor.heartbeat_grace_seconds, 1800);
+    assert_eq!(monitor.max_retries, 0);
+    assert!(monitor.next_check_at.expect("next check") > app::monitoring::now() + 24.hours());
+    assert_eq!(monitor.last_heartbeat_at, None);
+
+    let page = |user: &User| app.get(format!("/monitors/{}", monitor.id)).acting_as(user);
+    assert!(page(&manager).await.assert_ok().text().contains(&token));
+    assert!(!page(&viewer).await.assert_ok().text().contains(&token));
+
+    app.get("/heartbeat/inconnu").await.assert_not_found();
+    app.get(format!("/heartbeat/{token}")).await.assert_ok();
+    let first = Monitor::find(monitor.id).await?.expect("monitor").last_heartbeat_at;
+    assert!(first.is_some());
+
+    app.post(format!("/heartbeat/{token}")).await.assert_ok();
+    assert!(Monitor::find(monitor.id).await?.expect("monitor").last_heartbeat_at >= first);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_paused_scheduled_task_ignores_signals(app: Application) -> laravel::Result<()> {
+    let mut monitor = Monitor::factory().create().await?;
+    update!(monitor {
+        kind: app::models::MonitorType::Heartbeat,
+        heartbeat_token: Some("jeton-de-test".to_owned()),
+        enabled: false,
+    })
+    .await?;
+
+    app.get("/heartbeat/jeton-de-test").await.assert_ok();
+
+    assert_eq!(
+        Monitor::find(monitor.id).await?.expect("monitor").last_heartbeat_at,
+        None
+    );
 
     Ok(())
 }

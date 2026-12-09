@@ -17,7 +17,7 @@ use url::{Host, Url};
 
 use crate::assertions;
 use crate::config::{AssertionOperator, Auth, ContentMatch, ContentMode, HttpTarget, JsonAssertion, Method};
-use crate::outcome::{CheckResult, ErrorCategory, Status};
+use crate::outcome::{CheckResult, EXPIRED_CERTIFICATE, ErrorCategory, Status};
 use crate::{ProbeOptions, tls};
 
 type Failure = (ErrorCategory, String);
@@ -415,6 +415,9 @@ fn classify(error: &reqwest::Error) -> Failure {
         return (ErrorCategory::ConnectionRefused, "Connexion refusée".into());
     }
     if causes.iter().any(|cause| is_tls_error(*cause)) {
+        if causes.iter().any(|cause| is_expired_certificate(*cause)) {
+            return (ErrorCategory::Tls, EXPIRED_CERTIFICATE.into());
+        }
         return (ErrorCategory::Tls, "Certificat invalide ou non approuvé".into());
     }
 
@@ -434,6 +437,24 @@ fn is_tls_error(cause: &(dyn std::error::Error + 'static)) -> bool {
         .is_some_and(|inner| inner.is::<rustls::Error>());
 
     wrapped || cause.is::<rustls::Error>() || mentions_certificate(&cause.to_string())
+}
+
+fn is_expired_certificate(cause: &(dyn std::error::Error + 'static)) -> bool {
+    let expired = |error: &rustls::Error| {
+        matches!(
+            error,
+            rustls::Error::InvalidCertificate(
+                rustls::CertificateError::Expired | rustls::CertificateError::ExpiredContext { .. }
+            )
+        )
+    };
+
+    cause.downcast_ref::<rustls::Error>().is_some_and(expired)
+        || cause
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+            .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+            .is_some_and(expired)
 }
 
 fn mentions_certificate(message: &str) -> bool {

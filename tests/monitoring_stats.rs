@@ -143,6 +143,38 @@ async fn statistics_follow_a_deterministic_dataset(app: Application) -> laravel:
 }
 
 #[laravel::test]
+async fn recent_days_cover_every_monitor_without_gaps(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let monitor = monitor_since("2026-11-01T00:00:00Z").await?;
+    let silent = monitor_since("2026-11-01T00:00:00Z").await?;
+    let recent = app::monitoring::now() - 1.hours();
+    let mut wrong_type = check(&silent, &recent.to_string(), "periodic", "down", None, false);
+    wrong_type.monitor_type = "tcp".to_owned();
+    store::insert_checks(
+        clickhouse.service.client(),
+        &[
+            check(&monitor, &recent.to_string(), "periodic", "up", Some(80), false),
+            wrong_type,
+        ],
+    )
+    .await?;
+
+    let mut histories = stats::daily_recent(&clickhouse.service, &[(&monitor, "UTC"), (&silent, "UTC")], 30).await?;
+    let days = histories.remove(&monitor.id).expect("history");
+    let silent_days = histories.remove(&silent.id).expect("history");
+
+    assert_eq!(days.len(), 30);
+    assert_eq!(days.iter().filter(|day| day["status"] == "up").count(), 1);
+    assert!(
+        days.windows(2)
+            .all(|pair| pair[0]["day"].as_str() < pair[1]["day"].as_str())
+    );
+    assert!(silent_days.iter().all(|day| day["status"] == "unknown"));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn missing_data_is_never_shown_as_available(app: Application) -> laravel::Result<()> {
     let clickhouse = TestClickhouse::start(&app).await;
     let monitor = monitor_since("2026-11-01T00:00:00Z").await?;

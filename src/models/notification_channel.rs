@@ -55,6 +55,7 @@ pub struct NotificationChannel {
     pub hint: Option<String>,
     pub enabled: bool,
     pub is_default: bool,
+    pub weekly_digest: bool,
     pub import_batch_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

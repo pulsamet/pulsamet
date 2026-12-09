@@ -20,32 +20,33 @@ use sha2::Sha256;
 use crate::config::monitoring::Monitoring;
 use crate::mail::MonitorAlert;
 use crate::models::{
-    ChannelSettings, ChannelType, Monitor, MonitorIncident, NotificationChannel, OutboxMessage, OutboxStatus,
+    ChannelSettings, ChannelType, Monitor, MonitorIncident, MonitorType, NotificationChannel, OutboxMessage,
+    OutboxStatus,
 };
+use crate::monitoring::{form, scheduler};
 
 pub const PAYLOAD_VERSION: u8 = 1;
+/// Détail posé par la sonde HTTP quand le certificat présenté est périmé.
+pub use pulsamet_monitoring::EXPIRED_CERTIFICATE;
 const MAX_ATTEMPTS: i32 = 6;
 const SEND_TIMEOUT_SECONDS: i64 = 10;
 
 pub async fn incident_down(monitor: &Monitor, incident: &MonitorIncident) -> laravel::Result<()> {
-    let category = category(&incident.error_category);
-    let status = incident
-        .status_code
-        .map(|code| format!(" (HTTP {code})"))
-        .unwrap_or_default();
-    let title = format!(
-        "Pulsamet - {} indisponible : {}{status}",
-        monitor.name,
-        category.map_or("Erreur", ErrorCategory::label)
+    let explanation = explain(
+        monitor,
+        &incident.error_category,
+        incident.status_code,
+        incident.detail.as_deref(),
     );
+    let title = format!("Pulsamet - {} indisponible : {explanation}", monitor.name);
     let lines = vec![
+        format!("Panne depuis {}.", clock(incident.first_failure_at)),
         format!("Incident confirmé à {}.", clock(incident.confirmed_at)),
-        format!("Cible : {} ({})", monitor.display_target(), protocol(monitor)),
-        format!("Premier échec : {}", clock(incident.first_failure_at)),
+        target_line(monitor),
         format!("Tentatives : {}", incident.attempts),
     ];
     let details = json!({
-        "incident": incident_json(incident),
+        "incident": incident_json(monitor, incident),
     });
 
     enqueue(
@@ -72,7 +73,7 @@ pub async fn incident_up(monitor: &Monitor, incident: &MonitorIncident, result: 
         lines.push(format!("Dernier contrôle réussi en {latency} ms."));
     }
     let details = json!({
-        "incident": incident_json(incident),
+        "incident": incident_json(monitor, incident),
         "check": { "latency_ms": result.latency_ms, "status_code": result.status_code },
     });
 
@@ -86,6 +87,48 @@ pub async fn incident_up(monitor: &Monitor, incident: &MonitorIncident, result: 
         details,
     )
     .await
+}
+
+/// Alerte de lenteur : le moniteur reste opérationnel, il n'y a ni incident ni impact sur la disponibilité.
+pub async fn response_slow(
+    monitor: &Monitor,
+    latency_ms: u32,
+    threshold_ms: i32,
+    at: Timestamp,
+) -> laravel::Result<()> {
+    let title = format!("Pulsamet - {} répond lentement", monitor.name);
+    let lines = vec![
+        format!(
+            "Le temps de réponse est de {latency_ms} ms, au-dessus du seuil de {threshold_ms} ms depuis {} vérifications de suite.",
+            scheduler::SLOW_CHECKS_TO_CHANGE
+        ),
+        "Le service reste disponible.".to_owned(),
+        target_line(monitor),
+    ];
+    let details = json!({ "response_time": { "latency_ms": latency_ms, "threshold_ms": threshold_ms } });
+    let subject = format!("{}:{}", monitor.id, at.as_second());
+
+    enqueue(monitor, "monitor.slow", &subject, None, title, lines, details).await
+}
+
+pub async fn response_normal(
+    monitor: &Monitor,
+    latency_ms: u32,
+    threshold_ms: i32,
+    at: Timestamp,
+) -> laravel::Result<()> {
+    let title = format!("Pulsamet - {} : temps de réponse revenu à la normale", monitor.name);
+    let lines = vec![
+        format!(
+            "Le temps de réponse est de {latency_ms} ms, sous le seuil de {threshold_ms} ms depuis {} vérifications de suite.",
+            scheduler::SLOW_CHECKS_TO_CHANGE
+        ),
+        target_line(monitor),
+    ];
+    let details = json!({ "response_time": { "latency_ms": latency_ms, "threshold_ms": threshold_ms } });
+    let subject = format!("{}:{}", monitor.id, at.as_second());
+
+    enqueue(monitor, "monitor.slow_recovered", &subject, None, title, lines, details).await
 }
 
 pub async fn certificate_expiring(
@@ -443,7 +486,7 @@ fn truncate(text: &str, max_chars: usize) -> String {
     text.chars().take(max_chars).collect()
 }
 
-fn incident_json(incident: &MonitorIncident) -> Value {
+fn incident_json(monitor: &Monitor, incident: &MonitorIncident) -> Value {
     json!({
         "id": incident.id,
         "first_failure_at": incident.first_failure_at.to_string(),
@@ -452,13 +495,84 @@ fn incident_json(incident: &MonitorIncident) -> Value {
         "duration_seconds": incident.ended_at.map(|ended| (ended.as_second() - incident.first_failure_at.as_second()).max(0)),
         "error_category": incident.error_category,
         "error_label": category(&incident.error_category).map(ErrorCategory::label),
+        "explanation": explain(monitor, &incident.error_category, incident.status_code, incident.detail.as_deref()),
         "status_code": incident.status_code,
         "attempts": incident.attempts,
     })
 }
 
+/// Cause de la panne en une phrase pour un non-technicien, sans point final, identique sur tous les canaux.
+/// Elle n'utilise que ce que la sonde a réellement observé : code HTTP, délai configuré, mode de contrôle du contenu.
+pub fn explain(monitor: &Monitor, error_category: &str, status_code: Option<i32>, detail: Option<&str>) -> String {
+    let Some(error) = category(error_category) else {
+        return "Cause inconnue".to_owned();
+    };
+    let timeout = timeout_label(monitor.timeout_ms);
+
+    match error {
+        ErrorCategory::UnexpectedStatus => {
+            let expected = monitor
+                .http
+                .as_ref()
+                .map(|http| form::format_status_ranges(&http.expected_status))
+                .filter(|ranges| !ranges.is_empty());
+            match (status_code, expected) {
+                (Some(code), Some(expected)) => format!("Le serveur a répondu {code} au lieu de {expected}"),
+                (Some(code), None) => format!("Le serveur a répondu {code}, un code inattendu"),
+                _ => "Le serveur a répondu avec un code inattendu".to_owned(),
+            }
+        }
+        ErrorCategory::Timeout => match monitor.kind {
+            MonitorType::Http => format!("Le site n'a pas répondu en {timeout}"),
+            MonitorType::Icmp => format!("Le serveur n'a pas répondu au ping en {timeout}"),
+            MonitorType::Dns => format!("Le serveur DNS n'a pas répondu en {timeout}"),
+            MonitorType::Tcp => format!("Le serveur n'a pas répondu en {timeout}"),
+            MonitorType::Heartbeat => format!("La tâche n'a pas répondu en {timeout}"),
+        },
+        ErrorCategory::Tls if detail == Some(EXPIRED_CERTIFICATE) => "Le certificat de sécurité a expiré".to_owned(),
+        ErrorCategory::Tls => "Le certificat de sécurité est invalide ou non approuvé".to_owned(),
+        ErrorCategory::Dns => "Le nom de domaine n'a pas pu être résolu (DNS)".to_owned(),
+        ErrorCategory::DnsNxDomain => "Le nom de domaine est introuvable (DNS)".to_owned(),
+        ErrorCategory::DnsServFail => "Le serveur DNS n'a pas pu répondre correctement (SERVFAIL)".to_owned(),
+        ErrorCategory::DnsMismatch => "La réponse DNS ne correspond pas à ce qui est attendu".to_owned(),
+        ErrorCategory::ConnectionRefused => "La connexion a été refusée".to_owned(),
+        ErrorCategory::Connection => "Impossible de se connecter au serveur".to_owned(),
+        ErrorCategory::ContentMismatch if monitor.content_match_mode.as_deref() == Some("absent") => {
+            "Un texte interdit est présent dans la page".to_owned()
+        }
+        ErrorCategory::ContentMismatch => "Le texte attendu est absent de la page".to_owned(),
+        ErrorCategory::ContentUndetermined => "Le contenu de la page n'a pas pu être vérifié".to_owned(),
+        ErrorCategory::AssertionFailed => "Une vérification de la réponse JSON a échoué".to_owned(),
+        ErrorCategory::AssertionUndetermined => "La réponse JSON n'a pas pu être vérifiée".to_owned(),
+        ErrorCategory::IcmpUnreachable => "Le serveur est injoignable (ping)".to_owned(),
+        ErrorCategory::ForbiddenRedirect => "Le site redirige vers une adresse non autorisée".to_owned(),
+        ErrorCategory::ForbiddenTarget => "L'adresse surveillée n'est pas autorisée".to_owned(),
+        ErrorCategory::ProbeUnavailable => "Pulsamet n'a pas pu lancer cette vérification sur son serveur".to_owned(),
+        ErrorCategory::HeartbeatMissed => match detail {
+            Some(elapsed) => format!("La tâche n'a pas donné signe de vie depuis {elapsed}"),
+            None => "La tâche ne s'est jamais signalée".to_owned(),
+        },
+        ErrorCategory::Internal => "Une erreur interne de Pulsamet a empêché la vérification".to_owned(),
+    }
+}
+
+fn timeout_label(timeout_ms: i32) -> String {
+    match timeout_ms {
+        1000 => "1 seconde".to_owned(),
+        ms if ms % 1000 == 0 => format!("{} secondes", ms / 1000),
+        ms => format!("{ms} ms"),
+    }
+}
+
 pub fn category(value: &str) -> Option<ErrorCategory> {
-    serde_json::from_value(Value::String(value.to_owned())).ok()
+    ErrorCategory::parse(value)
+}
+
+fn target_line(monitor: &Monitor) -> String {
+    match monitor.kind {
+        MonitorType::Heartbeat => "Type : tâche planifiée".to_owned(),
+        _ => format!("Cible : {} ({})", monitor.display_target(), protocol(monitor)),
+    }
 }
 
 fn protocol(monitor: &Monitor) -> &'static str {
@@ -468,6 +582,7 @@ fn protocol(monitor: &Monitor) -> &'static str {
         crate::models::MonitorType::Icmp => "ICMP",
         crate::models::MonitorType::Tcp => "TCP",
         crate::models::MonitorType::Dns => "DNS",
+        crate::models::MonitorType::Heartbeat => "",
     }
 }
 

@@ -184,6 +184,65 @@ pub async fn days(client: &Client, period: &Period, monitor_type: &str, timezone
         .await
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Row, Deserialize)]
+pub struct MonitorDay {
+    #[serde(with = "clickhouse::serde::uuid")]
+    pub monitor_id: Uuid,
+    pub monitor_type: String,
+    /// Date locale `YYYY-MM-DD`.
+    pub day: String,
+    pub up: u64,
+    pub down: u64,
+    pub unknown: u64,
+}
+
+/// Historique journalier de plusieurs moniteurs en une requête, par type pour écarter l'historique d'un ancien type.
+pub async fn days_by_monitor(
+    client: &Client,
+    monitor_ids: &[Uuid],
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+    timezone: &str,
+) -> Result<Vec<MonitorDay>> {
+    if monitor_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    client
+        .query(
+            "SELECT monitor_id, monitor_type, toString(toDate(checked_at, {tz:String})) AS day,
+                countIf(outcome = 'up') AS up,
+                countIf(outcome = 'down') AS down,
+                countIf(outcome = 'unknown') AS unknown
+            FROM monitor_checks FINAL
+            WHERE monitor_id IN {monitors:Array(UUID)}
+                AND checked_at >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')
+                AND checked_at < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+                AND kind = 'periodic'
+            GROUP BY monitor_id, monitor_type, day",
+        )
+        .param("monitors", monitor_ids.iter().map(Uuid::to_string).collect::<Vec<_>>())
+        .param("from", unix_millis(from))
+        .param("to", unix_millis(to))
+        .param("tz", timezone)
+        .fetch_all()
+        .await
+}
+
+/// Les `count` derniers jours locaux, aujourd'hui compris, du plus ancien au plus récent.
+pub async fn last_days(client: &Client, count: u32, timezone: &str) -> Result<Vec<String>> {
+    client
+        .query(
+            "SELECT toString(toDate(now(), {tz:String}) - number) AS day
+            FROM numbers({count:UInt32})
+            ORDER BY day",
+        )
+        .param("tz", timezone)
+        .param("count", count)
+        .fetch_all()
+        .await
+}
+
 #[derive(Debug, Clone, PartialEq, Row, Deserialize)]
 pub struct Bucket {
     /// Début de la tranche en millisecondes Unix.
@@ -246,6 +305,42 @@ pub async fn counts_by_monitor(
                 AND checked_at >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')
                 AND checked_at < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
                 AND kind = 'periodic'
+            GROUP BY monitor_id, monitor_type",
+        )
+        .param("monitors", monitor_ids.iter().map(Uuid::to_string).collect::<Vec<_>>())
+        .param("from", unix_millis(from))
+        .param("to", unix_millis(to))
+        .fetch_all()
+        .await
+}
+
+#[derive(Debug, Clone, PartialEq, Row, Deserialize)]
+pub struct MonitorLatency {
+    #[serde(with = "clickhouse::serde::uuid")]
+    pub monitor_id: Uuid,
+    pub monitor_type: String,
+    pub average_ms: f64,
+}
+
+/// Temps de réponse moyen des contrôles périodiques réussis de plusieurs moniteurs, en une requête.
+pub async fn average_latency_by_monitor(
+    client: &Client,
+    monitor_ids: &[Uuid],
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+) -> Result<Vec<MonitorLatency>> {
+    if monitor_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    client
+        .query(
+            "SELECT monitor_id, monitor_type, avg(assumeNotNull(latency_ms)) AS average_ms
+            FROM monitor_checks FINAL
+            WHERE monitor_id IN {monitors:Array(UUID)}
+                AND checked_at >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')
+                AND checked_at < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+                AND kind = 'periodic' AND outcome = 'up' AND latency_ms IS NOT NULL
             GROUP BY monitor_id, monitor_type",
         )
         .param("monitors", monitor_ids.iter().map(Uuid::to_string).collect::<Vec<_>>())

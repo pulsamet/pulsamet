@@ -37,7 +37,7 @@ use crate::models::{
     ChannelSettings, ChannelType, DnsSettings, HeaderSetting, HttpSettings, ImportBatch, ImportItem, MaintenanceWindow,
     Monitor, MonitorSecrets, MonitorState, MonitorType, NotificationChannel, StatusPage, User,
 };
-use crate::monitoring::{domains, form, now, to_offset};
+use crate::monitoring::{domains, form, heartbeat, now, to_offset};
 use crate::services::clickhouse::Clickhouse;
 
 pub const SOURCE_KIND: &str = "kuma";
@@ -538,6 +538,7 @@ impl<'a> Import<'a> {
                             settings: config,
                             enabled: false,
                             is_default: false,
+                            weekly_digest: false,
                             import_batch_id: Some(self.batch),
                         })
                         .await?;
@@ -897,6 +898,9 @@ async fn create_monitor(
         enabled: false,
         state: MonitorState::Paused,
         failure_count: 0,
+        slow_streak: 0,
+        slow_reported: false,
+        heartbeat_grace_seconds: heartbeat::DEFAULT_GRACE_SECONDS,
         config_version: 1,
         domain_check_enabled: false,
         domain_thresholds: Json(Monitor::DEFAULT_THRESHOLDS.to_vec()),

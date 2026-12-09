@@ -13,7 +13,7 @@ use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use pulsamet_monitoring::rdap::{DomainExpiry, RdapError};
-use pulsamet_monitoring::{Auth, CheckResult, ErrorCategory};
+use pulsamet_monitoring::{Auth, CheckResult, EXPIRED_CERTIFICATE, ErrorCategory};
 
 const DISCORD_URL: &str = "https://discord.com/api/webhooks/1234/discord-webhook-secret";
 const SLACK_URL: &str = "https://hooks.slack.com/services/T000/B000/slack-webhook-secret";
@@ -46,6 +46,7 @@ async fn channel(
         settings: settings,
         enabled: true,
         is_default: false,
+        weekly_digest: false,
     })
     .await?;
     monitor.channels().attach(&channel).await?;
@@ -447,7 +448,6 @@ async fn an_incident_is_delivered_to_every_channel_without_leaking_secrets(_app:
     play(&monitor, vec![down(), down(), down()]).await?;
     assert_eq!(notifications::deliver_due(&settings(), 10).await?, 4);
 
-    let label = ErrorCategory::UnexpectedStatus.label();
     let expected = [
         ("discord.com/api/webhooks/*", "content"),
         ("hooks.slack.com/*", "text"),
@@ -460,8 +460,8 @@ async fn an_incident_is_delivered_to_every_channel_without_leaking_secrets(_app:
             let text = body[field].as_str().unwrap_or_default();
             request.url().contains(host)
                 && text.contains("indisponible")
-                && text.contains(label)
-                && text.contains("HTTP 503")
+                && text.contains("Le serveur a répondu 503 au lieu de 200-299")
+                && text.contains("Panne depuis")
                 && text.contains("Tentatives : 3")
                 && text.contains("https://api.example.test/health?token=***")
         });
@@ -499,6 +499,50 @@ async fn an_incident_is_delivered_to_every_channel_without_leaking_secrets(_app:
     for message in outbox("monitor.down").await? {
         assert_eq!(message.status, OutboxStatus::Sent);
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failure_is_explained_in_plain_language(_app: Application) -> laravel::Result<()> {
+    let mut monitor = monitor().await?;
+    update!(monitor {
+        timeout_ms: 10_000,
+        content_match_mode: Some("present".to_owned()),
+    })
+    .await?;
+    let explain = |category: ErrorCategory, code: Option<i32>, detail: Option<&str>| {
+        notifications::explain(&monitor, category.as_str(), code, detail)
+    };
+
+    assert_eq!(
+        explain(ErrorCategory::UnexpectedStatus, Some(502), None),
+        "Le serveur a répondu 502 au lieu de 200-299"
+    );
+    assert_eq!(
+        explain(ErrorCategory::Timeout, None, None),
+        "Le site n'a pas répondu en 10 secondes"
+    );
+    assert_eq!(
+        explain(ErrorCategory::Tls, None, Some(EXPIRED_CERTIFICATE)),
+        "Le certificat de sécurité a expiré"
+    );
+    assert_eq!(
+        explain(ErrorCategory::Tls, None, Some("Certificat invalide ou non approuvé")),
+        "Le certificat de sécurité est invalide ou non approuvé"
+    );
+    assert_eq!(
+        explain(ErrorCategory::DnsNxDomain, None, None),
+        "Le nom de domaine est introuvable (DNS)"
+    );
+    assert_eq!(
+        explain(ErrorCategory::ConnectionRefused, None, None),
+        "La connexion a été refusée"
+    );
+    assert_eq!(
+        explain(ErrorCategory::ContentMismatch, None, None),
+        "Le texte attendu est absent de la page"
+    );
 
     Ok(())
 }

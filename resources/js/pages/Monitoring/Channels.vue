@@ -41,6 +41,7 @@ const blank = {
     regenerate_secret: false,
     enabled: true,
     is_default: true,
+    weekly_digest: true,
 };
 
 const form = useForm({ ...blank });
@@ -68,6 +69,7 @@ function openEdit(channel: MonitorChannel) {
         type: channel.type,
         enabled: channel.enabled,
         is_default: channel.isDefault,
+        weekly_digest: channel.weeklyDigest,
     });
     form.reset();
     form.clearErrors();
@@ -162,6 +164,7 @@ const checkbox = 'size-4 accent-primary';
                                 {{ channel.enabled ? 'Actif' : 'Désactivé' }}
                             </Badge>
                             <Badge v-if="channel.isDefault" variant="outline">Par défaut</Badge>
+                            <Badge v-if="channel.weeklyDigest" variant="outline">Résumé hebdo</Badge>
                             <Badge v-if="channel.hasSigningSecret" variant="outline">Signé</Badge>
                             <Badge v-if="channel.importBatchId" variant="outline">Importé</Badge>
                         </div>
@@ -293,6 +296,10 @@ const checkbox = 'size-4 accent-primary';
                     <label class="flex items-center gap-2 text-sm">
                         <input v-model="form.is_default" type="checkbox" :class="checkbox" />
                         Appliqué par défaut aux nouveaux moniteurs
+                    </label>
+                    <label v-if="form.type === 'email'" class="flex items-center gap-2 text-sm">
+                        <input v-model="form.weekly_digest" type="checkbox" :class="checkbox" />
+                        Recevoir le résumé hebdomadaire
                     </label>
                 </div>
 

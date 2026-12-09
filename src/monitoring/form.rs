@@ -19,7 +19,7 @@ use crate::models::{
     DnsSettings, HeaderSetting, HttpSettings, Monitor, MonitorSecrets, MonitorState, MonitorType, NotificationChannel,
     parse_method,
 };
-use crate::monitoring::{domains, scheduler};
+use crate::monitoring::{domains, heartbeat, scheduler};
 
 pub const INTERVALS: [i32; 5] = [20, 30, 60, 300, 600];
 
@@ -77,6 +77,10 @@ pub struct MonitorInput {
     pub max_retries: i16,
     #[validate(required, min_value(5), max_value(600))]
     pub retry_interval_seconds: i32,
+    #[validate(min_value(50), max_value(60000))]
+    pub slow_threshold_ms: Option<i32>,
+    #[validate(min_value(1), max_value(1440))]
+    pub heartbeat_grace_minutes: Option<i32>,
 
     #[serde(default)]
     pub channel_ids: Vec<i64>,
@@ -153,6 +157,8 @@ impl MonitorInput {
             timeout_seconds: 10,
             max_retries: 2,
             retry_interval_seconds: 15,
+            slow_threshold_ms: None,
+            heartbeat_grace_minutes: None,
             channel_ids,
             domain_check_enabled: true,
             domain_thresholds: Some("30, 15, 7, 3, 1".into()),
@@ -166,6 +172,13 @@ pub async fn create(input: MonitorInput, settings: &Monitoring) -> laravel::Resu
     let now = crate::monitoring::now();
     // Échéance initiale étalée sur l'intervalle pour éviter que tous les moniteurs tombent ensemble.
     let offset = i64::from(laravel::str::uuid().as_u128() as u32 % input.interval_seconds.max(1) as u32);
+    let heartbeat = input.kind == MonitorType::Heartbeat;
+    let grace_seconds = grace_seconds(&input);
+    let next_check_at = if heartbeat {
+        heartbeat::first_check_at(input.kind, input.interval_seconds, grace_seconds, now)
+    } else {
+        now + offset.seconds()
+    };
 
     let monitor = create!(Monitor {
         site_id: input.site_id,
@@ -183,14 +196,19 @@ pub async fn create(input: MonitorInput, settings: &Monitoring) -> laravel::Resu
         secrets: Some(draft.secrets),
         interval_seconds: input.interval_seconds,
         timeout_ms: input.timeout_seconds * 1000,
-        max_retries: input.max_retries,
+        max_retries: max_retries(&input),
         retry_interval_seconds: input.retry_interval_seconds,
+        slow_threshold_ms: slow_threshold_ms(&input),
+        slow_streak: 0,
+        slow_reported: false,
+        heartbeat_token: heartbeat.then(heartbeat::new_token),
+        heartbeat_grace_seconds: grace_seconds,
         enabled: true,
         state: MonitorState::Unknown,
-        next_check_at: Some(now + offset.seconds()),
+        next_check_at: Some(next_check_at),
         failure_count: 0,
         config_version: 1,
-        domain_check_enabled: input.domain_check_enabled,
+        domain_check_enabled: input.domain_check_enabled && !heartbeat,
         domain_thresholds: Json(draft.thresholds),
     })
     .await?;
@@ -216,7 +234,15 @@ pub async fn update(monitor: &mut Monitor, input: MonitorInput, settings: &Monit
         monitor.timeout_ms,
         monitor.max_retries,
         monitor.kind,
+        monitor.heartbeat_grace_seconds,
     );
+
+    let slow_threshold_ms = slow_threshold_ms(&input);
+    let slow_threshold_changed = monitor.slow_threshold_ms != slow_threshold_ms;
+    let heartbeat_token = match &monitor.heartbeat_token {
+        None if input.kind == MonitorType::Heartbeat => Some(heartbeat::new_token()),
+        token => token.clone(),
+    };
 
     update!(monitor {
         site_id: input.site_id,
@@ -234,9 +260,12 @@ pub async fn update(monitor: &mut Monitor, input: MonitorInput, settings: &Monit
         secrets: Some(draft.secrets),
         interval_seconds: input.interval_seconds,
         timeout_ms: input.timeout_seconds * 1000,
-        max_retries: input.max_retries,
+        max_retries: max_retries(&input),
         retry_interval_seconds: input.retry_interval_seconds,
-        domain_check_enabled: input.domain_check_enabled,
+        slow_threshold_ms: slow_threshold_ms,
+        heartbeat_token: heartbeat_token,
+        heartbeat_grace_seconds: grace_seconds(&input),
+        domain_check_enabled: input.domain_check_enabled && input.kind != MonitorType::Heartbeat,
         domain_thresholds: Json(draft.thresholds),
     })
     .await?;
@@ -248,18 +277,46 @@ pub async fn update(monitor: &mut Monitor, input: MonitorInput, settings: &Monit
     monitor.channels().sync(channels).await?;
     domains::queue_first_check(monitor).await?;
 
+    if slow_threshold_changed {
+        update!(monitor {
+            slow_streak: 0,
+            slow_reported: false,
+        })
+        .await?;
+    }
+
     let after = (
         monitor.target(),
         monitor.interval_seconds,
         monitor.timeout_ms,
         monitor.max_retries,
         monitor.kind,
+        monitor.heartbeat_grace_seconds,
     );
     if before != after {
         scheduler::restart(monitor).await?;
     }
 
     Ok(())
+}
+
+fn grace_seconds(input: &MonitorInput) -> i32 {
+    input
+        .heartbeat_grace_minutes
+        .map_or(heartbeat::DEFAULT_GRACE_SECONDS, |minutes| minutes * 60)
+}
+
+/// Une absence de signal est une absence : pas de nouvelle tentative pour une tâche planifiée.
+fn max_retries(input: &MonitorInput) -> i16 {
+    if input.kind == MonitorType::Heartbeat {
+        0
+    } else {
+        input.max_retries
+    }
+}
+
+fn slow_threshold_ms(input: &MonitorInput) -> Option<i32> {
+    input.slow_threshold_ms.filter(|_| input.kind != MonitorType::Heartbeat)
 }
 
 async fn channel_ids(ids: &[i64]) -> laravel::Result<Vec<i64>> {
@@ -271,7 +328,11 @@ async fn channel_ids(ids: &[i64]) -> laravel::Result<Vec<i64>> {
 
 fn draft(input: &MonitorInput, existing: Option<&Monitor>, settings: &Monitoring) -> laravel::Result<Draft> {
     let mut errors = InvalidInput::new();
-    if !INTERVALS.contains(&input.interval_seconds) {
+    if input.kind == MonitorType::Heartbeat {
+        if !heartbeat::INTERVALS.contains(&input.interval_seconds) {
+            errors.add("interval_seconds", "Choisissez une fréquence proposée dans la liste.");
+        }
+    } else if !INTERVALS.contains(&input.interval_seconds) {
         errors.add("interval_seconds", "Choisissez 20 s, 30 s, 1 min, 5 min ou 10 min.");
     }
     let thresholds = thresholds(input.domain_thresholds.as_deref(), &mut errors);
@@ -307,6 +368,7 @@ fn draft(input: &MonitorInput, existing: Option<&Monitor>, settings: &Monitoring
         }
         MonitorType::Icmp => draft.target_host = host(input.host.as_deref(), "host", settings, &mut errors),
         MonitorType::Dns => dns(input, settings, &mut draft, &mut errors),
+        MonitorType::Heartbeat => {}
     }
 
     if errors.is_empty() {
@@ -721,6 +783,8 @@ pub fn editable(monitor: &Monitor) -> Value {
         "timeout_seconds": monitor.timeout_ms / 1000,
         "max_retries": monitor.max_retries,
         "retry_interval_seconds": monitor.retry_interval_seconds,
+        "slow_threshold_ms": monitor.slow_threshold_ms,
+        "heartbeat_grace_minutes": monitor.heartbeat_grace_seconds / 60,
         "domain_check_enabled": monitor.domain_check_enabled,
         "domain_thresholds": monitor.domain_thresholds.iter().map(i64::to_string).collect::<Vec<_>>().join(", "),
         "enabled": monitor.enabled,

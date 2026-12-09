@@ -40,10 +40,38 @@ pub enum ErrorCategory {
     ForbiddenRedirect,
     ForbiddenTarget,
     ProbeUnavailable,
+    HeartbeatMissed,
     Internal,
 }
 
 impl ErrorCategory {
+    const ALL: [Self; 19] = [
+        Self::Dns,
+        Self::DnsNxDomain,
+        Self::DnsServFail,
+        Self::DnsMismatch,
+        Self::ConnectionRefused,
+        Self::Connection,
+        Self::Timeout,
+        Self::Tls,
+        Self::UnexpectedStatus,
+        Self::ContentMismatch,
+        Self::ContentUndetermined,
+        Self::AssertionFailed,
+        Self::AssertionUndetermined,
+        Self::IcmpUnreachable,
+        Self::ForbiddenRedirect,
+        Self::ForbiddenTarget,
+        Self::ProbeUnavailable,
+        Self::HeartbeatMissed,
+        Self::Internal,
+    ];
+
+    /// Relit la valeur stockée par `as_str` (qui diffère du nom serde pour NXDOMAIN et SERVFAIL).
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|category| category.as_str() == value)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Dns => "dns",
@@ -63,6 +91,7 @@ impl ErrorCategory {
             Self::ForbiddenRedirect => "forbidden_redirect",
             Self::ForbiddenTarget => "forbidden_target",
             Self::ProbeUnavailable => "probe_unavailable",
+            Self::HeartbeatMissed => "heartbeat_missed",
             Self::Internal => "internal",
         }
     }
@@ -87,6 +116,7 @@ impl ErrorCategory {
             Self::ForbiddenRedirect => "Redirection interdite",
             Self::ForbiddenTarget => "Cible interdite",
             Self::ProbeUnavailable => "Capacité de sonde indisponible",
+            Self::HeartbeatMissed => "Signal de la tâche manquant",
             Self::Internal => "Erreur interne",
         }
     }
@@ -147,6 +177,9 @@ impl CheckResult {
         }
     }
 }
+
+/// Détail d'une erreur TLS dont la cause est un certificat périmé.
+pub const EXPIRED_CERTIFICATE: &str = "Certificat expiré";
 
 const MAX_DETAIL_CHARS: usize = 200;
 

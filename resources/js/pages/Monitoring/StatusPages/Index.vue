@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import EmptyState from '@/components/EmptyState.vue';
+import StatusPageSiteShortcuts from '@/components/StatusPageSiteShortcuts.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -10,7 +11,7 @@ import { ExternalLink, Plus } from '@lucide/vue';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{ pages: StatusPageSummary[] }>();
+defineProps<{ pages: StatusPageSummary[]; uncoveredSites: { id: number; name: string }[] }>();
 </script>
 
 <template>
@@ -21,9 +22,12 @@ defineProps<{ pages: StatusPageSummary[] }>();
                 Informez vos utilisateurs de l'état de vos services sur une page publique.
             </p>
         </div>
-        <Button v-if="pages.length" as-child>
-            <Link href="/status-pages/create"><Plus /> Créer une page</Link>
-        </Button>
+        <div v-if="pages.length" class="flex flex-wrap items-center justify-end gap-2">
+            <StatusPageSiteShortcuts :sites="uncoveredSites" />
+            <Button as-child>
+                <Link href="/status-pages/create"><Plus /> Créer une page</Link>
+            </Button>
+        </div>
     </header>
 
     <EmptyState
@@ -31,9 +35,12 @@ defineProps<{ pages: StatusPageSummary[] }>();
         title="Aucune page de statut"
         description="Créez une page publique qui présente la disponibilité de vos services."
     >
-        <Button as-child>
-            <Link href="/status-pages/create"><Plus /> Créer une page</Link>
-        </Button>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+            <StatusPageSiteShortcuts :sites="uncoveredSites" />
+            <Button as-child>
+                <Link href="/status-pages/create"><Plus /> Créer une page</Link>
+            </Button>
+        </div>
     </EmptyState>
 
     <div v-else class="overflow-x-auto rounded-xl border">

@@ -35,6 +35,8 @@ pub struct ChannelInput {
     enabled: bool,
     #[serde(default)]
     is_default: bool,
+    /// Absent pour les clients de l'API qui ne le connaissent pas : la valeur actuelle est conservée.
+    weekly_digest: Option<bool>,
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Page> {
@@ -103,6 +105,12 @@ pub async fn save(
         .unwrap_or_default();
     let (config, secret) = channel_settings(input, &previous, settings)?;
     let hint = hint(input.kind, &config);
+    let is_email = input.kind == ChannelType::Email;
+    let weekly_digest = is_email
+        && input
+            .weekly_digest
+            .or_else(|| channel.as_ref().map(|channel| channel.weekly_digest))
+            .unwrap_or(false);
 
     let channel = match channel {
         Some(mut channel) => {
@@ -113,6 +121,7 @@ pub async fn save(
                 settings: config,
                 enabled: input.enabled,
                 is_default: input.is_default,
+                weekly_digest,
             })
             .await?;
             channel
@@ -125,6 +134,7 @@ pub async fn save(
                 settings: config,
                 enabled: input.enabled,
                 is_default: input.is_default,
+                weekly_digest,
             })
             .await?
         }
@@ -335,6 +345,7 @@ pub fn channel_json(channel: &NotificationChannel) -> Value {
         "hint": channel.hint,
         "enabled": channel.enabled,
         "isDefault": channel.is_default,
+        "weeklyDigest": channel.weekly_digest,
         "hasSigningSecret": channel.settings.signing_secret.is_some(),
         "importBatchId": channel.import_batch_id,
         "createdAt": channel.created_at,
