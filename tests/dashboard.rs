@@ -1,7 +1,8 @@
 mod support;
 
-use app::models::{Monitor, MonitorIncident, MonitorState, Site, SiteMember, SiteRole, User};
+use app::models::{MaintenanceWindow, Monitor, MonitorIncident, MonitorState, Site, SiteMember, SiteRole, User};
 use app::services::clickhouse::Clickhouse;
+use laravel::db::{self, Json};
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
@@ -790,4 +791,47 @@ async fn an_unreachable_clickhouse_renders_the_page_with_an_unavailable_state(ap
     }
 
     Ok(())
+}
+
+#[laravel::test]
+async fn an_outage_during_a_planned_maintenance_does_not_flag_the_site(app: Application) -> laravel::Result<()> {
+    let _clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    let mut monitor = Monitor::factory().create().await?;
+    update!(monitor {
+        site_id: Some(site.id),
+        state: MonitorState::Down
+    })
+    .await?;
+    let window = create!(MaintenanceWindow {
+        title: "Migration",
+        kind: "once",
+        timezone: "UTC",
+        starts_at: Some(civil("2026-03-10T11:00:00")),
+        ends_at: Some(civil("2026-03-10T13:00:00")),
+        weekdays: Json(Vec::<i8>::new()),
+        active: true,
+    })
+    .await?;
+    let (window_id, monitor_id) = (window.id, monitor.id);
+    db::query!(
+        "INSERT INTO monitor_maintenance_targets (maintenance_window_id, monitor_id) VALUES ({window_id}, {monitor_id})"
+    )
+    .insert()
+    .await?;
+
+    app.get(format!("/sites/{}/overview?period=7d", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .has_count("downMonitors", 0)
+        .equals("sites.0.monitoring", "up");
+
+    Ok(())
+}
+
+fn civil(value: &str) -> laravel::time::civil::DateTime {
+    value.parse().expect("valid civil datetime")
 }

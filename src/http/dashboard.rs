@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::models::{Monitor, MonitorIncident, MonitorState, Site};
+use crate::monitoring::maintenance;
 
 const MAX_CUSTOM_DAYS: i64 = 366;
 
@@ -294,20 +295,31 @@ pub async fn monitoring_health(site_ids: Vec<i64>) -> laravel::Result<HashMap<i6
     let mut health = HashMap::new();
     for monitor in monitors {
         if let Some(site_id) = monitor.site_id {
-            *health.entry(site_id).or_insert(false) |= monitor.state == MonitorState::Down;
+            *health.entry(site_id).or_insert(false) |= is_down(&monitor).await?;
         }
     }
 
     Ok(health)
 }
 
+/// Une panne pendant une maintenance prévue n'est pas signalée : elle est attendue.
+async fn is_down(monitor: &Monitor) -> laravel::Result<bool> {
+    Ok(monitor.state == MonitorState::Down && !maintenance::is_active(monitor.id, crate::monitoring::now()).await?)
+}
+
 /// Moniteurs du site actuellement en panne, avec le début de l'incident ouvert.
 pub async fn down_monitors(site: &Site) -> laravel::Result<Value> {
-    let monitors = Monitor::query()
+    let down = Monitor::query()
         .filter(Monitor::site_id.eq(site.id) & Monitor::enabled.eq(true) & Monitor::state.eq(MonitorState::Down))
         .order_by(Monitor::name)
         .get()
         .await?;
+    let mut monitors = Vec::new();
+    for monitor in down {
+        if is_down(&monitor).await? {
+            monitors.push(monitor);
+        }
+    }
     let open = MonitorIncident::query()
         .filter(
             MonitorIncident::monitor_id.is_in(monitors.iter().map(|monitor| monitor.id).collect::<Vec<_>>())
