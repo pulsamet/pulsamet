@@ -1,6 +1,6 @@
 mod support;
 
-use app::models::{Installation, Site, SiteDomain, SiteMember, SiteRole, User};
+use app::models::{Installation, Monitor, Site, SiteDomain, SiteMember, SiteRole, User};
 use laravel::model::{create, joined};
 use laravel::queue;
 use laravel::testing::prelude::*;
@@ -45,6 +45,70 @@ async fn administrators_can_create_a_site(app: Application) -> laravel::Result<(
         site.allowed_hosts().await?,
         ["blog.example.com", "*.example.org", "www.example.com"]
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn creating_a_site_can_monitor_its_availability(app: Application) -> laravel::Result<()> {
+    Installation::factory().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let _queue = queue::fake();
+
+    app.post("/sites")
+        .acting_as(&admin)
+        .form(site_form().into_iter().chain([("monitor", "true")]).collect::<Vec<_>>())
+        .await
+        .assert_redirect();
+
+    let site = Site::first_where(Site::name.eq("Mon blog"))
+        .await?
+        .expect("site created");
+    let monitor = Monitor::first_where(Monitor::site_id.eq(site.id))
+        .await?
+        .expect("monitor created");
+    assert_eq!(monitor.name, "Mon blog");
+    assert_eq!(monitor.url.as_deref(), Some("https://blog.example.com/"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_site_without_the_option_has_no_monitor(app: Application) -> laravel::Result<()> {
+    Installation::factory().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let _queue = queue::fake();
+
+    app.post("/sites")
+        .acting_as(&admin)
+        .form(site_form())
+        .await
+        .assert_redirect();
+
+    assert_eq!(Monitor::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_site_is_created_even_when_its_monitor_is_refused(app: Application) -> laravel::Result<()> {
+    Installation::factory().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let _queue = queue::fake();
+
+    app.post("/sites")
+        .acting_as(&admin)
+        .form([
+            ("name", "Interne"),
+            ("domain", "127.0.0.1"),
+            ("timezone", "UTC"),
+            ("monitor", "true"),
+        ])
+        .await
+        .assert_redirect();
+
+    assert_eq!(Site::query().count().await?, 1);
+    assert_eq!(Monitor::query().count().await?, 0);
 
     Ok(())
 }

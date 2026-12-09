@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use laravel::auth::Authenticated;
+use laravel::config::Section;
 use laravel::db::{self, Json};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -8,8 +9,11 @@ use laravel::prelude::*;
 use laravel::validation::{Field, Message, RuleError, ValidationRule};
 use serde_json::json;
 
+use crate::config::monitoring::Monitoring;
+use crate::http::handlers::monitors::default_channels;
 use crate::jobs::DeleteSiteEvents;
-use crate::models::{Site, SitePolicy, User};
+use crate::models::{MonitorPolicy, Site, SitePolicy, User};
+use crate::monitoring::form::{self, MonitorInput};
 
 pub mod acquisition;
 pub mod audience;
@@ -46,6 +50,8 @@ pub struct SiteInput {
         "Le nom d'événement « :line » est trop long (255 caractères maximum)."
     ))]
     engagement_events: Option<String>,
+    #[serde(default)]
+    monitor: bool,
 }
 
 impl SiteInput {
@@ -96,6 +102,7 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
+    settings: Section<Monitoring>,
     Valid(input): Valid<SiteInput>,
 ) -> laravel::Result<Redirect> {
     user.authorize(SitePolicy::create, ()).await?;
@@ -120,10 +127,34 @@ pub async fn store(
     })
     .await?;
 
-    Ok(redirect!(edit, &site).with(
-        "status",
-        "Le site a été créé. Installez le script ci-dessous pour commencer la collecte.",
-    ))
+    let status = match input.monitor {
+        true => match create_availability_monitor(&user, &site, &settings).await {
+            Ok(()) => {
+                "Le site a été créé, avec une surveillance de sa disponibilité. Installez le script ci-dessous pour commencer la collecte."
+            }
+            Err(_) => {
+                "Le site a été créé, mais sa disponibilité n'a pas pu être surveillée. Vous pouvez ajouter un moniteur depuis Monitoring. Installez le script ci-dessous pour commencer la collecte."
+            }
+        },
+        false => "Le site a été créé. Installez le script ci-dessous pour commencer la collecte.",
+    };
+
+    Ok(redirect!(edit, &site).with("status", status))
+}
+
+/// Le site existe déjà : un échec ici (cible refusée, droits) ne doit pas l'annuler.
+async fn create_availability_monitor(user: &User, site: &Site, settings: &Monitoring) -> laravel::Result<()> {
+    user.authorize(MonitorPolicy::create, Some(site.clone())).await?;
+
+    let input = MonitorInput::http_defaults(
+        site.name.clone(),
+        site.id,
+        format!("https://{}/", site.domain),
+        default_channels().await?,
+    );
+    form::create(input, settings).await?;
+
+    Ok(())
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>, site: Site) -> laravel::Result<Redirect> {

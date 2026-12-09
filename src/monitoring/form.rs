@@ -120,6 +120,46 @@ struct Draft {
     thresholds: Vec<i64>,
 }
 
+impl MonitorInput {
+    /// Moniteur HTTP avec les réglages par défaut d'un nouveau moniteur.
+    pub fn http_defaults(name: String, site_id: i64, url: String, channel_ids: Vec<i64>) -> Self {
+        Self {
+            name,
+            site_id: Some(site_id),
+            kind: MonitorType::Http,
+            url: Some(url),
+            method: Some("GET".into()),
+            headers: Vec::new(),
+            body: None,
+            auth_mode: Some("none".into()),
+            auth_username: None,
+            auth_password: None,
+            auth_token: None,
+            auth_header: None,
+            auth_value: None,
+            expected_status: Some("200-299".into()),
+            content_match_mode: None,
+            content_match_text: None,
+            assertions: Vec::new(),
+            max_redirects: Some(5),
+            accept_side_effects: false,
+            host: None,
+            port: None,
+            dns_name: None,
+            dns_record_type: None,
+            dns_expected: None,
+            dns_resolver: None,
+            interval_seconds: 60,
+            timeout_seconds: 10,
+            max_retries: 2,
+            retry_interval_seconds: 15,
+            channel_ids,
+            domain_check_enabled: true,
+            domain_thresholds: Some("30, 15, 7, 3, 1".into()),
+        }
+    }
+}
+
 pub async fn create(input: MonitorInput, settings: &Monitoring) -> laravel::Result<Monitor> {
     let draft = draft(&input, None, settings)?;
     let channels = channel_ids(&input.channel_ids).await?;
