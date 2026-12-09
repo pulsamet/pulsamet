@@ -326,7 +326,21 @@ async fn the_api_needs_a_personal_token_and_hides_secrets(app: Application) -> l
         .token(&token)
         .await
         .assert_ok()
-        .assert_json_path("data.status.displayState", "paused");
+        .assert_json_path("data.status.displayState", "paused")
+        .assert_json_path("data.status.pausedUntil", Value::Null);
+    let paused = app
+        .post(format!("/api/v1/monitors/{id}/pause"))
+        .token(&token)
+        .json(json!({ "minutes": 30 }))
+        .await
+        .assert_ok()
+        .json();
+    assert!(paused["data"]["status"]["pausedUntil"].is_string());
+    app.post(format!("/api/v1/monitors/{id}/pause"))
+        .token(&token)
+        .json(json!({ "minutes": 0 }))
+        .await
+        .assert_status(422);
     app.post(format!("/api/v1/monitors/{id}/test"))
         .token(&token)
         .await

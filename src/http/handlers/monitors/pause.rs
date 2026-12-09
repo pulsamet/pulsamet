@@ -9,7 +9,7 @@ use crate::monitoring::{self, scheduler};
 #[validate(authorize(MonitorPolicy::update, route("monitor")))]
 pub struct PauseInput {
     #[validate(min_value(1), max_value(10080))]
-    minutes: Option<i64>,
+    pub minutes: Option<i64>,
 }
 
 pub async fn store(mut monitor: Monitor, Valid(input): Valid<PauseInput>) -> laravel::Result<Redirect> {
