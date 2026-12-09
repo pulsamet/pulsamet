@@ -192,7 +192,7 @@ export interface MonitorFormValues {
 }
 
 export interface MonitorFormOptions {
-    sites: { id: number; name: string }[];
+    sites: { id: number; name: string; domain: string }[];
     allowSiteless: boolean;
     channels: { id: number; name: string; type: string; enabled: boolean }[];
     intervals: number[];

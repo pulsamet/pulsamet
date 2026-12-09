@@ -382,7 +382,7 @@ async fn manageable_sites(user: &User) -> laravel::Result<Vec<Value>> {
         .await?
         .into_iter()
         .filter(|(_, can_manage)| user.is_admin || *can_manage)
-        .map(|(site, _)| json!({ "id": site.id, "name": site.name }))
+        .map(|(site, _)| json!({ "id": site.id, "name": site.name, "domain": site.domain }))
         .collect())
 }
 
