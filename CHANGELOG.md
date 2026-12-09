@@ -2,6 +2,31 @@
 
 Les changements notables de chaque version de Pulsamet.
 
+## 0.2.1 - 2026-12-09
+
+### Nouveautés
+
+- Monitoring : nouveau type « Tâche planifiée » (heartbeat). Votre cron ou script appelle son adresse à chaque exécution ; sans signal dans la période prévue, augmentée d'un délai de grâce, le moniteur passe en panne.
+- Alerte de lenteur : au-delà d'un seuil de temps de réponse sur trois contrôles d'affilée, le moniteur est signalé lent et une alerte part.
+- Résumé hebdomadaire chaque lundi matin, à activer sur un canal d'alerte de type e-mail.
+- Pause pour une durée choisie, dans l'interface comme dans l'API (`minutes`) : le moniteur reprend tout seul.
+- La cause d'une panne est expliquée en clair (code HTTP, erreur DNS, délai dépassé...) dans la fiche, les alertes et l'API.
+- Statistiques du site : bandeau et zones grisées sur le graphique pendant les pannes, point rouge dans le sélecteur de site quand un moniteur du site est en panne.
+- Liste des moniteurs : bande de disponibilité des 30 derniers jours, actualisation automatique toutes les 30 secondes.
+- La fiche d'un moniteur s'actualise toute seule et résume les échéances du certificat et du nom de domaine.
+- Proposition de créer un moniteur à la création d'un site, et raccourci pour créer la page de statut d'un site.
+- Création d'un moniteur simplifiée ; un nouveau canal d'alerte est proposé par défaut pour les prochains moniteurs.
+- Documentation : page dédiée à l'API Monitoring, blocs de code colorés.
+
+### Corrections
+
+- Les erreurs DNS « domaine inexistant » et « serveur en échec » n'avaient pas de libellé.
+- Le formulaire de moniteur affichait une case « Moniteur actif » sans effet.
+
+### Mise à jour
+
+- Les nouvelles migrations s'appliquent au démarrage. Le résumé hebdomadaire part par e-mail : il demande un envoi d'e-mails configuré.
+
 ## 0.2.0 - 2026-12-08
 
 ### Nouveautés
