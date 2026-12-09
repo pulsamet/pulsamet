@@ -2,7 +2,6 @@
 import CodeBlock from '@/components/CodeBlock.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import MonitorStateBadge from '@/components/MonitorStateBadge.vue';
-import StatCard from '@/components/StatCard.vue';
 import SettingsSection from '@/components/SettingsSection.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -14,7 +13,7 @@ import { formatNumber } from '@/lib/format';
 import { formatAvailability, formatInstant, formatLatency, stateMeta, typeLabels } from '@/lib/monitoring';
 import type { DisplayState, MonitorSummary } from '@/types/monitoring';
 import { Form, Link, router, usePoll } from '@inertiajs/vue3';
-import { Pause, Play, Plus, TriangleAlert } from '@lucide/vue';
+import { ChevronDown, Pause, Play, Plus, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 
 defineOptions({ layout: AppLayout });
@@ -38,7 +37,42 @@ const search = ref('');
 const stateFilter = ref<DisplayState | ''>('');
 const siteFilter = ref('');
 
+function plural(count: number, word: string): string {
+    return `${formatNumber(count)} ${word}${count > 1 ? 's' : ''}`;
+}
+
 const count = (state: DisplayState) => props.monitors.filter((monitor) => monitor.displayState === state).length;
+const watched = computed(() => props.monitors.length - count('paused'));
+
+const overview = computed(() => {
+    const down = count('down');
+
+    if (down > 0) {
+        return { tone: 'text-destructive', dot: 'bg-destructive', title: `${plural(down, 'moniteur')} en panne` };
+    }
+    if (watched.value === 0) {
+        return { tone: 'text-muted-foreground', dot: 'bg-muted-foreground', title: 'Tous les moniteurs sont en pause' };
+    }
+    if (count('up') + count('maintenance') === watched.value) {
+        return { tone: 'text-success', dot: 'bg-success', title: 'Tout fonctionne' };
+    }
+
+    return { tone: 'text-foreground', dot: 'bg-chart-3', title: 'Vérifications en cours' };
+});
+
+const overviewDetail = computed(() => {
+    const paused = count('paused');
+    const parts = [`${plural(watched.value, 'moniteur')} ${watched.value > 1 ? 'surveillés' : 'surveillé'}`];
+
+    if (paused > 0) {
+        parts.push(`${formatNumber(paused)} en pause`);
+    }
+    if (props.openIncidents > 0) {
+        parts.push(`${plural(props.openIncidents, 'incident')} en cours`);
+    }
+
+    return parts.join(', ');
+});
 
 const filtered = computed(() => {
     const term = search.value.trim().toLowerCase();
@@ -54,50 +88,119 @@ const filtered = computed(() => {
 const siteManageable = (monitor: MonitorSummary) =>
     props.isAdmin || props.sites.some((site) => site.id === monitor.siteId && site.canManage);
 
-function toggle(monitor: MonitorSummary) {
-    const url = `/monitors/${monitor.id}/pause`;
+const pauseMenu = ref<{ id: MonitorSummary['id']; top: string; right: string } | null>(null);
 
-    if (monitor.enabled) {
-        router.post(url, {}, { preserveScroll: true });
-    } else {
-        router.delete(url, { preserveScroll: true });
+// Le tableau rogne ce qui dépasse de son cadre : le menu se place donc par rapport à la fenêtre.
+function togglePauseMenu(monitor: MonitorSummary, event: MouseEvent) {
+    if (pauseMenu.value?.id === monitor.id) {
+        pauseMenu.value = null;
+        return;
     }
+
+    const button = (event.currentTarget as HTMLElement).getBoundingClientRect();
+
+    pauseMenu.value = {
+        id: monitor.id,
+        top: `${button.bottom + 4}px`,
+        right: `${window.innerWidth - button.right}px`,
+    };
 }
+const pauseDurations = [
+    { label: '30 minutes', minutes: 30 },
+    { label: '1 heure', minutes: 60 },
+    { label: '4 heures', minutes: 240 },
+    { label: '24 heures', minutes: 1440 },
+    { label: "Jusqu'à la reprise manuelle", minutes: null },
+];
+
+function pause(monitor: MonitorSummary, minutes: number | null) {
+    pauseMenu.value = null;
+    router.post(`/monitors/${monitor.id}/pause`, { minutes }, { preserveScroll: true });
+}
+
+function resume(monitor: MonitorSummary) {
+    router.delete(`/monitors/${monitor.id}/pause`, { preserveScroll: true });
+}
+
+const apiOpen = ref(props.newApiToken !== null);
+
+const firstSteps = [
+    {
+        title: 'Ajoutez une adresse à surveiller',
+        description: "Collez l'adresse de votre site : le reste est déjà réglé.",
+        href: '/monitors/create',
+        action: 'Créer un moniteur',
+    },
+    {
+        title: 'Choisissez où recevoir les alertes',
+        description: 'E-mail, Discord, Telegram, Slack ou webhook.',
+        href: '/monitor-channels',
+        action: 'Ajouter un canal',
+    },
+    {
+        title: 'Envoyez une alerte de test',
+        description: 'Le bouton Tester de chaque canal vérifie que le message arrive bien.',
+        href: '/monitor-channels',
+        action: 'Tester un canal',
+    },
+];
 </script>
 
 <template>
-    <header class="flex items-center justify-between gap-4">
+    <header class="flex flex-wrap items-center justify-between gap-4">
         <div>
             <h1 class="text-xl font-semibold tracking-tight">Monitoring</h1>
             <p class="text-sm text-muted-foreground">Surveillez la disponibilité de vos sites et services.</p>
         </div>
-        <Button v-if="canCreate && monitors.length" as-child>
-            <Link href="/monitors/create"><Plus /> Créer un moniteur</Link>
-        </Button>
+        <div class="flex flex-wrap items-center gap-2">
+            <Button v-if="isAdmin" as-child variant="ghost">
+                <Link href="/monitor-imports">Importer depuis Uptime Kuma</Link>
+            </Button>
+            <Button v-if="canCreate && monitors.length" as-child>
+                <Link href="/monitors/create"><Plus /> Créer un moniteur</Link>
+            </Button>
+        </div>
     </header>
 
     <EmptyState
-        v-if="!monitors.length"
+        v-if="!monitors.length && !canCreate"
         title="Aucun moniteur pour le moment"
-        :description="
-            canCreate
-                ? 'Créez votre premier moniteur pour surveiller la disponibilité d\'un site ou d\'un service.'
-                : 'Aucun moniteur n\'est accessible pour l\'instant.'
-        "
-    >
-        <Button v-if="canCreate" as-child>
-            <Link href="/monitors/create"><Plus /> Créer un moniteur</Link>
-        </Button>
-    </EmptyState>
+        description="Aucun moniteur n'est accessible pour l'instant."
+    />
+
+    <section v-else-if="!monitors.length" class="rounded-xl border" aria-label="Premiers pas">
+        <div class="border-b px-5 py-4">
+            <h2 class="font-medium">Soyez prévenu quand votre site tombe</h2>
+            <p class="text-sm text-muted-foreground">Trois étapes, quelques minutes.</p>
+        </div>
+        <ol class="divide-y">
+            <li
+                v-for="(step, index) in firstSteps"
+                :key="step.title"
+                class="flex flex-wrap items-center gap-4 px-5 py-4"
+            >
+                <span
+                    class="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium tabular-nums"
+                >
+                    {{ index + 1 }}
+                </span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-sm font-medium">{{ step.title }}</p>
+                    <p class="text-sm text-muted-foreground">{{ step.description }}</p>
+                </div>
+                <Button v-if="index === 0 || isAdmin" as-child :variant="index === 0 ? 'default' : 'outline'" size="sm">
+                    <Link :href="step.href">{{ step.action }}</Link>
+                </Button>
+            </li>
+        </ol>
+    </section>
 
     <template v-else>
-        <section class="overflow-hidden rounded-xl border bg-card" aria-label="Synthèse">
-            <div class="grid grid-cols-2 gap-px bg-border lg:grid-cols-5">
-                <StatCard label="Moniteurs actifs" :value="formatNumber(monitors.filter((m) => m.enabled).length)" />
-                <StatCard label="Opérationnels" :value="formatNumber(count('up'))" />
-                <StatCard label="En panne" :value="formatNumber(count('down'))" />
-                <StatCard label="Inconnus" :value="formatNumber(count('unknown'))" />
-                <StatCard label="Incidents ouverts" :value="formatNumber(openIncidents)" />
+        <section class="flex items-center gap-3" aria-label="Synthèse">
+            <span class="size-2.5 shrink-0 rounded-full" :class="overview.dot" aria-hidden="true" />
+            <div>
+                <p class="text-lg font-semibold tracking-tight" :class="overview.tone">{{ overview.title }}</p>
+                <p class="text-sm text-muted-foreground">{{ overviewDetail }}</p>
             </div>
         </section>
 
@@ -130,68 +233,101 @@ function toggle(monitor: MonitorSummary) {
 
         <EmptyState v-if="!filtered.length" title="Aucun moniteur ne correspond à ces filtres" />
 
-        <div v-else class="overflow-x-auto rounded-xl border">
+        <div v-else class="rounded-xl border">
             <Table>
                 <TableHeader>
                     <TableRow>
-                        <TableHead class="pl-4">Nom</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Cible</TableHead>
-                        <TableHead>État</TableHead>
-                        <TableHead class="text-right">24 h</TableHead>
-                        <TableHead class="text-right">30 j</TableHead>
+                        <TableHead class="pl-4">État</TableHead>
+                        <TableHead>Moniteur</TableHead>
+                        <TableHead class="text-right">Disponibilité (30 j)</TableHead>
                         <TableHead class="text-right">Temps de réponse</TableHead>
                         <TableHead>Dernière vérification</TableHead>
-                        <TableHead>Prochaine vérification</TableHead>
                         <TableHead class="pr-4"><span class="sr-only">Actions</span></TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
                     <TableRow v-for="monitor in filtered" :key="monitor.id">
-                        <TableCell class="pl-4 font-medium">
-                            <Link :href="`/monitors/${monitor.id}`" class="hover:underline">{{ monitor.name }}</Link>
+                        <TableCell class="pl-4">
+                            <MonitorStateBadge :state="monitor.displayState" />
+                            <p v-if="monitor.pausedUntil" class="text-xs text-muted-foreground">
+                                jusqu'au {{ formatInstant(monitor.pausedUntil) }}
+                            </p>
                         </TableCell>
-                        <TableCell>{{ typeLabels[monitor.type] }}</TableCell>
-                        <TableCell class="max-w-56 truncate font-mono text-xs text-muted-foreground">
-                            {{ monitor.target }}
-                        </TableCell>
-                        <TableCell><MonitorStateBadge :state="monitor.displayState" /></TableCell>
-                        <TableCell
-                            :class="[
-                                'text-right tabular-nums',
-                                monitor.availability24h === null && 'text-xs text-muted-foreground',
-                            ]"
-                        >
-                            {{ formatAvailability(monitor.availability24h) }}
+                        <TableCell :class="monitor.enabled ? undefined : 'opacity-60'">
+                            <Link :href="`/monitors/${monitor.id}`" class="font-medium hover:underline">
+                                {{ monitor.name }}
+                            </Link>
+                            <p class="max-w-72 truncate font-mono text-xs text-muted-foreground">
+                                {{ typeLabels[monitor.type] }} {{ monitor.target }}
+                            </p>
                         </TableCell>
                         <TableCell
                             :class="[
                                 'text-right tabular-nums',
-                                monitor.availability30d === null && 'text-xs text-muted-foreground',
+                                (monitor.availability30d === null || !monitor.enabled) && 'text-muted-foreground',
+                                monitor.availability30d === null && 'text-xs',
                             ]"
                         >
                             {{ formatAvailability(monitor.availability30d) }}
                         </TableCell>
-                        <TableCell class="text-right tabular-nums">{{
-                            formatLatency(monitor.lastLatencyMs)
-                        }}</TableCell>
+                        <TableCell
+                            class="text-right tabular-nums"
+                            :class="monitor.enabled ? undefined : 'text-muted-foreground'"
+                        >
+                            {{ formatLatency(monitor.lastLatencyMs) }}
+                        </TableCell>
                         <TableCell class="text-xs text-muted-foreground">
                             {{ formatInstant(monitor.lastCheckAt) }}
                         </TableCell>
-                        <TableCell class="text-xs text-muted-foreground">
-                            {{ monitor.enabled ? formatInstant(monitor.nextCheckAt) : '-' }}
-                        </TableCell>
                         <TableCell class="pr-4 text-right">
-                            <Button
-                                v-if="siteManageable(monitor)"
-                                variant="ghost"
-                                size="icon-sm"
-                                :aria-label="monitor.enabled ? 'Mettre en pause' : 'Reprendre'"
-                                @click="toggle(monitor)"
-                            >
-                                <Pause v-if="monitor.enabled" />
-                                <Play v-else />
-                            </Button>
+                            <template v-if="siteManageable(monitor)">
+                                <Button
+                                    v-if="monitor.enabled"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Mettre en pause"
+                                    aria-haspopup="menu"
+                                    :aria-expanded="pauseMenu?.id === monitor.id"
+                                    @click="togglePauseMenu(monitor, $event)"
+                                >
+                                    <Pause />
+                                </Button>
+                                <Button
+                                    v-else
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Reprendre"
+                                    @click="resume(monitor)"
+                                >
+                                    <Play />
+                                </Button>
+                                <template v-if="pauseMenu?.id === monitor.id">
+                                    <button
+                                        type="button"
+                                        class="fixed inset-0 z-10 cursor-default"
+                                        aria-label="Fermer le menu"
+                                        @click="pauseMenu = null"
+                                    />
+                                    <div
+                                        class="fixed z-20 w-56 rounded-lg border bg-popover p-1 text-left text-popover-foreground shadow-md"
+                                        :style="{ top: pauseMenu.top, right: pauseMenu.right }"
+                                        role="menu"
+                                        aria-label="Durée de la pause"
+                                    >
+                                        <p class="px-2 py-1.5 text-xs text-muted-foreground">Mettre en pause pendant</p>
+                                        <button
+                                            v-for="duration in pauseDurations"
+                                            :key="duration.label"
+                                            type="button"
+                                            role="menuitem"
+                                            class="block w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                                            @click="pause(monitor, duration.minutes)"
+                                        >
+                                            {{ duration.label }}
+                                        </button>
+                                    </div>
+                                </template>
+                            </template>
                         </TableCell>
                     </TableRow>
                 </TableBody>
@@ -199,11 +335,24 @@ function toggle(monitor: MonitorSummary) {
         </div>
     </template>
 
+    <button
+        v-if="isAdmin"
+        type="button"
+        class="mt-4 flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        :aria-expanded="apiOpen"
+        aria-controls="monitoring-api"
+        @click="apiOpen = !apiOpen"
+    >
+        <ChevronDown class="size-4 transition-transform" :class="apiOpen ? undefined : '-rotate-90'" />
+        Accès API
+    </button>
+
     <SettingsSection
         v-if="isAdmin"
+        v-show="apiOpen"
+        id="monitoring-api"
         title="Accès API"
         description="Lisez vos moniteurs depuis un script ou un outil externe."
-        class="mt-4"
     >
         <div class="space-y-4">
             <Alert v-if="newApiToken" class="border-chart-3/40">

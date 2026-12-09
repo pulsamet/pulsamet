@@ -76,20 +76,19 @@ const isAdministrationSection = (href: string) => {
 const isAdministration = computed(() => administration.some((section) => isAdministrationSection(section.href)));
 
 const monitoringSections = [
-    { label: 'Moniteurs', href: '/monitors', adminOnly: false },
-    { label: 'Canaux', href: '/monitor-channels', adminOnly: true },
-    { label: 'Maintenances', href: '/maintenance-windows', adminOnly: true },
-    { label: 'Pages de statut', href: '/status-pages', adminOnly: true },
-    { label: 'Import Kuma', href: '/monitor-imports', adminOnly: true },
+    { label: 'Moniteurs', paths: ['/monitors', '/monitor-imports'], adminOnly: false },
+    { label: 'Canaux', paths: ['/monitor-channels'], adminOnly: true },
+    { label: 'Maintenances', paths: ['/maintenance-windows'], adminOnly: true },
+    { label: 'Pages de statut', paths: ['/status-pages'], adminOnly: true },
 ];
 
-const isMonitoringSection = (href: string) => {
+const isMonitoringSection = (paths: string[]) => {
     const path = page.url.split('?')[0];
 
-    return path === href || path.startsWith(`${href}/`);
+    return paths.some((href) => path === href || path.startsWith(`${href}/`));
 };
 
-const isMonitoring = computed(() => monitoringSections.some((section) => isMonitoringSection(section.href)));
+const isMonitoring = computed(() => monitoringSections.some((section) => isMonitoringSection(section.paths)));
 
 const visibleMonitoringSections = computed(() =>
     monitoringSections.filter((section) => !section.adminOnly || user.value?.isAdmin),
@@ -273,9 +272,9 @@ function switchSite(id: number) {
                     >
                         <Link
                             v-for="section in visibleMonitoringSections"
-                            :key="section.href"
-                            :href="section.href"
-                            :aria-current="isMonitoringSection(section.href) ? 'page' : undefined"
+                            :key="section.label"
+                            :href="section.paths[0]"
+                            :aria-current="isMonitoringSection(section.paths) ? 'page' : undefined"
                             class="border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
                         >
                             {{ section.label }}
