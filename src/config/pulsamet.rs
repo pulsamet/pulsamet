@@ -24,6 +24,10 @@ pub struct Pulsamet {
     #[env("CLICKHOUSE_DATABASE", default = "pulsamet")]
     pub clickhouse_database: String,
 
+    /// Interroge GitHub une fois par jour pour annoncer les nouvelles versions aux administrateurs.
+    #[env("PULSAMET_UPDATE_CHECK", default = true)]
+    pub update_check: bool,
+
     /// Dossier des sauvegardes, `storage/app/backups` par défaut.
     #[env("PULSAMET_BACKUP_PATH")]
     pub backup_path: Option<String>,

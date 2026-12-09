@@ -1,37 +1,25 @@
 <script setup lang="ts">
+import ReleaseNotes from '@/components/ReleaseNotes.vue';
 import { Badge } from '@/components/ui/badge';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDate } from '@/lib/format';
+import { Link } from '@inertiajs/vue3';
 
 defineOptions({ layout: AppLayout });
+
+type Section = { title: string; items: string[] };
 
 type Release = {
     version: string;
     date: string | null;
-    sections: { title: string; items: string[] }[];
+    sections: Section[];
 };
 
 defineProps<{
     current: string;
+    update: (Release & { url: string }) | null;
     releases: Release[];
 }>();
-
-type Segment = { text: string; style: 'plain' | 'strong' | 'code' };
-
-const segments = (item: string): Segment[] =>
-    item
-        .split(/(\*\*[^*]+\*\*|`[^`]+`)/)
-        .filter((part) => part !== '')
-        .map((part) => {
-            if (part.startsWith('**') && part.endsWith('**')) {
-                return { text: part.slice(2, -2), style: 'strong' };
-            }
-            if (part.startsWith('`') && part.endsWith('`')) {
-                return { text: part.slice(1, -1), style: 'code' };
-            }
-
-            return { text: part, style: 'plain' };
-        });
 </script>
 
 <template>
@@ -41,6 +29,51 @@ const segments = (item: string): Segment[] =>
             Ce qui a changé à chaque version de Pulsamet. Cette instance tourne en version {{ current }}.
         </p>
     </header>
+
+    <section v-if="update" class="rounded-xl border border-primary/40 bg-primary/5 px-5 py-4" aria-labelledby="update">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="update" class="text-base font-semibold tabular-nums">Version {{ update.version }} disponible</h2>
+            <time v-if="update.date" :datetime="update.date" class="text-sm text-muted-foreground">
+                {{ formatDate(update.date) }}
+            </time>
+            <a
+                :href="update.url"
+                target="_blank"
+                rel="noopener"
+                class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+            >
+                Voir sur GitHub
+            </a>
+        </div>
+
+        <ReleaseNotes v-if="update.sections.length" :sections="update.sections" class="mt-3" />
+
+        <div class="mt-4 space-y-2 border-t border-primary/20 pt-4 text-sm">
+            <h3 class="font-medium">Installer cette version</h3>
+            <ol class="list-decimal space-y-1 pl-5 marker:text-muted-foreground">
+                <li>
+                    Faites une sauvegarde depuis la page
+                    <Link href="/backups" class="underline underline-offset-4">Sauvegardes</Link>.
+                </li>
+                <li>
+                    Dans le fichier <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">.env</code> du serveur,
+                    mettez
+                    <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs"
+                        >PULSAMET_VERSION={{ update.version }}</code
+                    >.
+                </li>
+                <li>
+                    Dans le dossier de l'installation, lancez
+                    <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">docker compose pull</code> puis
+                    <code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">docker compose up -d</code>.
+                </li>
+            </ol>
+            <p class="text-muted-foreground">
+                Le détail est dans la
+                <Link href="/docs/operations#mises-a-jour" class="underline underline-offset-4">documentation</Link>.
+            </p>
+        </div>
+    </section>
 
     <p
         v-if="!releases.length"
@@ -65,23 +98,6 @@ const segments = (item: string): Segment[] =>
             <Badge v-if="release.version === current" variant="secondary">Version installée</Badge>
         </div>
 
-        <div class="mt-3 space-y-4">
-            <div v-for="section in release.sections" :key="section.title">
-                <h3 class="text-sm font-medium text-muted-foreground">{{ section.title }}</h3>
-                <ul class="mt-1.5 list-disc space-y-1 pl-5 text-sm marker:text-muted-foreground">
-                    <li v-for="(item, index) in section.items" :key="index">
-                        <template v-for="(segment, part) in segments(item)" :key="part">
-                            <strong v-if="segment.style === 'strong'" class="font-semibold">{{ segment.text }}</strong>
-                            <code
-                                v-else-if="segment.style === 'code'"
-                                class="rounded bg-muted px-1 py-0.5 font-mono text-xs"
-                                >{{ segment.text }}</code
-                            >
-                            <template v-else>{{ segment.text }}</template>
-                        </template>
-                    </li>
-                </ul>
-            </div>
-        </div>
+        <ReleaseNotes :sections="release.sections" class="mt-3" />
     </section>
 </template>

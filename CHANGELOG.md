@@ -16,6 +16,7 @@ Les changements notables de chaque version de Pulsamet.
 - La fiche d'un moniteur s'actualise toute seule et résume les échéances du certificat et du nom de domaine.
 - Proposition de créer un moniteur à la création d'un site, et raccourci pour créer la page de statut d'un site.
 - Création d'un moniteur simplifiée ; un nouveau canal d'alerte est proposé par défaut pour les prochains moniteurs.
+- Les administrateurs sont prévenus quand une nouvelle version est publiée : pastille « Mise à jour » et notes de version dans la page Nouveautés. La vérification quotidienne auprès de GitHub se coupe avec `PULSAMET_UPDATE_CHECK=false`.
 - Documentation : page dédiée à l'API Monitoring, blocs de code colorés.
 
 ### Corrections

@@ -133,6 +133,14 @@ function switchSite(id: number) {
                 <div class="flex items-center gap-2 px-1">
                     <Link href="/sites" aria-label="Tous les sites"><AppLogo /></Link>
                     <span class="mt-1 text-xs text-muted-foreground tabular-nums">v{{ page.props.version }}</span>
+                    <Link
+                        v-if="page.props.availableVersion"
+                        href="/changelog"
+                        :title="`Version ${page.props.availableVersion} disponible`"
+                        class="mt-1 ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary transition-colors hover:bg-primary/15"
+                    >
+                        Mise à jour
+                    </Link>
                 </div>
 
                 <SiteSwitcher v-if="sites.length" :sites="sites" :current="currentSite" @select="switchSite" />

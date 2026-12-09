@@ -16,6 +16,7 @@ export interface SiteSummary {
 export interface SharedProps {
     name: string;
     version: string;
+    availableVersion: string | null;
     auth: { user: AuthUser | null };
     sites: SiteSummary[];
     status: string | null;

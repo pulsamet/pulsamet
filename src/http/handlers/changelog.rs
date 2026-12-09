@@ -3,6 +3,7 @@ use laravel::inertia::{self, Page, props};
 use serde::Serialize;
 
 use crate::models::User;
+use crate::updates;
 
 const CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
 
@@ -11,13 +12,29 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         return Err(laravel::abort(403));
     }
 
+    let update = updates::available().await?.map(|release| AvailableUpdate {
+        sections: sections(&release.notes),
+        version: release.version,
+        date: release.published_at.map(|at| at.chars().take(10).collect()),
+        url: release.url,
+    });
+
     Ok(inertia::render(
         "Changelog",
         props! {
             current => env!("CARGO_PKG_VERSION"),
+            update => update,
             releases => releases(CHANGELOG),
         },
     ))
+}
+
+#[derive(Serialize)]
+struct AvailableUpdate {
+    version: String,
+    date: Option<String>,
+    url: String,
+    sections: Vec<Section>,
 }
 
 #[derive(Serialize)]
@@ -67,4 +84,12 @@ fn releases(changelog: &str) -> Vec<Release> {
     }
 
     releases
+}
+
+/// Les notes d'une release GitHub reprennent la rubrique de sa version dans le `CHANGELOG.md`.
+fn sections(notes: &str) -> Vec<Section> {
+    releases(&format!("## notes\n{notes}"))
+        .pop()
+        .map(|release| release.sections)
+        .unwrap_or_default()
 }

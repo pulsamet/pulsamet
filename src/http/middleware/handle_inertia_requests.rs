@@ -5,6 +5,7 @@ use serde_json::json;
 use crate::http::dashboard;
 use crate::models::User;
 use crate::services::geoip::GeoIp;
+use crate::updates;
 
 pub struct HandleInertiaRequests;
 
@@ -28,9 +29,15 @@ impl inertia::Middleware for HandleInertiaRequests {
             })
             .collect();
 
+        let available_version = match &user {
+            Some(user) if user.is_admin => updates::available().await?.map(|release| release.version),
+            _ => None,
+        };
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
             version => env!("CARGO_PKG_VERSION"),
+            availableVersion => available_version,
             auth => json!({
                 "user": user.as_ref().map(|user| json!({ "id": user.id, "name": user.name, "email": user.email, "isAdmin": user.is_admin })),
             }),

@@ -11,6 +11,7 @@ use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
 use crate::monitoring;
 use crate::services::clickhouse::Clickhouse;
+use crate::updates;
 use crate::usage;
 
 #[schedule::tasks]
@@ -55,6 +56,12 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .call(purge_expired_events)
         .name("events-purge")
+        .daily()
+        .on_one_runner();
+
+    schedule
+        .call(updates::check)
+        .name("updates-check")
         .daily()
         .on_one_runner();
 }
