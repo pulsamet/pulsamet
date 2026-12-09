@@ -9,6 +9,7 @@ Les changements notables de chaque version de Pulsamet.
 - Alertes Discord : chaque alerte arrive dans un encart coloré avec la cause, la cible, la durée et les heures affichées dans le fuseau de chaque lecteur.
 - Le résumé hebdomadaire peut aussi être envoyé sur un canal Discord.
 - Nouveaux canaux d'alerte : ntfy, Gotify, Microsoft Teams et Pushover. Une panne y part en priorité haute.
+- Création d'un moniteur : choisir un site remplit l'adresse à surveiller avec celle du site, tant qu'aucune adresse n'a été saisie.
 - Pause de tout un site : dans la liste des moniteurs filtrée sur un site, le bouton « Tout le site » met en pause ou reprend tous ses moniteurs, et mène à la planification d'une maintenance pour le site. Disponible aussi dans l'API.
 
 ### Corrections

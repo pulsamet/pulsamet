@@ -107,6 +107,7 @@ function changeType(type: MonitorType) {
     }
 
     tab.value = type === 'http' ? 'request' : 'retries';
+    fillTargetFromSite();
 }
 
 const targetHost = computed(() => {
@@ -131,6 +132,31 @@ const siteChosen = ref(monitorId !== undefined);
 function chooseSite(value: string) {
     siteChosen.value = true;
     form.site_id = toNumber(value);
+    fillTargetFromSite();
+}
+
+const filledTarget = ref<string | null>(null);
+
+// Une cible vide, ou celle posée ici pour un autre site, est remplaçable : jamais une saisie.
+function replaceable(value: string | null | undefined) {
+    const target = (value ?? '').trim();
+
+    return /^(https?:\/\/)?$/.test(target) || target === filledTarget.value;
+}
+
+function fillTargetFromSite() {
+    const domain = props.options.sites.find((site) => site.id === form.site_id)?.domain;
+
+    if (domain === undefined) {
+        return;
+    }
+    if (form.type === 'http' && replaceable(form.url)) {
+        form.url = filledTarget.value = `https://${domain}/`;
+    } else if (form.type === 'dns' && replaceable(form.dns_name)) {
+        form.dns_name = filledTarget.value = domain;
+    } else if ((form.type === 'tcp' || form.type === 'icmp') && replaceable(form.host)) {
+        form.host = filledTarget.value = domain;
+    }
 }
 
 watch(suggestedName, (host) => {
