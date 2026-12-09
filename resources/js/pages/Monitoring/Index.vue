@@ -351,7 +351,6 @@ const firstSteps = [
     </template>
 
     <button
-        v-if="isAdmin"
         type="button"
         class="mt-4 flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         :aria-expanded="apiOpen"
@@ -363,7 +362,6 @@ const firstSteps = [
     </button>
 
     <SettingsSection
-        v-if="isAdmin"
         v-show="apiOpen"
         id="monitoring-api"
         title="Accès API"
