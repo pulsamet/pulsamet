@@ -8,7 +8,10 @@ use pulsamet_monitoring::{CheckResult, ErrorCategory};
 use crate::models::{Monitor, MonitorTlsState};
 use crate::monitoring::notifications;
 
-pub const THRESHOLDS: [i64; 4] = [30, 14, 7, 1];
+/// Sous les 30 jours, un certificat de 90 jours est encore en cours de renouvellement automatique :
+/// alerter plus tôt signalerait chaque renouvellement normal.
+const EXPIRING_DAYS: i64 = 21;
+pub const THRESHOLDS: [i64; 4] = [EXPIRING_DAYS, 14, 7, 1];
 const DAY_SECONDS: i64 = 86_400;
 
 pub async fn record(monitor: &Monitor, result: &CheckResult, now: Timestamp) -> laravel::Result<()> {
@@ -51,7 +54,7 @@ pub async fn record(monitor: &Monitor, result: &CheckResult, now: Timestamp) -> 
 fn state_for(days_left: i64) -> &'static str {
     match days_left {
         ..0 => "expired",
-        0..=30 => "expiring",
+        0..=EXPIRING_DAYS => "expiring",
         _ => "valid",
     }
 }

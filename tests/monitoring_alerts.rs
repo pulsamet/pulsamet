@@ -215,7 +215,7 @@ async fn a_certificate_alert_is_sent_once_per_threshold_until_the_next_one_is_cr
 
     let alerts = outbox("certificate.expiring").await?;
     assert_eq!(alerts.len(), 1);
-    assert_eq!(alerts[0].payload["certificate"]["threshold"], 30);
+    assert_eq!(alerts[0].payload["certificate"]["threshold"], 21);
     assert_eq!(tls_state(&monitor).await?.state, "expiring");
 
     certificates::record(&monitor, &certificate(20), now() + 360.hours()).await?;
@@ -227,7 +227,20 @@ async fn a_certificate_alert_is_sent_once_per_threshold_until_the_next_one_is_cr
             .iter()
             .any(|alert| alert.payload["certificate"]["threshold"] == 7)
     );
-    assert_eq!(tls_state(&monitor).await?.notified_thresholds.to_vec(), vec![30, 14, 7]);
+    assert_eq!(tls_state(&monitor).await?.notified_thresholds.to_vec(), vec![21, 14, 7]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_certificate_about_to_be_renewed_automatically_raises_no_alert(_app: Application) -> laravel::Result<()> {
+    let monitor = monitor().await?;
+    webhook_channel(&monitor).await?;
+
+    certificates::record(&monitor, &certificate(30), now()).await?;
+
+    assert!(outbox("certificate.expiring").await?.is_empty());
+    assert_eq!(tls_state(&monitor).await?.state, "valid");
 
     Ok(())
 }

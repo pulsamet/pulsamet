@@ -15,6 +15,7 @@ Les changements notables de chaque version de Pulsamet.
 
 - Une panne pendant une maintenance prévue ne marque plus le site en rouge dans le sélecteur ni dans le bandeau des statistiques.
 - La section « Accès API » du Monitoring est visible de tous les utilisateurs, plus seulement des administrateurs.
+- La première alerte d'expiration de certificat part à 21 jours au lieu de 30 : un certificat renouvelé automatiquement ne déclenche plus de fausse alerte juste avant son renouvellement.
 
 ## 0.2.1 - 2026-12-09
 
