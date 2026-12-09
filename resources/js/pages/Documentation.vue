@@ -148,6 +148,48 @@ const followInternalLink = (event: MouseEvent) => {
     font-family: var(--font-mono);
 }
 
+.documentation {
+    --hl-comment: var(--muted-foreground);
+    --hl-string: oklch(0.5 0.13 150);
+    --hl-keyword: oklch(0.5 0.19 300);
+    --hl-constant: oklch(0.55 0.15 55);
+    --hl-variable: oklch(0.5 0.15 255);
+    --hl-function: oklch(0.5 0.1 200);
+}
+
+:global(.dark) .documentation {
+    --hl-string: oklch(0.8 0.13 150);
+    --hl-keyword: oklch(0.78 0.13 300);
+    --hl-constant: oklch(0.8 0.12 65);
+    --hl-variable: oklch(0.78 0.11 250);
+    --hl-function: oklch(0.8 0.1 200);
+}
+
+.documentation :deep(.hl-comment) {
+    color: var(--hl-comment);
+    font-style: italic;
+}
+
+.documentation :deep(:is(.hl-string, .hl-heredoc)) {
+    color: var(--hl-string);
+}
+
+.documentation :deep(:is(.hl-keyword, .hl-storage)) {
+    color: var(--hl-keyword);
+}
+
+.documentation :deep(:is(.hl-constant, .hl-support.hl-type)) {
+    color: var(--hl-constant);
+}
+
+.documentation :deep(:is(.hl-variable, .hl-entity.hl-other.hl-attribute-name)) {
+    color: var(--hl-variable);
+}
+
+.documentation :deep(:is(.hl-entity.hl-name, .hl-support.hl-function)) {
+    color: var(--hl-function);
+}
+
 .documentation :deep(table) {
     display: block;
     overflow-x: auto;

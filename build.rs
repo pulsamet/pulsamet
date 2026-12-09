@@ -3,7 +3,10 @@ use std::fmt::Write;
 use std::path::Path;
 use std::{env, fs};
 
-use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
+use syntect::html::{ClassStyle, ClassedHTMLGenerator};
+use syntect::parsing::{SyntaxReference, SyntaxSet};
+use syntect::util::LinesWithEndings;
 
 fn main() {
     println!("cargo::rerun-if-changed=database/migrations");
@@ -23,6 +26,7 @@ fn generate_documentation(root: &Path) -> String {
         return "pub static SECTIONS: &[Section] = &[];\n".to_owned();
     };
 
+    let syntaxes = SyntaxSet::load_defaults_newlines();
     let mut code = String::from("pub static SECTIONS: &[Section] = &[\n");
     let mut open = false;
 
@@ -36,7 +40,7 @@ fn generate_documentation(root: &Path) -> String {
         } else if let Some((label, file)) = line.strip_prefix("- [").and_then(|rest| rest.split_once("](")) {
             let file = file.trim_end_matches(')');
             let markdown = fs::read_to_string(root.join(file)).unwrap_or_else(|_| panic!("{file} introuvable"));
-            let page = render(&markdown);
+            let page = render(&markdown, &syntaxes);
             let headings: String = page
                 .headings
                 .iter()
@@ -69,7 +73,7 @@ struct Rendered {
 
 /// Le titre de niveau 1 est retiré du HTML pour être affiché par la page, les titres reçoivent les
 /// mêmes ancres que sur GitHub et les liens `page.md#ancre` pointent vers `/docs/page#ancre`.
-fn render(markdown: &str) -> Rendered {
+fn render(markdown: &str, syntaxes: &SyntaxSet) -> Rendered {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
     let mut events = Parser::new_ext(markdown, options).peekable();
     let mut output: Vec<Event> = Vec::new();
@@ -109,6 +113,17 @@ fn render(markdown: &str) -> Rendered {
                 output.extend(inner);
                 output.push(Event::End(TagEnd::Heading(level)));
             }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(language))) if !language.is_empty() => {
+                let mut source = String::new();
+                for event in events.by_ref() {
+                    match event {
+                        Event::End(TagEnd::CodeBlock) => break,
+                        Event::Text(text) => source.push_str(&text),
+                        _ => {}
+                    }
+                }
+                output.push(Event::Html(CowStr::from(code_block(&language, &source, syntaxes))));
+            }
             event => output.push(link(event)),
         }
     }
@@ -117,6 +132,49 @@ fn render(markdown: &str) -> Rendered {
     html::push_html(&mut html, output.into_iter());
 
     Rendered { title, html, headings }
+}
+
+/// Les couleurs viennent de classes `hl-*` stylées par la page, pour suivre le thème clair ou sombre.
+fn code_block(language: &str, source: &str, syntaxes: &SyntaxSet) -> String {
+    let body = match syntax(language, source, syntaxes) {
+        Some(syntax) => {
+            let mut generator = ClassedHTMLGenerator::new_with_class_style(
+                syntax,
+                syntaxes,
+                ClassStyle::SpacedPrefixed { prefix: "hl-" },
+            );
+            for line in LinesWithEndings::from(source) {
+                generator
+                    .parse_html_for_line_which_includes_newline(line)
+                    .unwrap_or_else(|error| panic!("coloration de {language} impossible : {error}"));
+            }
+            generator.finalize()
+        }
+        None => escape(source),
+    };
+
+    format!(
+        "<pre><code class=\"language-{}\">{body}</code></pre>\n",
+        escape(language)
+    )
+}
+
+/// Un extrait PHP sans `<?php` serait lu comme du HTML : il est coloré directement comme du code PHP.
+fn syntax<'a>(language: &str, source: &str, syntaxes: &'a SyntaxSet) -> Option<&'a SyntaxReference> {
+    match language {
+        "php" if !source.trim_start().starts_with("<?php") => {
+            syntaxes.find_syntax_by_scope(syntect::parsing::Scope::new("source.php").ok()?)
+        }
+        "json" => syntaxes.find_syntax_by_extension("json"),
+        _ => syntaxes.find_syntax_by_token(language),
+    }
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn link(event: Event) -> Event {
