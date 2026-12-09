@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { formatLatency } from '@/lib/monitoring';
 import type { LatencyPoint } from '@/types/monitoring';
 
-const props = defineProps<{ points: LatencyPoint[]; timezone: string }>();
+const props = defineProps<{ points: LatencyPoint[]; timezone?: string }>();
 
 const width = 800;
 const height = 240;

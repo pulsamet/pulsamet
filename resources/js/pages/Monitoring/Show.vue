@@ -74,7 +74,9 @@ function selectRange(key: string) {
     );
 }
 
-const at = (value: string | number | null) => formatInstant(value, props.timezone);
+usePoll(30_000);
+
+const at = (value: string | number | null) => formatInstant(value);
 
 function togglePause() {
     const url = `/monitors/${props.monitor.id}/pause`;
@@ -190,9 +192,23 @@ const domainPoll = usePoll(5000, { only: ['domain'] }, { autoStart: false });
 watch(domainPending, (pending) => (pending ? domainPoll.start() : domainPoll.stop()), { immediate: true });
 
 const expiry = (value: string | null) =>
-    value === null
-        ? 'Inconnue'
-        : new Date(value).toLocaleDateString('fr-FR', { dateStyle: 'long', timeZone: props.timezone });
+    value === null ? 'Inconnue' : new Date(value).toLocaleDateString('fr-FR', { dateStyle: 'long' });
+
+function remaining(value: string | null): string {
+    if (value === null) {
+        return '';
+    }
+
+    const days = Math.floor((new Date(value).getTime() - Date.now()) / 86_400_000);
+
+    if (days < 0) {
+        return 'expiré';
+    }
+
+    return days === 0 ? "expire aujourd'hui" : `expire dans ${days} jour${days > 1 ? 's' : ''}`;
+}
+
+const expiryOpen = ref(false);
 
 const kindLabels = { periodic: 'Périodique', retry: 'Nouvelle tentative', manual: 'Manuel' } as const;
 
@@ -474,49 +490,84 @@ const detailsOpen = ref(false);
         </div>
     </section>
 
-    <section class="grid gap-4 md:grid-cols-2" aria-label="Domaine et certificat">
-        <div class="space-y-2 rounded-xl border p-4">
-            <h2 class="text-sm font-semibold">Certificat SSL</h2>
-            <template v-if="certificate">
-                <p :class="['text-sm font-medium', certificateStates[certificate.state].class]">
+    <section v-if="certificate || domain" class="space-y-3" aria-label="Domaine et certificat">
+        <div class="flex flex-wrap items-center gap-x-8 gap-y-1 rounded-xl border px-4 py-3 text-sm">
+            <p v-if="certificate">
+                <span class="text-muted-foreground">Certificat SSL :</span>
+                <span :class="['font-medium', certificateStates[certificate.state].class]">
                     {{ certificateStates[certificate.state].label }}
-                </p>
-                <p class="text-sm text-muted-foreground">Expiration : {{ expiry(certificate.expiresAt) }}</p>
-                <p class="text-xs text-muted-foreground">Vérifié le {{ at(certificate.checkedAt) }}</p>
-            </template>
-            <p v-else class="text-sm text-muted-foreground">Aucune information sur le certificat.</p>
+                </span>
+                <span v-if="certificate.expiresAt" class="text-muted-foreground">
+                    , {{ remaining(certificate.expiresAt) }}
+                </span>
+            </p>
+            <p v-if="domain">
+                <span class="text-muted-foreground">Nom de domaine :</span>
+                <template v-if="domainPending"> vérification en cours</template>
+                <template v-else>
+                    <span :class="['font-medium', (domainStates[domain.state] ?? domainStates.unknown)?.class]">
+                        {{ domainStates[domain.state]?.label ?? domain.state }}
+                    </span>
+                    <span v-if="domain.expiresAt" class="text-muted-foreground">
+                        , {{ remaining(domain.expiresAt) }}
+                    </span>
+                </template>
+            </p>
+            <button
+                type="button"
+                class="ml-auto flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
+                :aria-expanded="expiryOpen"
+                aria-controls="monitor-expiry-details"
+                @click="expiryOpen = !expiryOpen"
+            >
+                <ChevronDown class="size-4 transition-transform" :class="expiryOpen ? undefined : '-rotate-90'" />
+                Détails
+            </button>
         </div>
-        <div class="space-y-2 rounded-xl border p-4">
-            <h2 class="text-sm font-semibold">Nom de domaine</h2>
-            <template v-if="domain && domainPending">
-                <p class="text-sm">{{ domain.domain }}</p>
-                <p class="text-sm text-muted-foreground">
-                    Première vérification auprès du registre en cours, le résultat s'affiche dans un instant.
-                </p>
-            </template>
-            <template v-else-if="domain">
-                <p class="text-sm">{{ domain.domain }}</p>
-                <p :class="['text-sm font-medium', (domainStates[domain.state] ?? domainStates.unknown)?.class]">
-                    {{ domainStates[domain.state]?.label ?? domain.state }}
-                </p>
-                <p class="text-sm text-muted-foreground">Expiration : {{ expiry(domain.expiresAt) }}</p>
-                <p v-if="domain.source" class="text-xs text-muted-foreground">Source : {{ domain.source }}</p>
-                <p class="text-xs text-muted-foreground">
-                    Vérifié le {{ at(domain.checkedAt) }}
-                    <template v-if="domain.lastReliableAt"
-                        >· dernière donnée fiable le {{ at(domain.lastReliableAt) }}</template
-                    >
-                </p>
-                <p v-if="domain.error" class="text-xs text-destructive">{{ domain.error }}</p>
-            </template>
-            <p v-else class="text-sm text-muted-foreground">La surveillance du domaine n'est pas activée.</p>
+        <div v-show="expiryOpen" id="monitor-expiry-details" class="grid gap-4 md:grid-cols-2">
+            <div class="space-y-2 rounded-xl border p-4">
+                <h2 class="text-sm font-semibold">Certificat SSL</h2>
+                <template v-if="certificate">
+                    <p :class="['text-sm font-medium', certificateStates[certificate.state].class]">
+                        {{ certificateStates[certificate.state].label }}
+                    </p>
+                    <p class="text-sm text-muted-foreground">Expiration : {{ expiry(certificate.expiresAt) }}</p>
+                    <p class="text-xs text-muted-foreground">Vérifié le {{ at(certificate.checkedAt) }}</p>
+                </template>
+                <p v-else class="text-sm text-muted-foreground">Aucune information sur le certificat.</p>
+            </div>
+            <div class="space-y-2 rounded-xl border p-4">
+                <h2 class="text-sm font-semibold">Nom de domaine</h2>
+                <template v-if="domain && domainPending">
+                    <p class="text-sm">{{ domain.domain }}</p>
+                    <p class="text-sm text-muted-foreground">
+                        Première vérification auprès du registre en cours, le résultat s'affiche dans un instant.
+                    </p>
+                </template>
+                <template v-else-if="domain">
+                    <p class="text-sm">{{ domain.domain }}</p>
+                    <p :class="['text-sm font-medium', (domainStates[domain.state] ?? domainStates.unknown)?.class]">
+                        {{ domainStates[domain.state]?.label ?? domain.state }}
+                    </p>
+                    <p class="text-sm text-muted-foreground">Expiration : {{ expiry(domain.expiresAt) }}</p>
+                    <p v-if="domain.source" class="text-xs text-muted-foreground">Source : {{ domain.source }}</p>
+                    <p class="text-xs text-muted-foreground">
+                        Vérifié le {{ at(domain.checkedAt) }}
+                        <template v-if="domain.lastReliableAt"
+                            >· dernière donnée fiable le {{ at(domain.lastReliableAt) }}</template
+                        >
+                    </p>
+                    <p v-if="domain.error" class="text-xs text-destructive">{{ domain.error }}</p>
+                </template>
+                <p v-else class="text-sm text-muted-foreground">La surveillance du domaine n'est pas activée.</p>
+            </div>
         </div>
     </section>
 
     <section class="space-y-3" aria-label="Temps de réponse">
         <h2 class="text-sm font-semibold">Temps de réponse</h2>
         <div class="rounded-xl border px-3 pt-5 pb-3 sm:px-5">
-            <MonitorLatencyChart v-if="latency.length > 1" :points="latency" :timezone="timezone" />
+            <MonitorLatencyChart v-if="latency.length > 1" :points="latency" />
             <p v-else class="py-8 text-center text-sm text-muted-foreground">Pas assez de mesures sur la période.</p>
         </div>
     </section>
