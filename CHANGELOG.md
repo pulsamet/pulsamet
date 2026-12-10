@@ -2,6 +2,16 @@
 
 Les changements notables de chaque version de Pulsamet.
 
+## 0.3.0 - 2026-12-10
+
+### Nouveautés
+
+- Intégration Cloudflare : un site peut se connecter à sa zone avec un token en lecture seule. Pulsamet importe toutes les 5 minutes les requêtes, les données servies, le cache, les codes HTTP, les pays et les événements de sécurité, uniquement pour les domaines du site, sous-domaines compris.
+- Page « Cloudflare » dans le menu d'un site connecté : indicateurs, trafic dans le temps, statut de cache, codes HTTP avec le détail des erreurs 52x, pays et sécurité par action.
+- Page d'impact d'un incident : un bloc montre ce que Cloudflare a vu pendant la panne (requêtes, erreurs 5xx et 52x, blocages), comparé aux quatre semaines précédentes.
+- Alerte « connexion Cloudflare à refaire » sur les canaux des moniteurs du site quand le token cesse de fonctionner.
+- Documentation : page « Cloudflare » (création du token, sous-domaines, statistiques importées, confidentialité).
+
 ## 0.2.2 - 2026-12-09
 
 ### Nouveautés
