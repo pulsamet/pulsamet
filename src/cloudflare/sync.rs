@@ -11,7 +11,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use pulsamet_cloudflare::{
-    Alias, Capabilities, Dataset, Failure, HostScope, MetricRow, SecurityMode, Window, floor_to, http_request,
+    Alias, Capabilities, Dataset, Failure, HostScope, MetricRow, SecurityMode, Window, ceil_to, floor_to, http_request,
     insert_metrics, parse_http, parse_security, security_request,
 };
 
@@ -642,10 +642,6 @@ fn backfill_window(state: &DatasetState, plan: Plan, now: i64, horizon_days: i64
     })
 }
 
-fn ceil_to(seconds: i64, step: i64) -> i64 {
-    floor_to(seconds + step - 1, step)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -723,7 +719,7 @@ mod tests {
 
         let window = backfill_window(&state, short, NOW, 30).unwrap();
 
-        assert!(window.start >= NOW - 2 * 86_400 + 3600 - 3600);
+        assert!(window.start >= NOW - 2 * 86_400 + 3600);
     }
 
     #[test]

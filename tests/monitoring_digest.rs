@@ -7,18 +7,14 @@ use laravel::http::client;
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use laravel::time::{Timestamp, ToSpan};
+use laravel::time::ToSpan;
 use pulsamet_analytics::{EventRow, insert_events};
 use pulsamet_cloudflare::{MetricRow, insert_metrics};
-use support::TestClickhouse;
+use support::{TestClickhouse, at, cloudflare_row};
 use time::OffsetDateTime;
 
 const DISCORD_URL: &str = "https://discord.com/api/webhooks/1234/discord-webhook-secret";
 const NOW: &str = "2026-12-10T12:00:00Z";
-
-fn at(value: &str) -> Timestamp {
-    value.parse().unwrap()
-}
 
 async fn channel(kind: ChannelType, weekly_digest: bool, recipient: &str) -> laravel::Result<NotificationChannel> {
     create!(NotificationChannel {
@@ -84,14 +80,9 @@ async fn visit(clickhouse: &TestClickhouse, site: &Site, visitor: u64, path: &st
 }
 
 fn metric(metric: &'static str, dimension: &str, value: u64) -> MetricRow {
-    MetricRow {
-        bucket: at("2026-12-08T10:00:00Z").as_second(),
-        dataset: if metric == "action" { "security" } else { "http" },
-        metric,
-        dimension: dimension.to_owned(),
-        value,
-        estimated: false,
-    }
+    let dataset = if metric == "action" { "security" } else { "http" };
+
+    cloudflare_row("2026-12-08T10:00:00Z", dataset, metric, dimension, value)
 }
 
 #[laravel::test]

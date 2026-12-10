@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use pulsamet_cloudflare::{OriginLatency, origin_latency};
+use pulsamet_cloudflare::{OriginLatency, floor_to, origin_latency};
 use serde::Serialize;
 
 use crate::cloudflare::connection::find;
@@ -43,7 +43,7 @@ fn aggregate(slots: &[OriginLatency], step_seconds: i64) -> Vec<Point> {
     let mut groups: BTreeMap<i64, (u128, u128, u64)> = BTreeMap::new();
 
     for slot in slots.iter().filter(|slot| slot.requests > 0) {
-        let group = groups.entry(slot.at.div_euclid(step) * step).or_default();
+        let group = groups.entry(floor_to(slot.at, step)).or_default();
         group.0 += u128::from(slot.p50) * u128::from(slot.requests);
         group.1 += u128::from(slot.p95) * u128::from(slot.requests);
         group.2 += slot.requests;

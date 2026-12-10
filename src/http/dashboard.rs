@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::models::{Monitor, MonitorIncident, MonitorState, Site};
-use crate::monitoring::maintenance;
+use crate::monitoring::{maintenance, to_time_date};
 
 const MAX_CUSTOM_DAYS: i64 = 366;
 
@@ -203,14 +203,6 @@ fn resolve_period(query: &DashboardQuery, today: Date) -> (Period, Date, Date) {
     (period, from, to)
 }
 
-pub fn to_time_date(date: Date) -> laravel::Result<time::Date> {
-    let month = time::Month::try_from(date.month().cast_unsigned())
-        .map_err(|error| laravel::Error::msg(format!("Invalid month: {error}")))?;
-
-    time::Date::from_calendar_date(i32::from(date.year()), month, date.day().cast_unsigned())
-        .map_err(|error| laravel::Error::msg(format!("Date out of range: {error}")))
-}
-
 pub fn site_props(site: &Site) -> Value {
     json!({
         "id": site.id,
@@ -291,11 +283,12 @@ pub async fn monitoring_health(site_ids: Vec<i64>) -> laravel::Result<HashMap<i6
         .filter(Monitor::site_id.is_in(site_ids) & Monitor::enabled.eq(true) & Monitor::state.ne(MonitorState::Paused))
         .get()
         .await?;
+    let down = unexpected_down(&monitors).await?;
 
     let mut health = HashMap::new();
-    for monitor in monitors {
+    for monitor in &monitors {
         if let Some(site_id) = monitor.site_id {
-            *health.entry(site_id).or_insert(false) |= is_down(&monitor).await?;
+            *health.entry(site_id).or_insert(false) |= down.iter().any(|known| known.id == monitor.id);
         }
     }
 
@@ -303,23 +296,33 @@ pub async fn monitoring_health(site_ids: Vec<i64>) -> laravel::Result<HashMap<i6
 }
 
 /// Une panne pendant une maintenance prévue n'est pas signalée : elle est attendue.
-async fn is_down(monitor: &Monitor) -> laravel::Result<bool> {
-    Ok(monitor.state == MonitorState::Down && !maintenance::is_active(monitor.id, crate::monitoring::now()).await?)
+async fn unexpected_down<'a>(monitors: impl IntoIterator<Item = &'a Monitor>) -> laravel::Result<Vec<&'a Monitor>> {
+    let down: Vec<&Monitor> = monitors
+        .into_iter()
+        .filter(|monitor| monitor.state == MonitorState::Down)
+        .collect();
+    let ids: Vec<_> = down.iter().map(|monitor| monitor.id).collect();
+    let targets = maintenance::windows_for_monitors(&ids).await?;
+    let now = crate::monitoring::now();
+
+    Ok(down
+        .into_iter()
+        .filter(|monitor| !targets.is_active(monitor.id, now))
+        .collect())
 }
 
-/// Moniteurs du site actuellement en panne, avec le début de l'incident ouvert.
-pub async fn down_monitors(site: &Site) -> laravel::Result<Value> {
-    let down = Monitor::query()
-        .filter(Monitor::site_id.eq(site.id) & Monitor::enabled.eq(true) & Monitor::state.eq(MonitorState::Down))
+/// Moniteurs du site, par nom.
+pub async fn site_monitors(site: &Site) -> laravel::Result<Vec<Monitor>> {
+    Monitor::query()
+        .filter(Monitor::site_id.eq(site.id))
         .order_by(Monitor::name)
         .get()
-        .await?;
-    let mut monitors = Vec::new();
-    for monitor in down {
-        if is_down(&monitor).await? {
-            monitors.push(monitor);
-        }
-    }
+        .await
+}
+
+/// Moniteurs en panne parmi ceux du site, avec le début de l'incident ouvert. L'ordre de la liste est conservé.
+pub async fn down_monitors(site_monitors: &[Monitor]) -> laravel::Result<Value> {
+    let monitors = unexpected_down(site_monitors.iter().filter(|monitor| monitor.enabled)).await?;
     let open = MonitorIncident::query()
         .filter(
             MonitorIncident::monitor_id.is_in(monitors.iter().map(|monitor| monitor.id).collect::<Vec<_>>())
@@ -357,9 +360,8 @@ fn local_time(site: &Site, timestamp: Timestamp) -> laravel::Result<String> {
 }
 
 /// Heures locales du site sans décalage : elles se comparent directement aux créneaux de la courbe.
-pub async fn outages(site: &Site, from: Date, to: Date) -> laravel::Result<Value> {
+pub async fn outages(site: &Site, monitors: &[Monitor], from: Date, to: Date) -> laravel::Result<Value> {
     let (start, end) = local_range(site, from, to)?;
-    let monitors = Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await?;
     let incidents = MonitorIncident::query()
         .filter(
             MonitorIncident::monitor_id.is_in(monitors.iter().map(|monitor| monitor.id).collect::<Vec<_>>())
@@ -389,24 +391,19 @@ pub async fn outages(site: &Site, from: Date, to: Date) -> laravel::Result<Value
 }
 
 /// Occurrences des fenêtres de maintenance qui ciblent un moniteur du site, en heures locales du site.
-pub async fn maintenance_windows(site: &Site, from: Date, to: Date) -> laravel::Result<Value> {
+pub async fn maintenance_windows(site: &Site, monitors: &[Monitor], from: Date, to: Date) -> laravel::Result<Value> {
     let (start, end) = local_range(site, from, to)?;
-    let monitors = Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await?;
+    let ids: Vec<_> = monitors.iter().map(|monitor| monitor.id).collect();
+    let targets = maintenance::windows_for_monitors(&ids).await?;
 
-    let mut seen = Vec::new();
-    let mut found = Vec::new();
-    for monitor in &monitors {
-        for window in maintenance::windows_for(monitor.id).await? {
-            if seen.contains(&window.id) {
-                continue;
-            }
-            seen.push(window.id);
-
-            for interval in maintenance::intervals(&window, start, end) {
-                found.push((interval.start, interval.end, window.title.clone()));
-            }
-        }
-    }
+    let mut found: Vec<_> = targets
+        .windows()
+        .flat_map(|window| {
+            maintenance::intervals(window, start, end)
+                .into_iter()
+                .map(|interval| (interval.start, interval.end, window.title.clone()))
+        })
+        .collect();
     found.sort();
 
     found

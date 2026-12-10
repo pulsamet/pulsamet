@@ -13,12 +13,13 @@ use pulsamet_monitoring::stats::{self, Interval};
 use pulsamet_monitoring::store;
 
 use crate::cloudflare::stats as cloudflare;
-use crate::http::dashboard::to_time_date;
 use crate::mail::{DigestSection, MonitoringDigest};
 use crate::models::{
     ChannelType, Monitor, MonitorDomainState, MonitorIncident, MonitorTlsState, NotificationChannel, Site,
 };
+use crate::monitoring::format::{group_digits, plural};
 use crate::monitoring::notifications::{self, observed_duration};
+use crate::monitoring::to_time_date;
 use crate::monitoring::{discord, from_millis, impact, millis, now, to_offset};
 use crate::services::clickhouse::Clickhouse;
 
@@ -64,10 +65,7 @@ pub async fn send(clickhouse: &Clickhouse) -> laravel::Result<()> {
         return Ok(());
     }
 
-    let report = Report::load(clickhouse, &monitors).await?;
-    let url = format!("{}/monitors", laravel::config().app.url.trim_end_matches('/'));
-    let everything: Vec<&Monitor> = monitors.iter().collect();
-    let digest = report.digest(&everything, url).await?;
+    let digest = Digest::build(clickhouse, &monitors).await?;
     for channel in channels {
         match channel.kind {
             ChannelType::Email => {
@@ -117,7 +115,6 @@ pub struct SiteReport {
     pub cloudflare: Option<CloudflareWeek>,
 }
 
-#[derive(Clone)]
 pub struct Week {
     pub name: String,
     pub availability: Option<f64>,
@@ -126,7 +123,6 @@ pub struct Week {
     pub downtime_ms: i64,
 }
 
-#[derive(Clone)]
 pub struct Visits {
     pub current: u64,
     pub previous: u64,
@@ -134,7 +130,6 @@ pub struct Visits {
     pub source: Option<(String, u64)>,
 }
 
-#[derive(Clone)]
 pub struct CloudflareWeek {
     pub requests: Option<u64>,
     pub visits: Option<u64>,
@@ -143,14 +138,85 @@ pub struct CloudflareWeek {
     pub server_errors: Option<u64>,
 }
 
-#[derive(Clone, Default)]
-struct SiteData {
-    visits: Option<Visits>,
-    lost_visits: Option<u64>,
-    cloudflare: Option<CloudflareWeek>,
-}
-
 impl Digest {
+    async fn build(clickhouse: &Clickhouse, monitors: &[Monitor]) -> laravel::Result<Self> {
+        let to = now();
+        let from = to - (PERIOD_DAYS * 24).hours();
+        let window = Interval::new(millis(from), millis(to));
+        let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
+        let counts = store::counts_by_monitor(clickhouse.client(), &ids, to_offset(from), to_offset(to)).await?;
+        let latencies =
+            store::average_latency_by_monitor(clickhouse.client(), &ids, to_offset(from), to_offset(to)).await?;
+        let week_incidents = week_incidents(&ids, window).await?;
+        let totals = incident_totals(&week_incidents);
+
+        let site_ids: Vec<i64> = monitors.iter().filter_map(|monitor| monitor.site_id).collect();
+        let known_sites: HashMap<i64, Site> = Site::query()
+            .filter(Site::id.is_in(site_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|site| (site.id, site))
+            .collect();
+
+        let mut by_site: Vec<(&Site, Vec<Week>)> = Vec::new();
+        let mut others = Vec::new();
+        for monitor in monitors {
+            let (incident_count, downtime_ms) = totals.get(&monitor.id).copied().unwrap_or_default();
+            let monitor_counts = counts
+                .iter()
+                .find(|row| row.monitor_id == monitor.id && row.monitor_type == monitor.kind.as_str());
+            let week = Week {
+                name: monitor.name.clone(),
+                availability: monitor_counts.and_then(|row| stats::availability(row.up, row.valid)),
+                latency_ms: latencies
+                    .iter()
+                    .find(|row| row.monitor_id == monitor.id && row.monitor_type == monitor.kind.as_str())
+                    .map(|row| row.average_ms),
+                incidents: incident_count,
+                downtime_ms,
+            };
+
+            match monitor.site_id.and_then(|id| known_sites.get(&id)) {
+                Some(site) => match by_site.iter_mut().find(|(known, _)| known.id == site.id) {
+                    Some((_, weeks)) => weeks.push(week),
+                    None => by_site.push((site, vec![week])),
+                },
+                None => others.push(week),
+            }
+        }
+        by_site.sort_by(|(a, _), (b, _)| a.name.cmp(&b.name));
+
+        let mut sites = Vec::with_capacity(by_site.len());
+        for (site, weeks) in by_site {
+            let site_monitors: Vec<&Monitor> = monitors
+                .iter()
+                .filter(|monitor| monitor.site_id == Some(site.id))
+                .collect();
+            let (visits, lost_visits, cloudflare) =
+                site_sections(clickhouse, site, &site_monitors, &week_incidents).await;
+
+            sites.push(SiteReport {
+                name: site.name.clone(),
+                domain: site.domain.clone(),
+                monitors: weeks,
+                visits,
+                lost_visits,
+                cloudflare,
+            });
+        }
+        let all_weeks: Vec<&Week> = sites.iter().flat_map(|site| &site.monitors).chain(&others).collect();
+
+        Ok(Self {
+            period: period_label(),
+            headline: headline(&all_weeks),
+            sites,
+            others,
+            upcoming: upcoming(monitors, from_millis(window.end)).await?,
+            url: format!("{}/monitors", laravel::config().app.url.trim_end_matches('/')),
+        })
+    }
+
     pub fn incidents(&self) -> usize {
         self.sites
             .iter()
@@ -272,134 +338,32 @@ impl CloudflareWeek {
     }
 }
 
-/// Données de la semaine, calculées une fois pour tous les canaux.
-struct Report {
-    window: Interval,
-    period: String,
-    weeks: HashMap<Uuid, Week>,
-    sites: HashMap<i64, Site>,
-    data: HashMap<i64, SiteData>,
-}
-
-impl Report {
-    async fn load(clickhouse: &Clickhouse, monitors: &[Monitor]) -> laravel::Result<Self> {
-        let to = now();
-        let from = to - (PERIOD_DAYS * 24).hours();
-        let window = Interval::new(millis(from), millis(to));
-        let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
-        let counts = store::counts_by_monitor(clickhouse.client(), &ids, to_offset(from), to_offset(to)).await?;
-        let latencies =
-            store::average_latency_by_monitor(clickhouse.client(), &ids, to_offset(from), to_offset(to)).await?;
-        let incidents = incidents(&ids, window).await?;
-
-        let weeks = monitors
-            .iter()
-            .map(|monitor| {
-                let (incident_count, downtime_ms) = incidents.get(&monitor.id).copied().unwrap_or_default();
-                let monitor_counts = counts
-                    .iter()
-                    .find(|row| row.monitor_id == monitor.id && row.monitor_type == monitor.kind.as_str());
-                let week = Week {
-                    name: monitor.name.clone(),
-                    availability: monitor_counts.and_then(|row| stats::availability(row.up, row.valid)),
-                    latency_ms: latencies
-                        .iter()
-                        .find(|row| row.monitor_id == monitor.id && row.monitor_type == monitor.kind.as_str())
-                        .map(|row| row.average_ms),
-                    incidents: incident_count,
-                    downtime_ms,
-                };
-
-                (monitor.id, week)
-            })
-            .collect();
-
-        let site_ids: Vec<i64> = monitors.iter().filter_map(|monitor| monitor.site_id).collect();
-        let sites: HashMap<i64, Site> = Site::query()
-            .filter(Site::id.is_in(site_ids))
-            .get()
-            .await?
-            .into_iter()
-            .map(|site| (site.id, site))
-            .collect();
-        let mut data = HashMap::new();
-        for site in sites.values() {
-            let site_monitors: Vec<&Monitor> = monitors
-                .iter()
-                .filter(|monitor| monitor.site_id == Some(site.id))
-                .collect();
-            data.insert(site.id, site_data(clickhouse, site, &site_monitors, window).await);
-        }
-
-        Ok(Self {
-            window,
-            period: period_label(),
-            weeks,
-            sites,
-            data,
-        })
-    }
-
-    async fn digest(&self, monitors: &[&Monitor], url: String) -> laravel::Result<Digest> {
-        let mut by_site: Vec<(&Site, Vec<Week>)> = Vec::new();
-        let mut others = Vec::new();
-        for monitor in monitors {
-            let Some(week) = self.weeks.get(&monitor.id).cloned() else {
-                continue;
-            };
-            match monitor.site_id.and_then(|id| self.sites.get(&id)) {
-                Some(site) => match by_site.iter_mut().find(|(known, _)| known.id == site.id) {
-                    Some((_, weeks)) => weeks.push(week),
-                    None => by_site.push((site, vec![week])),
-                },
-                None => others.push(week),
-            }
-        }
-        by_site.sort_by(|(a, _), (b, _)| a.name.cmp(&b.name));
-
-        let sites: Vec<SiteReport> = by_site
-            .into_iter()
-            .map(|(site, monitors)| {
-                let data = self.data.get(&site.id).cloned().unwrap_or_default();
-
-                SiteReport {
-                    name: site.name.clone(),
-                    domain: site.domain.clone(),
-                    monitors,
-                    visits: data.visits,
-                    lost_visits: data.lost_visits,
-                    cloudflare: data.cloudflare,
-                }
-            })
-            .collect();
-        let weeks: Vec<&Week> = sites.iter().flat_map(|site| &site.monitors).chain(&others).collect();
-
-        Ok(Digest {
-            period: self.period.clone(),
-            headline: headline(&weeks),
-            sites,
-            others,
-            upcoming: upcoming(monitors, from_millis(self.window.end)).await?,
-            url,
-        })
-    }
-}
-
 /// Une section qui échoue est omise : le rapport part quand même.
-async fn site_data(clickhouse: &Clickhouse, site: &Site, monitors: &[&Monitor], window: Interval) -> SiteData {
+async fn site_sections(
+    clickhouse: &Clickhouse,
+    site: &Site,
+    monitors: &[&Monitor],
+    incidents: &[(MonitorIncident, Interval)],
+) -> (Option<Visits>, Option<u64>, Option<CloudflareWeek>) {
     let Ok(today) = laravel::now().in_tz(&site.timezone).map(|now| now.date()) else {
         tracing::warn!(site = site.id, "invalid site timezone, weekly report sections skipped");
 
-        return SiteData::default();
+        return (None, None, None);
     };
     let to = today.saturating_sub(1.day());
     let from = today.saturating_sub(PERIOD_DAYS.days());
 
-    SiteData {
-        visits: logged(site, "visits", visits(clickhouse, site, from, to).await),
-        lost_visits: logged(site, "lost visits", lost_visits(clickhouse, monitors, window).await).flatten(),
-        cloudflare: logged(site, "Cloudflare", cloudflare_week(clickhouse, site, from, to).await).flatten(),
-    }
+    let (visits, lost, cloudflare) = tokio::join!(
+        visits(clickhouse, site, from, to),
+        lost_visits(clickhouse, monitors, incidents),
+        cloudflare_week(clickhouse, site, from, to),
+    );
+
+    (
+        logged(site, "visits", visits),
+        logged(site, "lost visits", lost).flatten(),
+        logged(site, "Cloudflare", cloudflare).flatten(),
+    )
 }
 
 fn logged<T>(site: &Site, section: &str, result: laravel::Result<T>) -> Option<T> {
@@ -426,10 +390,12 @@ async fn visits(clickhouse: &Clickhouse, site: &Site, from: Date, to: Date) -> l
     let previous_to = from.saturating_sub(1.day());
     let previous = scope(previous_to.saturating_sub((PERIOD_DAYS - 1).days()), previous_to)?;
 
-    let summary = query::summary(client, &current).await?;
-    let previous_summary = query::summary(client, &previous).await?;
-    let pages = query::pages(client, &current, PageList::Top, 3).await?;
-    let sources = query::breakdown(client, &current, Dimension::Source, 1).await?;
+    let (summary, previous_summary, pages, sources) = tokio::try_join!(
+        query::summary(client, &current),
+        query::summary(client, &previous),
+        query::pages(client, &current, PageList::Top, 3),
+        query::breakdown(client, &current, Dimension::Source, 1),
+    )?;
 
     Ok(Visits {
         current: summary.visits,
@@ -471,20 +437,27 @@ async fn cloudflare_week(
 /// Somme des estimations d'impact des incidents de la semaine, chaque période fusionnée comptée
 /// une fois. Chaque incident coûte une requête ClickHouse : au-delà de `MAX_IMPACT_INCIDENTS`,
 /// l'estimation est omise plutôt que de ralentir le rapport.
-async fn lost_visits(clickhouse: &Clickhouse, monitors: &[&Monitor], window: Interval) -> laravel::Result<Option<u64>> {
-    let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
-    let incidents = week_incidents(&ids, window).await?;
-    if incidents.is_empty() || incidents.len() > MAX_IMPACT_INCIDENTS {
+async fn lost_visits(
+    clickhouse: &Clickhouse,
+    monitors: &[&Monitor],
+    incidents: &[(MonitorIncident, Interval)],
+) -> laravel::Result<Option<u64>> {
+    let own: Vec<(&MonitorIncident, &Monitor)> = incidents
+        .iter()
+        .filter_map(|(incident, _)| {
+            let monitor = monitors.iter().find(|monitor| monitor.id == incident.monitor_id)?;
+
+            Some((incident, *monitor))
+        })
+        .collect();
+    if own.is_empty() || own.len() > MAX_IMPACT_INCIDENTS {
         return Ok(None);
     }
 
     let mut periods = HashSet::new();
     let mut lost = 0.0;
-    for (incident, _) in incidents {
-        let Some(monitor) = monitors.iter().find(|monitor| monitor.id == incident.monitor_id) else {
-            continue;
-        };
-        let impact = impact::for_incident(clickhouse, monitor, &incident).await?;
+    for (incident, monitor) in own {
+        let impact = impact::for_incident(clickhouse, monitor, incident).await?;
         if impact["estimate"]["status"] != "available" || !periods.insert(impact["period"].to_string()) {
             continue;
         }
@@ -503,7 +476,7 @@ fn headline(weeks: &[&Week]) -> String {
 
     format!(
         "{incidents} {} cette semaine, {} d'interruption au total.",
-        if incidents > 1 { "pannes" } else { "panne" },
+        plural(incidents as u64, "panne", "pannes"),
         duration(downtime)
     )
 }
@@ -521,7 +494,7 @@ fn monitor_line(week: &Week) -> String {
         0 => "aucun incident".to_owned(),
         count => format!(
             "{count} {} ({})",
-            if count > 1 { "incidents" } else { "incident" },
+            plural(count as u64, "incident", "incidents"),
             duration(week.downtime_ms)
         ),
     };
@@ -547,20 +520,7 @@ fn period_label() -> String {
 }
 
 pub fn count(value: u64) -> String {
-    let digits = value.to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push('\u{202f}');
-        }
-        grouped.push(digit);
-    }
-
-    grouped
-}
-
-pub fn plural(value: u64, singular: &str, plural: &str) -> String {
-    if value > 1 { plural } else { singular }.to_owned()
+    group_digits(value, '\u{202f}')
 }
 
 pub fn percent(value: f64) -> String {
@@ -596,13 +556,13 @@ async fn week_incidents(ids: &[Uuid], window: Interval) -> laravel::Result<Vec<(
 }
 
 /// Nombre d'incidents et durée cumulée par moniteur sur la fenêtre, chevauchements fusionnés.
-async fn incidents(ids: &[Uuid], window: Interval) -> laravel::Result<HashMap<Uuid, (usize, i64)>> {
+fn incident_totals(incidents: &[(MonitorIncident, Interval)]) -> HashMap<Uuid, (usize, i64)> {
     let mut grouped: HashMap<Uuid, Vec<Interval>> = HashMap::new();
-    for (incident, clipped) in week_incidents(ids, window).await? {
-        grouped.entry(incident.monitor_id).or_default().push(clipped);
+    for (incident, clipped) in incidents {
+        grouped.entry(incident.monitor_id).or_default().push(*clipped);
     }
 
-    Ok(grouped
+    grouped
         .into_iter()
         .map(|(id, intervals)| {
             let merged = stats::union(&intervals);
@@ -610,11 +570,11 @@ async fn incidents(ids: &[Uuid], window: Interval) -> laravel::Result<HashMap<Uu
 
             (id, (merged.len(), total))
         })
-        .collect())
+        .collect()
 }
 
 /// Certificats et noms de domaine qui expirent dans les 30 jours, du plus proche au plus lointain.
-async fn upcoming(monitors: &[&Monitor], to: Timestamp) -> laravel::Result<Vec<String>> {
+async fn upcoming(monitors: &[Monitor], to: Timestamp) -> laravel::Result<Vec<String>> {
     let limit = to + (UPCOMING_DAYS * 24).hours();
     let ids: Vec<Uuid> = monitors.iter().map(|monitor| monitor.id).collect();
     let domains: Vec<&str> = monitors

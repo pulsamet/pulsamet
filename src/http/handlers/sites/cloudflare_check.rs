@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::cloudflare::connection::{self, Candidate};
+use crate::cloudflare::connection;
 use crate::http::handlers::sites::cloudflare_connection::ConnectionInput;
 use crate::models::Site;
 
@@ -10,12 +10,7 @@ pub const REPORT: &str = "cloudflareCheck";
 /// Teste le token et la zone sans rien enregistrer.
 pub async fn store(site: Site, Valid(input): Valid<ConnectionInput>) -> laravel::Result<Redirect> {
     let excluded = input.excluded_hosts();
-    let candidate = Candidate {
-        token: input.token.trim(),
-        zone_id: input.zone_id(),
-        excluded_hosts: &excluded,
-    };
-    let report = connection::check(&site, &candidate)
+    let report = connection::check(&site, &input.candidate(&excluded))
         .await
         .map_err(connection::CheckError::into_error)?;
 

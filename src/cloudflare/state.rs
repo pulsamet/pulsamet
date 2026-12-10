@@ -26,23 +26,18 @@ pub struct IntegrationState {
     /// Un token est enregistré. Faux après « Déconnecter » : les données restent consultables.
     pub connected: bool,
     pub status: IntegrationStatus,
-    pub zone_id: String,
     pub zone_name: String,
     pub plan: Option<String>,
     /// Hostnames importés à la dernière synchronisation, ou à la connexion.
     pub hostnames: Vec<String>,
     pub ignored_hosts: Vec<String>,
-    pub excluded_hosts: Vec<String>,
     /// Quatre derniers caractères du token.
     pub credential_hint: Option<String>,
     pub last_success_at: Option<Timestamp>,
     pub last_error: Option<String>,
     pub coverage: Coverage,
-    /// Jours que Cloudflare permet de rattraper.
-    pub history_days: Option<i64>,
     /// Une entrée par métrique : `requests`, `bytes`, `cache`, `status`, `country`, `action`.
     pub metrics: Vec<MetricAvailability>,
-    pub connected_at: Timestamp,
 }
 
 /// État de l'intégration d'un site, `None` si elle n'a jamais été connectée.
@@ -96,12 +91,10 @@ pub fn describe(integration: &SiteIntegration) -> IntegrationState {
     IntegrationState {
         connected: integration.credentials.is_some(),
         status: effective_status(integration, now()),
-        zone_id: integration.config.zone_id.clone(),
         zone_name: integration.config.zone_name.clone(),
         plan: integration.config.plan.clone(),
         hostnames: integration.config.hostnames.clone(),
         ignored_hosts: integration.config.ignored_hosts.clone(),
-        excluded_hosts: integration.config.excluded_hosts.clone(),
         credential_hint: integration.credential_hint.clone(),
         last_success_at: integration.last_success_at,
         last_error,
@@ -109,12 +102,6 @@ pub fn describe(integration: &SiteIntegration) -> IntegrationState {
             from: from.and_then(stamp),
             until: until.and_then(stamp),
         },
-        history_days: integration
-            .capabilities
-            .as_ref()
-            .and_then(|capabilities| capabilities.history_seconds())
-            .map(|seconds| seconds / 86_400),
         metrics,
-        connected_at: integration.connected_at,
     }
 }

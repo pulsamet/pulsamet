@@ -269,7 +269,7 @@ export interface CloudflareStats {
         blocked: CloudflareKpi;
         cache: { hits: number | null; known: number | null; rate: number | null; previousRate: number | null };
     };
-    estimated: Record<'requests' | 'visits' | 'bytes' | 'cache' | 'status' | 'country' | 'action', boolean>;
+    estimated: Record<'cache' | 'status' | 'country' | 'action', boolean>;
     /** Visites de Pulsamet sur la même période, `null` si indisponibles. */
     pulsametVisits: number | null;
     series: { bucket: string; requests: number | null; visits: number | null }[];

@@ -4,6 +4,8 @@
 //! `FINAL` parce qu'une fusion ClickHouse seule ne garantit pas qu'il n'est compté qu'une fois.
 //! Un créneau absent n'a pas de ligne : les séries ont des trous, pas des zéros.
 
+use std::collections::HashMap;
+
 use clickhouse::{Client, Row};
 use serde::{Deserialize, Serialize};
 
@@ -113,6 +115,13 @@ pub struct Total {
     pub buckets: u64,
 }
 
+/// Valeur d'une métrique et d'une dimension, 0 si la ligne est absente.
+pub fn value(rows: &[Total], metric: &str, dimension: &str) -> u64 {
+    rows.iter()
+        .find(|total| total.metric == metric && total.dimension == dimension)
+        .map_or(0, |total| total.value)
+}
+
 pub async fn totals(client: &Client, site_id: u64, from: i64, to: i64) -> Result<Vec<Total>> {
     client
         .query(
@@ -121,7 +130,8 @@ pub async fn totals(client: &Client, site_id: u64, from: i64, to: i64) -> Result
             WHERE site_id = {site_id:UInt64}
                 AND bucket >= toDateTime({from:Int64}, 'UTC') AND bucket < toDateTime({to:Int64}, 'UTC')
             GROUP BY metric, dimension
-            ORDER BY metric, dimension",
+            ORDER BY metric, dimension
+            SETTINGS do_not_merge_across_partitions_select_final = 1",
         )
         .param("site_id", site_id)
         .param("from", from)
@@ -142,6 +152,18 @@ pub struct Point {
     pub estimated: bool,
 }
 
+#[derive(Debug, Row, Deserialize)]
+struct SeriesRow {
+    metric: String,
+    #[serde(rename = "slot")]
+    at: i64,
+    dimension: String,
+    #[serde(rename = "total")]
+    value: u64,
+    #[serde(rename = "any_estimated")]
+    estimated: bool,
+}
+
 /// Série d'une métrique, regroupée par créneaux de `step_seconds` alignés sur l'époque Unix, une
 /// ligne par créneau et par dimension. Un créneau sans donnée n'a pas de ligne. Les pays sont
 /// horaires : un pas inférieur à 3600 ne les rend pas plus fins.
@@ -153,23 +175,68 @@ pub async fn series(
     to: i64,
     step_seconds: u32,
 ) -> Result<Vec<Point>> {
-    client
-        .query(
-            "SELECT toInt64(intDiv(toUInt32(bucket), {step:UInt32}) * {step:UInt32}) AS slot,
+    let mut found = series_many(client, site_id, &[metric], from, to, step_seconds).await?;
+
+    Ok(found.remove(metric).unwrap_or_default())
+}
+
+/// Plusieurs métriques d'une même période en une requête : une entrée par métrique ayant des lignes.
+pub async fn series_many(
+    client: &Client,
+    site_id: u64,
+    metrics: &[&str],
+    from: i64,
+    to: i64,
+    step_seconds: u32,
+) -> Result<HashMap<String, Vec<Point>>> {
+    series_in_windows(client, site_id, metrics, &[(from, to)], step_seconds).await
+}
+
+/// Comme `series_many`, restreint à des fenêtres `[début, fin[` : évite de lire l'intervalle qui
+/// les sépare.
+pub async fn series_in_windows(
+    client: &Client,
+    site_id: u64,
+    metrics: &[&str],
+    windows: &[(i64, i64)],
+    step_seconds: u32,
+) -> Result<HashMap<String, Vec<Point>>> {
+    if windows.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let within = windows
+        .iter()
+        .map(|(from, to)| format!("(bucket >= toDateTime({from}, 'UTC') AND bucket < toDateTime({to}, 'UTC'))"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let rows: Vec<SeriesRow> = client
+        .query(&format!(
+            "SELECT metric, toInt64(intDiv(toUInt32(bucket), {{step:UInt32}}) * {{step:UInt32}}) AS slot,
                 dimension, sum(value) AS total, max(estimated) AS any_estimated
             FROM cloudflare_metrics FINAL
-            WHERE site_id = {site_id:UInt64} AND metric = {metric:String}
-                AND bucket >= toDateTime({from:Int64}, 'UTC') AND bucket < toDateTime({to:Int64}, 'UTC')
-            GROUP BY slot, dimension
-            ORDER BY slot, dimension",
-        )
+            WHERE site_id = {{site_id:UInt64}} AND metric IN {{metrics:Array(String)}} AND ({within})
+            GROUP BY metric, slot, dimension
+            ORDER BY metric, slot, dimension
+            SETTINGS do_not_merge_across_partitions_select_final = 1"
+        ))
         .param("site_id", site_id)
-        .param("metric", metric)
-        .param("from", from)
-        .param("to", to)
+        .param("metrics", metrics)
         .param("step", step_seconds.max(1))
         .fetch_all()
-        .await
+        .await?;
+
+    let mut by_metric: HashMap<String, Vec<Point>> = HashMap::new();
+    for row in rows {
+        by_metric.entry(row.metric).or_default().push(Point {
+            at: row.at,
+            dimension: row.dimension,
+            value: row.value,
+            estimated: row.estimated,
+        });
+    }
+
+    Ok(by_metric)
 }
 
 /// Latence de l'origine d'un créneau de 5 minutes : médiane et p95 en ms, pour `requests` requêtes
@@ -196,7 +263,8 @@ pub async fn origin_latency(client: &Client, site_id: u64, from: i64, to: i64) -
                 AND bucket >= toDateTime({from:Int64}, 'UTC') AND bucket < toDateTime({to:Int64}, 'UTC')
             GROUP BY bucket
             HAVING requests > 0
-            ORDER BY bucket",
+            ORDER BY bucket
+            SETTINGS do_not_merge_across_partitions_select_final = 1",
         )
         .param("site_id", site_id)
         .param("from", from)

@@ -7,8 +7,10 @@ use pulsamet_cloudflare::{Total, totals};
 use serde_json::{Value, json};
 
 use crate::cloudflare::connection;
-use crate::cloudflare::incident::{CODES, spaced};
+use crate::cloudflare::incident::{CODES, explanation};
+use crate::cloudflare::stats::sum;
 use crate::models::{Monitor, MonitorIncident};
+use crate::monitoring::format::{plural, spaced};
 use crate::monitoring::{impact, now, to_offset};
 use crate::services::clickhouse::Clickhouse;
 
@@ -30,13 +32,13 @@ impl CloudflareErrors {
             "Cloudflare a renvoyé {}{} {} 5xx aux visiteurs",
             if self.partial { "au moins " } else { "" },
             spaced(count),
-            if count > 1 { "erreurs" } else { "erreur" },
+            plural(count, "erreur", "erreurs"),
         );
         if let Some((code, occurrences)) = self.dominant {
             line.push_str(&format!(
                 ", dont {} {} {code} ({})",
                 spaced(occurrences),
-                if occurrences > 1 { "erreurs" } else { "erreur" },
+                plural(occurrences, "erreur", "erreurs"),
                 explanation(code)
             ));
         }
@@ -53,13 +55,6 @@ impl CloudflareErrors {
             "partial": self.partial,
         })
     }
-}
-
-pub fn explanation(code: &str) -> &'static str {
-    CODES
-        .iter()
-        .find(|(known, _)| *known == code)
-        .map_or("", |(_, text)| text)
 }
 
 /// Un ClickHouse lent ne doit jamais retarder une alerte : passé ce délai, le chiffre est omis.
@@ -110,8 +105,8 @@ pub async fn lost_visits(monitor: &Monitor, incident: &MonitorIncident) -> Optio
 
 /// Erreurs 5xx que Cloudflare a renvoyées aux visiteurs pendant l'incident.
 pub async fn cloudflare_errors(monitor: &Monitor, incident: &MonitorIncident) -> Option<CloudflareErrors> {
-    monitor.site_id?;
-    match try_cloudflare_errors(monitor, incident).await {
+    let site_id = monitor.site_id?;
+    match try_cloudflare_errors(site_id, incident).await {
         Ok(errors) => errors,
         Err(error) => {
             tracing::warn!(%error, "Cloudflare errors unavailable for alert");
@@ -121,13 +116,7 @@ pub async fn cloudflare_errors(monitor: &Monitor, incident: &MonitorIncident) ->
     }
 }
 
-async fn try_cloudflare_errors(
-    monitor: &Monitor,
-    incident: &MonitorIncident,
-) -> laravel::Result<Option<CloudflareErrors>> {
-    let Some(site_id) = monitor.site_id else {
-        return Ok(None);
-    };
+async fn try_cloudflare_errors(site_id: i64, incident: &MonitorIncident) -> laravel::Result<Option<CloudflareErrors>> {
     let Some(integration) = connection::find(site_id).await? else {
         return Ok(None);
     };
@@ -169,10 +158,7 @@ pub fn errors_from(totals: &[Total], partial: bool) -> Option<CloudflareErrors> 
 }
 
 fn status_total(totals: &[Total], dimension: &str) -> u64 {
-    totals
-        .iter()
-        .find(|total| total.metric == "status" && total.dimension == dimension)
-        .map_or(0, |total| total.value)
+    sum(totals, "status", |known| known == dimension).unwrap_or(0)
 }
 
 #[cfg(test)]

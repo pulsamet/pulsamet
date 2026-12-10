@@ -7,6 +7,7 @@ use laravel::time::Timestamp;
 use serde_json::{Map, Value, json};
 
 use crate::monitoring::digest::{self, CloudflareWeek, Digest, SiteReport, Week};
+use crate::monitoring::format::plural;
 use crate::monitoring::scheduler::SLOW_CHECKS_TO_CHANGE;
 
 const RED: u32 = 0xE5484D;
@@ -136,25 +137,28 @@ pub fn alert(payload: &Value) -> Value {
                 ],
             }
         }
-        "integration.disconnected" => Embed {
-            color: RED,
-            title: format!(
-                "🔴 Connexion Cloudflare à refaire : {}",
-                payload["site"]["name"].as_str().unwrap_or("site")
-            ),
-            description: lines(payload).join("\n"),
-            fields: vec![("Site", payload["site"]["domain"].as_str().map(str::to_owned))],
-        },
-        event @ ("site.tracking_missing" | "site.tracking_restored" | "site.errors" | "site.errors_resolved") => {
+        event @ ("integration.disconnected"
+        | "site.tracking_missing"
+        | "site.tracking_restored"
+        | "site.errors"
+        | "site.errors_resolved") => {
             let (color, emoji) = match event {
                 "site.tracking_missing" => (ORANGE, "🟠"),
-                "site.errors" => (RED, "🔴"),
+                "integration.disconnected" | "site.errors" => (RED, "🔴"),
                 _ => (GREEN, "🟢"),
+            };
+            let title = if event == "integration.disconnected" {
+                format!(
+                    "Connexion Cloudflare à refaire : {}",
+                    payload["site"]["name"].as_str().unwrap_or("site")
+                )
+            } else {
+                site_title(payload).to_owned()
             };
 
             Embed {
                 color,
-                title: format!("{emoji} {}", site_title(payload)),
+                title: format!("{emoji} {title}"),
                 description: lines(payload).join("\n"),
                 fields: vec![("Site", payload["site"]["domain"].as_str().map(str::to_owned))],
             }
@@ -177,7 +181,7 @@ pub fn alert(payload: &Value) -> Value {
         },
     };
 
-    message(embed, payload["url"].as_str(), payload["occurred_at"].as_str())
+    json!({ "embeds": [embed_value(embed, payload["url"].as_str(), payload["occurred_at"].as_str())] })
 }
 
 /// Corps du webhook Discord pour le rapport hebdomadaire : un embed de synthèse puis un par site,
@@ -285,10 +289,6 @@ fn week_color(weeks: &[Week]) -> u32 {
     }
 }
 
-fn embed_value(embed: Embed, url: Option<&str>, at: Option<&str>) -> Value {
-    message(embed, url, at)["embeds"][0].take()
-}
-
 /// Caractères comptés par Discord dans la limite globale d'un message.
 fn embed_size(embed: &Value) -> usize {
     let text = |value: &Value| value.as_str().map_or(0, |text| text.chars().count());
@@ -338,7 +338,7 @@ fn week_line(week: &Week) -> String {
         parts.push(format!(
             "{} {} ({})",
             week.incidents,
-            if week.incidents > 1 { "incidents" } else { "incident" },
+            plural(week.incidents as u64, "incident", "incidents"),
             digest::duration(week.downtime_ms)
         ));
     }
@@ -351,7 +351,7 @@ fn week_line(week: &Week) -> String {
     )
 }
 
-fn message(embed: Embed, url: Option<&str>, at: Option<&str>) -> Value {
+fn embed_value(embed: Embed, url: Option<&str>, at: Option<&str>) -> Value {
     let mut body = Map::new();
     body.insert("title".to_owned(), json!(truncate(&embed.title, TITLE_LIMIT)));
     body.insert("color".to_owned(), json!(embed.color));
@@ -382,7 +382,7 @@ fn message(embed: Embed, url: Option<&str>, at: Option<&str>) -> Value {
         body.insert("timestamp".to_owned(), json!(at));
     }
 
-    json!({ "embeds": [body] })
+    Value::Object(body)
 }
 
 fn response_time(payload: &Value, target: Option<String>) -> Vec<(&'static str, Option<String>)> {
@@ -413,7 +413,10 @@ fn number(value: &Value, unit: &str) -> Option<String> {
 }
 
 fn days(count: i64) -> String {
-    format!("{count} {}", if count > 1 { "jours" } else { "jour" })
+    format!(
+        "{count} {}",
+        plural(u64::try_from(count).unwrap_or_default(), "jour", "jours")
+    )
 }
 
 fn lines(payload: &Value) -> Vec<&str> {

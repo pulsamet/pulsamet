@@ -225,8 +225,8 @@ async fn an_incident_page_lists_what_cloudflare_returned_during_the_outage(app: 
         .await
         .equals("cloudflare.available", true)
         .has_count("cloudflare.slots", 6)
-        .equals("cloudflare.during.errors5xx", 1350)
-        .equals("cloudflare.during.errors52x", 1240)
+        .equals("cloudflare.series.errors5xx.values.2", 1350)
+        .equals("cloudflare.series.errors52x.values.2", 1240)
         .equals("cloudflare.series.errors5xx.reference", Value::Null)
         .satisfies("cloudflare.facts.0", |fact: String| {
             fact.contains("1\u{a0}240 erreurs 521") && !fact.contains("attaque")
@@ -262,7 +262,6 @@ async fn the_incident_reference_averages_the_same_slots_of_the_previous_weeks(ap
         .await
         .equals("cloudflare.series.requests.values.2", 10)
         .equals("cloudflare.series.visits.values.2", 4)
-        .equals("cloudflare.during.visits", 4)
         .equals("cloudflare.series.requests.reference.2", 50.0)
         .equals("cloudflare.series.requests.reference.1", Value::Null);
 

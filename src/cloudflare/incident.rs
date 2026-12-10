@@ -4,17 +4,17 @@
 use std::collections::{BTreeMap, HashMap};
 
 use laravel::time::tz::TimeZone;
-use pulsamet_cloudflare::{Point, bounds, series};
+use pulsamet_cloudflare::{Point, bounds, ceil_to, floor_to, series_in_windows, series_many};
 use serde_json::{Value, json};
 
-use crate::cloudflare::state;
+use crate::cloudflare::connection;
 use crate::models::{Monitor, MonitorIncident, Site};
-use crate::monitoring::impact::{SLOT_SECONDS, shift_weeks};
+use crate::monitoring::format::{plural, spaced};
+use crate::monitoring::impact::{REFERENCE_WEEKS, SLOT_SECONDS, shift_weeks};
 use crate::monitoring::now;
 use crate::services::clickhouse::Clickhouse;
 
 const MARGIN_SECONDS: i64 = 30 * 60;
-const REFERENCE_WEEKS: i64 = 4;
 const MAX_DURATION_SECONDS: i64 = 14 * 24 * 3600;
 
 pub const CODES: [(&str, &str); 8] = [
@@ -28,6 +28,13 @@ pub const CODES: [(&str, &str); 8] = [
     ("527", "erreur de connexion avec le serveur d'origine"),
 ];
 
+pub fn explanation(code: &str) -> &'static str {
+    CODES
+        .iter()
+        .find(|(known, _)| *known == code)
+        .map_or("", |(_, text)| text)
+}
+
 /// `None` si le moniteur n'a pas de site ou si le site n'a aucune donnée Cloudflare.
 pub async fn for_incident(
     clickhouse: &Clickhouse,
@@ -40,7 +47,7 @@ pub async fn for_incident(
     let Some(site) = Site::find(site_id).await? else {
         return Ok(None);
     };
-    if state(site.id).await?.is_none() {
+    if connection::find(site.id).await?.is_none() {
         return Ok(None);
     }
     let client = clickhouse.client();
@@ -63,22 +70,28 @@ pub async fn for_incident(
     let (from, to) = window(start, end);
     let slots = slot_starts(from, to);
     let step = SLOT_SECONDS as u32;
-    let requests = series(client, id, "requests", from, to, step).await?;
-    let visits = series(client, id, "visits", from, to, step).await?;
-    let status = series(client, id, "status", from, to, step).await?;
-    let actions = series(client, id, "action", from, to, step).await?;
-
     let reference_from = shift(from, REFERENCE_WEEKS, &tz);
-    let reference = if known.first <= reference_from {
-        let before = shift(to, 1, &tz);
-        Some((
-            series(client, id, "requests", reference_from, before, step).await?,
-            series(client, id, "visits", reference_from, before, step).await?,
-            series(client, id, "status", reference_from, before, step).await?,
-        ))
-    } else {
-        None
-    };
+    let reference_windows: Vec<(i64, i64)> = (1..=REFERENCE_WEEKS)
+        .map(|weeks| (shift(from, weeks, &tz), shift(to, weeks, &tz)))
+        .collect();
+    let (mut current, reference) = tokio::try_join!(
+        series_many(client, id, &["requests", "visits", "status", "action"], from, to, step),
+        async {
+            if known.first <= reference_from {
+                series_in_windows(client, id, &["requests", "visits", "status"], &reference_windows, step)
+                    .await
+                    .map(Some)
+            } else {
+                Ok(None)
+            }
+        },
+    )?;
+    let mut take = |metric: &str| current.remove(metric).unwrap_or_default();
+    let (requests, visits, status, actions) = (take("requests"), take("visits"), take("status"), take("action"));
+    let reference = reference.map(|mut found| {
+        let mut take = |metric: &str| found.remove(metric).unwrap_or_default();
+        (take("requests"), take("visits"), take("status"))
+    });
 
     let is_52x = |dimension: &str| CODES.iter().any(|(code, _)| *code == dimension);
     let values = |points: &[Point], keep: &dyn Fn(&str) -> bool| per_slot(points, &slots, keep);
@@ -123,13 +136,6 @@ pub async fn for_incident(
             "errors52x": series_json(errors_52x, None),
             "blocked": series_json(blocked, None),
         },
-        "during": {
-            "requests": during.requests,
-            "visits": during.visits,
-            "errors5xx": during.errors_5xx,
-            "errors52x": during.errors_52x,
-            "blocked": during.blocked,
-        },
         "facts": facts(&during),
         "notice": "Les requêtes Cloudflare ne sont pas des visites. Les chiffres couvrent les créneaux de 15 minutes qui touchent l'incident.",
     })))
@@ -141,12 +147,9 @@ fn shift(at_seconds: i64, weeks: i64, tz: &TimeZone) -> i64 {
 
 /// Fenêtre de l'incident élargie de 30 minutes de chaque côté, alignée sur les créneaux.
 pub fn window(start: i64, end: i64) -> (i64, i64) {
-    let from = start - MARGIN_SECONDS;
-    let to = end + MARGIN_SECONDS;
-
     (
-        from - from.rem_euclid(SLOT_SECONDS),
-        to + (SLOT_SECONDS - to.rem_euclid(SLOT_SECONDS)) % SLOT_SECONDS,
+        floor_to(start - MARGIN_SECONDS, SLOT_SECONDS),
+        ceil_to(end + MARGIN_SECONDS, SLOT_SECONDS),
     )
 }
 
@@ -240,14 +243,11 @@ pub fn facts(during: &Totals) -> Vec<String> {
     let mut codes: Vec<_> = during.codes.iter().filter(|(_, count)| **count > 0).collect();
     codes.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     for (code, count) in codes {
-        let meaning = CODES
-            .iter()
-            .find(|(known, _)| known == code)
-            .map_or("", |(_, text)| text);
         facts.push(format!(
-            "Cloudflare a renvoyé {} {} {code} pendant la panne ({meaning}).",
+            "Cloudflare a renvoyé {} {} {code} pendant la panne ({}).",
             spaced(*count),
             plural(*count, "erreur", "erreurs"),
+            explanation(code),
         ));
     }
 
@@ -277,24 +277,6 @@ pub fn facts(during: &Totals) -> Vec<String> {
     }
 
     facts
-}
-
-fn plural(count: u64, one: &'static str, many: &'static str) -> &'static str {
-    if count > 1 { many } else { one }
-}
-
-/// Séparateur de milliers : espace insécable.
-pub fn spaced(value: u64) -> String {
-    let digits = value.to_string();
-    let mut out = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push('\u{a0}');
-        }
-        out.push(digit);
-    }
-
-    out
 }
 
 #[cfg(test)]

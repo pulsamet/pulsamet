@@ -91,19 +91,15 @@ export interface CloudflareMetric {
 export interface CloudflareState {
     connected: boolean;
     status: CloudflareStatus;
-    zoneId: string;
     zoneName: string;
     plan: string | null;
     hostnames: string[];
     ignoredHosts: string[];
-    excludedHosts: string[];
     credentialHint: string | null;
     lastSuccessAt: string | null;
     lastError: string | null;
     coverage: { from: string | null; until: string | null };
-    historyDays: number | null;
     metrics: CloudflareMetric[];
-    connectedAt: string;
 }
 
 export interface CloudflareCheck {

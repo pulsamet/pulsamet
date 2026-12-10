@@ -120,6 +120,10 @@ pub fn floor_to(seconds: i64, step: i64) -> i64 {
     seconds.div_euclid(step) * step
 }
 
+pub fn ceil_to(seconds: i64, step: i64) -> i64 {
+    floor_to(seconds + step - 1, step)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct HttpQuery {
     pub request: Request,
@@ -492,6 +496,12 @@ mod tests {
     #[test]
     fn rfc3339_round_trips() {
         assert_eq!(parse_rfc3339(&rfc3339(WINDOW.start)), Some(WINDOW.start));
+    }
+
+    #[test]
+    fn rounding_goes_down_or_up_to_the_step() {
         assert_eq!(floor_to(1_800_001_500, 3600), 1_800_000_000);
+        assert_eq!(ceil_to(1_800_001_500, 3600), 1_800_003_600);
+        assert_eq!(ceil_to(1_800_003_600, 3600), 1_800_003_600);
     }
 }

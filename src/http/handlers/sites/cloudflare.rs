@@ -25,37 +25,40 @@ pub async fn show(
     let scope = dashboard.scope.clone();
     let connected = integration.is_some();
 
+    let monitors = dashboard::site_monitors(&site).await?;
+
     Ok(inertia::render(
         "Dashboard/Cloudflare",
         props! {
             site => dashboard.site(),
             period => dashboard.period(),
             integration => integration,
-            outages => dashboard::outages(&site, from, to).await?,
-            maintenance => dashboard::maintenance_windows(&site, from, to).await?,
-            stats => inertia::defer(async move || statistics(&clickhouse, connected, site_id, &timezone, from, to, &scope).await),
+            outages => dashboard::outages(&site, &monitors, from, to).await?,
+            maintenance => dashboard::maintenance_windows(&site, &monitors, from, to).await?,
+            stats => inertia::defer(async move || {
+                if !connected {
+                    return Value::Null;
+                }
+
+                statistics(&clickhouse, site_id, &timezone, from, to, &scope).await
+            }),
         },
     ))
 }
 
 async fn statistics(
     clickhouse: &Clickhouse,
-    connected: bool,
     site_id: i64,
     timezone: &str,
     from: Date,
     to: Date,
     scope: &Scope,
-) -> laravel::Result<Value> {
-    if !connected {
-        return Ok(Value::Null);
-    }
-
-    Ok(stats::stats(clickhouse, site_id, timezone, from, to, scope)
+) -> Value {
+    stats::stats(clickhouse, site_id, timezone, from, to, scope)
         .await
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "Cloudflare statistics failed");
 
             json!({ "unavailable": true })
-        }))
+        })
 }

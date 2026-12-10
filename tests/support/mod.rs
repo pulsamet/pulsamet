@@ -6,7 +6,9 @@ use app::models::{Installation, Site, SiteMember, SiteRole, User};
 use app::services::clickhouse::Clickhouse;
 use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use pulsamet_analytics::Config;
+use pulsamet_cloudflare::MetricRow;
 
 pub const FIREFOX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0";
 
@@ -77,6 +79,27 @@ pub async fn member(site: &Site, role: SiteRole) -> laravel::Result<User> {
     site.members().attach((&user, joined!(SiteMember { role }))).await?;
 
     Ok(user)
+}
+
+pub fn at(value: &str) -> Timestamp {
+    value.parse().unwrap()
+}
+
+pub fn cloudflare_row(
+    when: &str,
+    dataset: &'static str,
+    metric: &'static str,
+    dimension: &str,
+    value: u64,
+) -> MetricRow {
+    MetricRow {
+        bucket: at(when).as_second(),
+        dataset,
+        metric,
+        dimension: dimension.to_owned(),
+        value,
+        estimated: false,
+    }
 }
 
 pub fn pageview(site: &Site, url: &str) -> String {

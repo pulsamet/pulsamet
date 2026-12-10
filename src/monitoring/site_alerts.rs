@@ -2,17 +2,20 @@
 //! ni Analytics ne signalent seuls. Les fenêtres se terminent à la fin des données importées,
 //! pas à l'instant présent, car Cloudflare publie ses statistiques avec du retard.
 
+use std::collections::HashMap;
+
 use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use pulsamet_analytics::query::visits_per_slot;
 use pulsamet_cloudflare::{Total, totals};
 use serde_json::{Value, json};
 
-use crate::cloudflare::incident::spaced;
+use crate::cloudflare::incident::explanation;
+use crate::cloudflare::stats::sum;
 use crate::models::{
     CLOUDFLARE, IntegrationStatus, Monitor, MonitorIncident, Site, SiteAlert, SiteAlertKind, SiteIntegration,
 };
-use crate::monitoring::alert_context::explanation;
+use crate::monitoring::format::spaced;
 use crate::monitoring::notifications::{self, observed_duration};
 use crate::monitoring::{maintenance, now};
 use crate::services::clickhouse::Clickhouse;
@@ -109,28 +112,46 @@ pub fn errors_decision(open: bool, window: Errors, baseline: Errors) -> Decision
 /// Évalue chaque site dont l'intégration Cloudflare est active et récemment synchronisée.
 pub async fn evaluate_all(clickhouse: &Clickhouse) -> laravel::Result<()> {
     let now = now().as_second();
-    let integrations = SiteIntegration::query()
+    let integrations: Vec<SiteIntegration> = SiteIntegration::query()
         .filter(SiteIntegration::provider.eq(CLOUDFLARE) & SiteIntegration::status.eq(IntegrationStatus::Active))
         .get()
-        .await?;
+        .await?
+        .into_iter()
+        .filter(|integration| {
+            integration
+                .datasets
+                .http
+                .covered_until
+                .is_some_and(|covered| now - covered <= MAX_LAG_SECONDS)
+        })
+        .collect();
+    let site_ids: Vec<i64> = integrations.iter().map(|integration| integration.site_id).collect();
+    let sites: HashMap<i64, Site> = Site::query()
+        .filter(Site::id.is_in(site_ids.clone()))
+        .get()
+        .await?
+        .into_iter()
+        .map(|site| (site.id, site))
+        .collect();
+    let mut monitors: HashMap<i64, Vec<Monitor>> = HashMap::new();
+    for monitor in Monitor::query().filter(Monitor::site_id.is_in(site_ids)).get().await? {
+        if let Some(site_id) = monitor.site_id {
+            monitors.entry(site_id).or_default().push(monitor);
+        }
+    }
 
     for integration in integrations {
-        let Some(covered_until) = integration
-            .datasets
-            .http
-            .covered_until
-            .filter(|covered| now - covered <= MAX_LAG_SECONDS)
+        let (Some(covered_until), Some(site)) =
+            (integration.datasets.http.covered_until, sites.get(&integration.site_id))
         else {
             continue;
         };
-        let Some(site) = Site::find(integration.site_id).await? else {
-            continue;
-        };
+        let monitors = monitors.get(&site.id).map_or(&[][..], Vec::as_slice);
 
-        if let Err(error) = evaluate_tracking(clickhouse, &site, covered_until).await {
+        if let Err(error) = evaluate_tracking(clickhouse, site, monitors, covered_until).await {
             tracing::warn!(site = site.id, %error, "tracking alert evaluation failed");
         }
-        if let Err(error) = evaluate_errors(clickhouse, &site, covered_until).await {
+        if let Err(error) = evaluate_errors(clickhouse, site, monitors, covered_until).await {
             tracing::warn!(site = site.id, %error, "visitor errors alert evaluation failed");
         }
     }
@@ -138,14 +159,19 @@ pub async fn evaluate_all(clickhouse: &Clickhouse) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn evaluate_tracking(clickhouse: &Clickhouse, site: &Site, covered_until: i64) -> laravel::Result<()> {
+async fn evaluate_tracking(
+    clickhouse: &Clickhouse,
+    site: &Site,
+    monitors: &[Monitor],
+    covered_until: i64,
+) -> laravel::Result<()> {
     let open = open_alert(site, SiteAlertKind::TrackingMissing).await?;
     let (from, to) = (covered_until - TRACKING_WINDOW_SECONDS, covered_until);
-    let window = traffic(clickhouse, site, from, to).await?;
+    let window = traffic(clickhouse, site, from, to, TRACKING_MIN_VISITS).await?;
     if window.cloudflare_visits < TRACKING_MIN_VISITS {
         return Ok(());
     }
-    if !open_incidents(site).await?.is_empty() || in_maintenance(site).await? {
+    if has_open_incident(monitors).await? || in_maintenance(monitors).await? {
         return Ok(());
     }
 
@@ -154,20 +180,27 @@ async fn evaluate_tracking(clickhouse: &Clickhouse, site: &Site, covered_until: 
         .as_ref()
         .and_then(|alert| alert.details["window_from"].as_i64())
         .unwrap_or(from);
-    let baseline = traffic(clickhouse, site, baseline_end - BASELINE_SECONDS, baseline_end).await?;
+    let baseline = traffic(
+        clickhouse,
+        site,
+        baseline_end - BASELINE_SECONDS,
+        baseline_end,
+        TRACKING_MIN_BASELINE_VISITS,
+    )
+    .await?;
 
-    let decision = tracking_decision(open.is_some(), window, baseline);
     let usual = baseline.ratio().unwrap_or_default();
-    let ratio = format!("{:.0}", usual * 100.0);
-    let details = json!({
-        "cloudflare_visits": window.cloudflare_visits,
-        "pulsamet_visits": window.pulsamet_visits,
-        "usual_ratio": usual,
-        "window_from": from,
-        "window_to": to,
-    });
+    let details = || {
+        json!({
+            "cloudflare_visits": window.cloudflare_visits,
+            "pulsamet_visits": window.pulsamet_visits,
+            "usual_ratio": usual,
+            "window_from": from,
+            "window_to": to,
+        })
+    };
 
-    match (decision, open) {
+    match (tracking_decision(open.is_some(), window, baseline), open) {
         (Decision::Open, None) => {
             let lines = vec![
                 format!(
@@ -175,7 +208,10 @@ async fn evaluate_tracking(clickhouse: &Clickhouse, site: &Site, covered_until: 
                     spaced(window.cloudflare_visits),
                     spaced(window.pulsamet_visits)
                 ),
-                format!("Habituellement, Pulsamet remonte environ {ratio} % des visites vues par Cloudflare."),
+                format!(
+                    "Habituellement, Pulsamet remonte environ {:.0} % des visites vues par Cloudflare.",
+                    usual * 100.0
+                ),
                 "Vérifiez que le script est toujours présent sur vos pages et qu'aucune règle de sécurité (CSP) ne le bloque."
                     .to_owned(),
             ];
@@ -189,7 +225,7 @@ async fn evaluate_tracking(clickhouse: &Clickhouse, site: &Site, covered_until: 
                 "site.tracking_missing",
                 title,
                 lines,
-                details,
+                details(),
             )
             .await
         }
@@ -203,13 +239,18 @@ async fn evaluate_tracking(clickhouse: &Clickhouse, site: &Site, covered_until: 
                 format!("Durée de l'alerte : {}.", duration(&alert)),
             ];
             let title = format!("Pulsamet - {} : les visites remontent de nouveau", site.name);
-            settle(site, alert, "site.tracking_restored", title, lines, details).await
+            settle(site, alert, "site.tracking_restored", title, lines, details()).await
         }
         _ => Ok(()),
     }
 }
 
-async fn evaluate_errors(clickhouse: &Clickhouse, site: &Site, covered_until: i64) -> laravel::Result<()> {
+async fn evaluate_errors(
+    clickhouse: &Clickhouse,
+    site: &Site,
+    monitors: &[Monitor],
+    covered_until: i64,
+) -> laravel::Result<()> {
     let open = open_alert(site, SiteAlertKind::VisitorErrors).await?;
     let (from, to) = (covered_until - ERRORS_WINDOW_SECONDS, covered_until);
     let rows = totals(clickhouse.client(), site.id.cast_unsigned(), from, to).await?;
@@ -226,10 +267,11 @@ async fn evaluate_errors(clickhouse: &Clickhouse, site: &Site, covered_until: i6
     )
     .await?;
     let baseline = errors_of(&baseline_rows);
+    let dominant = dominant_code(&rows);
     let details = json!({
         "errors_5xx": window.errors,
         "requests": window.requests,
-        "dominant_code": dominant_code(&rows),
+        "dominant_code": dominant,
         "window_from": from,
         "window_to": to,
     });
@@ -242,10 +284,10 @@ async fn evaluate_errors(clickhouse: &Clickhouse, site: &Site, covered_until: i6
                 spaced(window.requests),
                 window.rate() * 100.0
             )];
-            if let Some(code) = dominant_code(&rows) {
+            if let Some(code) = dominant {
                 lines.push(format!("Code le plus fréquent : {code} ({}).", explanation(code)));
             }
-            let down: Vec<String> = open_incidents(site)
+            let down: Vec<String> = open_incidents(monitors)
                 .await?
                 .into_iter()
                 .map(|monitor| format!("Le moniteur {} est aussi en panne.", monitor.name))
@@ -305,8 +347,8 @@ async fn raise(
             site,
             event_type,
             &alert.id.to_string(),
-            title.clone(),
-            lines.clone(),
+            title,
+            lines,
             json!({ "alert": details }),
         )
         .await
@@ -333,15 +375,7 @@ async fn settle(
         })
         .await?;
 
-        notifications::site_alert(
-            site,
-            event_type,
-            &subject,
-            title.clone(),
-            lines.clone(),
-            details.clone(),
-        )
-        .await
+        notifications::site_alert(site, event_type, &subject, title, lines, details).await
     })
     .await
 }
@@ -350,18 +384,27 @@ fn duration(alert: &SiteAlert) -> String {
     observed_duration(alert.opened_at, now())
 }
 
-async fn traffic(clickhouse: &Clickhouse, site: &Site, from: i64, to: i64) -> laravel::Result<Traffic> {
+/// Les visites Pulsamet ne servent qu'à comparer des volumes Cloudflare assez grands : en dessous
+/// de `min_cloudflare_visits`, la décision est « garder » quoi qu'elles valent, la requête est évitée.
+async fn traffic(
+    clickhouse: &Clickhouse,
+    site: &Site,
+    from: i64,
+    to: i64,
+    min_cloudflare_visits: u64,
+) -> laravel::Result<Traffic> {
     let id = site.id.cast_unsigned();
     let rows = totals(clickhouse.client(), id, from, to).await?;
-    let cloudflare_visits = rows
-        .iter()
-        .find(|total| total.metric == "visits" && total.dimension.is_empty())
-        .map_or(0, |total| total.value);
-    let pulsamet_visits = visits_per_slot(clickhouse.client(), id, from * 1000, to * 1000, 86_400)
-        .await?
-        .iter()
-        .map(|slot| slot.visits)
-        .sum();
+    let cloudflare_visits = sum(&rows, "visits", |dimension| dimension.is_empty()).unwrap_or(0);
+    let pulsamet_visits = if cloudflare_visits < min_cloudflare_visits {
+        0
+    } else {
+        visits_per_slot(clickhouse.client(), id, from * 1000, to * 1000, 86_400)
+            .await?
+            .iter()
+            .map(|slot| slot.visits)
+            .sum()
+    };
 
     Ok(Traffic {
         cloudflare_visits,
@@ -370,15 +413,9 @@ async fn traffic(clickhouse: &Clickhouse, site: &Site, from: i64, to: i64) -> la
 }
 
 fn errors_of(rows: &[Total]) -> Errors {
-    let value = |metric: &str, dimension: &str| {
-        rows.iter()
-            .find(|total| total.metric == metric && total.dimension == dimension)
-            .map_or(0, |total| total.value)
-    };
-
     Errors {
-        errors: value("status", "5xx"),
-        requests: value("requests", ""),
+        errors: sum(rows, "status", |dimension| dimension == "5xx").unwrap_or(0),
+        requests: sum(rows, "requests", |dimension| dimension.is_empty()).unwrap_or(0),
     }
 }
 
@@ -390,29 +427,24 @@ fn dominant_code(rows: &[Total]) -> Option<&'static str> {
 }
 
 /// Moniteurs du site qui ont un incident ouvert.
-async fn open_incidents(site: &Site) -> laravel::Result<Vec<Monitor>> {
-    let monitors = Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await?;
+async fn open_incidents(monitors: &[Monitor]) -> laravel::Result<Vec<&Monitor>> {
     let ids: Vec<_> = monitors.iter().map(|monitor| monitor.id).collect();
     let down = MonitorIncident::query()
         .filter(MonitorIncident::monitor_id.is_in(ids) & MonitorIncident::ended_at.is_null())
         .pluck(MonitorIncident::monitor_id)
         .await?;
 
-    Ok(monitors
-        .into_iter()
-        .filter(|monitor| down.contains(&monitor.id))
-        .collect())
+    Ok(monitors.iter().filter(|monitor| down.contains(&monitor.id)).collect())
 }
 
-async fn in_maintenance(site: &Site) -> laravel::Result<bool> {
-    let now = now();
-    for monitor in Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await? {
-        if maintenance::is_active(monitor.id, now).await? {
-            return Ok(true);
-        }
-    }
+async fn has_open_incident(monitors: &[Monitor]) -> laravel::Result<bool> {
+    Ok(!open_incidents(monitors).await?.is_empty())
+}
 
-    Ok(false)
+async fn in_maintenance(monitors: &[Monitor]) -> laravel::Result<bool> {
+    let ids: Vec<_> = monitors.iter().map(|monitor| monitor.id).collect();
+
+    maintenance::any_active(&ids, now()).await
 }
 
 #[cfg(test)]

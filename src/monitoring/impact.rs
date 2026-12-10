@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 use pulsamet_analytics::query::visits_per_slot;
@@ -19,9 +20,11 @@ use crate::monitoring::{from_millis, maintenance, millis, now};
 use crate::services::clickhouse::Clickhouse;
 
 pub const SLOT_SECONDS: i64 = 15 * 60;
-const REFERENCE_WEEKS: i64 = 4;
+pub(crate) const REFERENCE_WEEKS: i64 = 4;
 /// Au-delà, la comparaison hebdomadaire perd son sens.
 const MAX_DURATION_MS: i64 = 14 * 24 * 3600 * 1000;
+/// Remonte jusqu'aux créneaux de référence les plus anciens, changements d'heure compris.
+const OUTAGES_MARGIN_MS: i64 = (REFERENCE_WEEKS * 7 + 2) * 24 * 3600 * 1000;
 
 pub async fn for_incident(
     clickhouse: &Clickhouse,
@@ -38,11 +41,12 @@ pub async fn for_incident(
         return Ok(unavailable("Le fuseau horaire du site est invalide."));
     };
 
-    let outages = site_outages(&site, now()).await?;
     let own = Interval::new(
         millis(incident.first_failure_at),
         millis(incident.ended_at.unwrap_or_else(now)),
     );
+    let oldest = from_millis(own.start - MAX_DURATION_MS - OUTAGES_MARGIN_MS);
+    let outages = site_outages(&site, oldest, now()).await?;
     let Some(period) = outages.iter().copied().find(|outage| outage.intersect(own).is_some()) else {
         return Ok(unavailable("Période d'incident vide."));
     };
@@ -114,14 +118,21 @@ pub(crate) fn shift_weeks(at_ms: i64, weeks: i64, tz: &TimeZone) -> i64 {
         })
 }
 
-/// Incidents de tous les moniteurs du site, fusionnés.
-async fn site_outages(site: &Site, until: Timestamp) -> laravel::Result<Vec<Interval>> {
-    let monitor_ids = Monitor::query()
+async fn site_monitor_ids(site: &Site) -> laravel::Result<Vec<Uuid>> {
+    Monitor::query()
         .filter(Monitor::site_id.eq(site.id))
         .pluck(Monitor::id)
-        .await?;
+        .await
+}
+
+/// Incidents de tous les moniteurs du site, fusionnés. Ceux terminés avant `since` sont ignorés :
+/// ils sont trop anciens pour toucher la période ou ses créneaux de référence.
+async fn site_outages(site: &Site, since: Timestamp, until: Timestamp) -> laravel::Result<Vec<Interval>> {
     let incidents = MonitorIncident::query()
-        .filter(MonitorIncident::monitor_id.is_in(monitor_ids))
+        .filter(
+            MonitorIncident::monitor_id.is_in(site_monitor_ids(site).await?)
+                & (MonitorIncident::ended_at.is_null() | MonitorIncident::ended_at.ge(since)),
+        )
         .get()
         .await?;
     let intervals: Vec<Interval> = incidents
@@ -140,17 +151,8 @@ async fn site_outages(site: &Site, until: Timestamp) -> laravel::Result<Vec<Inte
 async fn site_maintenance(site: &Site, period: Interval, tz: &TimeZone) -> laravel::Result<Vec<Interval>> {
     let from = from_millis(shift_weeks(period.start, REFERENCE_WEEKS, tz) - SLOT_SECONDS * 1000);
     let to = from_millis(period.end);
-    let monitor_ids = Monitor::query()
-        .filter(Monitor::site_id.eq(site.id))
-        .pluck(Monitor::id)
-        .await?;
 
-    let mut intervals = Vec::new();
-    for monitor_id in monitor_ids {
-        intervals.extend(maintenance::monitor_intervals(monitor_id, from, to).await?);
-    }
-
-    Ok(stats::union(&intervals))
+    maintenance::monitors_intervals(&site_monitor_ids(site).await?, from, to).await
 }
 
 fn unavailable(reason: &str) -> Value {

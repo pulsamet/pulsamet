@@ -8,26 +8,14 @@ use app::monitoring::site_alerts;
 use laravel::db::Json;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-use laravel::time::Timestamp;
 use pulsamet_cloudflare::{MetricRow, insert_metrics};
-use support::{TestClickhouse, site};
+use support::{TestClickhouse, at, cloudflare_row, site};
 
 const NOW: &str = "2026-12-10T12:00:00Z";
 const COVERED_UNTIL: &str = "2026-12-10T11:55:00Z";
 
-fn at(value: &str) -> Timestamp {
-    value.parse().unwrap()
-}
-
 fn row(when: &str, metric: &'static str, dimension: &str, value: u64) -> MetricRow {
-    MetricRow {
-        bucket: at(when).as_second(),
-        dataset: "http",
-        metric,
-        dimension: dimension.to_owned(),
-        value,
-        estimated: false,
-    }
+    cloudflare_row(when, "http", metric, dimension, value)
 }
 
 async fn watched_site() -> laravel::Result<app::models::Site> {

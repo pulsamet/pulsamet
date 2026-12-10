@@ -21,6 +21,14 @@ impl ConnectionInput {
         self.zone_id.as_deref().map(str::trim).filter(|id| !id.is_empty())
     }
 
+    pub fn candidate<'a>(&'a self, excluded_hosts: &'a [String]) -> Candidate<'a> {
+        Candidate {
+            token: self.token.trim(),
+            zone_id: self.zone_id(),
+            excluded_hosts,
+        }
+    }
+
     pub fn excluded_hosts(&self) -> Vec<String> {
         self.excluded_hosts
             .as_deref()
@@ -52,12 +60,7 @@ pub async fn store(
     }
 
     let excluded = input.excluded_hosts();
-    let candidate = Candidate {
-        token: input.token.trim(),
-        zone_id: input.zone_id(),
-        excluded_hosts: &excluded,
-    };
-    connection::connect(&site, &user, &candidate)
+    connection::connect(&site, &user, &input.candidate(&excluded))
         .await
         .map_err(connection::CheckError::into_error)?;
 
@@ -73,9 +76,8 @@ pub async fn update(
 
     let excluded = input.excluded_hosts();
     let candidate = Candidate {
-        token: input.token.trim(),
         zone_id: input.zone_id().or(Some(integration.config.zone_id.as_str())),
-        excluded_hosts: &excluded,
+        ..input.candidate(&excluded)
     };
     connection::connect(&site, &user, &candidate)
         .await

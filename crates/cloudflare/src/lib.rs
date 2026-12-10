@@ -9,15 +9,15 @@ pub mod query;
 pub mod response;
 pub mod store;
 
-pub use capabilities::{Availability, Capabilities, DatasetSettings, MetricAvailability, SecurityMode, TimeDimension};
-pub use error::{Failure, sanitize};
-pub use hosts::{HostScope, in_zone};
+pub use capabilities::{Availability, Capabilities, MetricAvailability, SecurityMode};
+pub use error::Failure;
+pub use hosts::HostScope;
 pub use query::{
-    Alias, Dataset, GRAPHQL_URL, HttpQuery, Request, SecurityQuery, Window, ZONES_URL, floor_to, http_request,
-    parse_rfc3339, rfc3339, security_request, settings_request,
+    Alias, Dataset, GRAPHQL_URL, Request, Window, ZONES_URL, ceil_to, floor_to, http_request, security_request,
+    settings_request,
 };
-pub use response::{MetricRow, Parsed, SecurityParsed, parse_http, parse_security};
+pub use response::{MetricRow, parse_http, parse_security};
 pub use store::{
-    Bounds, OriginLatency, Point, Total, bounds, delete_metrics_before, delete_site_metrics, insert_metrics, migrate,
-    origin_latency, series, totals,
+    OriginLatency, Point, Total, bounds, delete_metrics_before, delete_site_metrics, insert_metrics, migrate,
+    origin_latency, series, series_in_windows, series_many, totals, value,
 };

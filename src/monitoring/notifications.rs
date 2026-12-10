@@ -17,13 +17,13 @@ use pulsamet_monitoring::{CheckResult, ErrorCategory};
 use serde_json::{Value, json};
 use sha2::Sha256;
 
-use crate::cloudflare::incident::spaced;
 use crate::config::monitoring::Monitoring;
 use crate::mail::MonitorAlert;
 use crate::models::{
     ChannelSettings, ChannelType, Monitor, MonitorIncident, MonitorType, NotificationChannel, OutboxMessage,
     OutboxStatus, Site, SiteIntegration,
 };
+use crate::monitoring::format::spaced;
 use crate::monitoring::{alert_context, discord, form, scheduler};
 
 pub const PAYLOAD_VERSION: u8 = 1;
@@ -85,11 +85,15 @@ pub async fn incident_up(monitor: &Monitor, incident: &MonitorIncident, result: 
         "incident": incident_json(monitor, incident),
         "check": { "latency_ms": result.latency_ms, "status_code": result.status_code },
     });
-    if let Some(lost) = alert_context::bounded(alert_context::lost_visits(monitor, incident)).await {
+    let (lost, errors) = tokio::join!(
+        alert_context::bounded(alert_context::lost_visits(monitor, incident)),
+        alert_context::bounded(alert_context::cloudflare_errors(monitor, incident)),
+    );
+    if let Some(lost) = lost {
         lines.push(format!("Environ {} visites perdues (estimation).", spaced(lost)));
         details["impact"] = json!({ "lost_visits": lost });
     }
-    if let Some(errors) = alert_context::bounded(alert_context::cloudflare_errors(monitor, incident)).await {
+    if let Some(errors) = errors {
         lines.push(errors.line());
         details["cloudflare"] = errors.json();
     }
@@ -252,7 +256,7 @@ pub async fn integration_disconnected(site: &Site, integration: &SiteIntegration
             format!("Zone : {zone}"),
         ],
         url: format!("{}/sites/{}/edit", app_url(), site.id),
-        details: json!({ "site": { "id": site.id, "name": site.name, "domain": site.domain } }),
+        details: site_json(site),
     };
 
     enqueue_to(site_channels(site).await?, alert).await
@@ -268,7 +272,7 @@ pub async fn site_alert(
     lines: Vec<String>,
     details: Value,
 ) -> laravel::Result<()> {
-    let mut site_details = json!({ "site": { "id": site.id, "name": site.name, "domain": site.domain } });
+    let mut site_details = site_json(site);
     merge(&mut site_details, details);
     let alert = Alert {
         event_type,
@@ -284,24 +288,26 @@ pub async fn site_alert(
     enqueue_to(site_channels(site).await?, alert).await
 }
 
+fn site_json(site: &Site) -> Value {
+    json!({ "site": { "id": site.id, "name": site.name, "domain": site.domain } })
+}
+
 /// Union des canaux actifs des moniteurs du site.
 async fn site_channels(site: &Site) -> laravel::Result<Vec<NotificationChannel>> {
-    let mut channels: Vec<NotificationChannel> = Vec::new();
-    for monitor in Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await? {
-        let enabled = monitor
-            .channels()
-            .query()
-            .filter(NotificationChannel::enabled.eq(true))
-            .get()
-            .await?;
-        for channel in enabled {
-            if !channels.iter().any(|known| known.id == channel.id) {
-                channels.push(channel);
-            }
-        }
-    }
+    let site_id = site.id;
+    let ids: Vec<i64> = db::query!(
+        "SELECT DISTINCT mc.channel_id FROM monitor_channels mc
+        JOIN monitors m ON m.id = mc.monitor_id
+        WHERE m.site_id = {site_id}"
+    )
+    .select_as()
+    .await?;
 
-    Ok(channels)
+    NotificationChannel::query()
+        .filter(NotificationChannel::id.is_in(ids) & NotificationChannel::enabled.eq(true))
+        .order_by(NotificationChannel::id)
+        .get()
+        .await
 }
 
 struct Alert<'a> {

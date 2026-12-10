@@ -1,5 +1,7 @@
 //! Fenêtres de maintenance : les contrôles continuent, les alertes attendent la fin de la fenêtre.
 
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::model::update;
 use laravel::prelude::*;
@@ -72,34 +74,116 @@ pub fn parse_time(value: Option<&str>) -> Option<Time> {
     value?.parse().ok()
 }
 
+#[derive(db::FromRow)]
+struct Target {
+    monitor_id: Uuid,
+    maintenance_window_id: i64,
+}
+
+/// Fenêtres actives qui ciblent un groupe de moniteurs, chargées en deux requêtes.
+pub struct Targets {
+    windows: HashMap<i64, MaintenanceWindow>,
+    by_monitor: HashMap<Uuid, Vec<i64>>,
+}
+
+impl Targets {
+    /// Chaque fenêtre une seule fois, même si elle cible plusieurs moniteurs.
+    pub fn windows(&self) -> impl Iterator<Item = &MaintenanceWindow> {
+        self.windows.values()
+    }
+
+    pub fn is_active(&self, monitor_id: Uuid, at: Timestamp) -> bool {
+        let Some(ids) = self.by_monitor.get(&monitor_id) else {
+            return false;
+        };
+
+        covers(ids.iter().filter_map(|id| self.windows.get(id)), at)
+    }
+}
+
+pub async fn windows_for_monitors(monitor_ids: &[Uuid]) -> laravel::Result<Targets> {
+    if monitor_ids.is_empty() {
+        return Ok(Targets {
+            windows: HashMap::new(),
+            by_monitor: HashMap::new(),
+        });
+    }
+
+    let targets = db::query!(
+        "SELECT monitor_id, maintenance_window_id FROM monitor_maintenance_targets WHERE monitor_id IN ({...monitor_ids})"
+    )
+    .select_as::<Target>()
+    .await?;
+    let window_ids: Vec<i64> = targets.iter().map(|target| target.maintenance_window_id).collect();
+    let windows: HashMap<i64, MaintenanceWindow> = MaintenanceWindow::query()
+        .filter(MaintenanceWindow::id.is_in(window_ids) & MaintenanceWindow::active.eq(true))
+        .get()
+        .await?
+        .into_iter()
+        .map(|window| (window.id, window))
+        .collect();
+
+    let mut by_monitor: HashMap<Uuid, Vec<i64>> = HashMap::new();
+    for target in targets {
+        if windows.contains_key(&target.maintenance_window_id) {
+            by_monitor
+                .entry(target.monitor_id)
+                .or_default()
+                .push(target.maintenance_window_id);
+        }
+    }
+
+    Ok(Targets { windows, by_monitor })
+}
+
 /// Fenêtres actives qui ciblent le moniteur.
 pub async fn windows_for(monitor_id: Uuid) -> laravel::Result<Vec<MaintenanceWindow>> {
-    let ids: Vec<i64> =
-        db::query!("SELECT maintenance_window_id FROM monitor_maintenance_targets WHERE monitor_id = {monitor_id}")
-            .select_as()
-            .await?;
+    let mut windows: Vec<MaintenanceWindow> = windows_for_monitors(&[monitor_id])
+        .await?
+        .windows
+        .into_values()
+        .collect();
+    windows.sort_by_key(|window| window.id);
 
-    MaintenanceWindow::query()
-        .filter(MaintenanceWindow::id.is_in(ids) & MaintenanceWindow::active.eq(true))
-        .get()
-        .await
+    Ok(windows)
 }
 
 /// Intervalles de maintenance d'un moniteur sur une période, fusionnés.
 pub async fn monitor_intervals(monitor_id: Uuid, from: Timestamp, to: Timestamp) -> laravel::Result<Vec<Interval>> {
-    let windows = windows_for(monitor_id).await?;
-    let all: Vec<Interval> = windows.iter().flat_map(|window| intervals(window, from, to)).collect();
+    monitors_intervals(&[monitor_id], from, to).await
+}
+
+/// Intervalles de maintenance d'un groupe de moniteurs sur une période, fusionnés.
+pub async fn monitors_intervals(
+    monitor_ids: &[Uuid],
+    from: Timestamp,
+    to: Timestamp,
+) -> laravel::Result<Vec<Interval>> {
+    let targets = windows_for_monitors(monitor_ids).await?;
+    let all: Vec<Interval> = targets
+        .windows()
+        .flat_map(|window| intervals(window, from, to))
+        .collect();
 
     Ok(pulsamet_monitoring::stats::union(&all))
 }
 
 pub async fn is_active(monitor_id: Uuid, at: Timestamp) -> laravel::Result<bool> {
-    let instant = at.as_millisecond();
-    let around = monitor_intervals(monitor_id, at - 1.seconds(), at + 1.seconds()).await?;
+    Ok(windows_for_monitors(&[monitor_id]).await?.is_active(monitor_id, at))
+}
 
-    Ok(around
-        .iter()
-        .any(|interval| interval.start <= instant && instant < interval.end))
+/// `true` si au moins l'un des moniteurs est en maintenance à cet instant.
+pub async fn any_active(monitor_ids: &[Uuid], at: Timestamp) -> laravel::Result<bool> {
+    Ok(covers(windows_for_monitors(monitor_ids).await?.windows(), at))
+}
+
+fn covers<'a>(windows: impl IntoIterator<Item = &'a MaintenanceWindow>, at: Timestamp) -> bool {
+    let instant = at.as_millisecond();
+
+    windows
+        .into_iter()
+        .flat_map(|window| intervals(window, at - 1.seconds(), at + 1.seconds()))
+        .any(|interval| interval.start <= instant && instant < interval.end)
 }
 
 /// À la fin d'une maintenance, une panne toujours en cours est notifiée une seule fois.

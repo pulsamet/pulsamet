@@ -6,11 +6,13 @@ use std::collections::BTreeMap;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use pulsamet_analytics::Client;
 use pulsamet_analytics::query::{self, Scope};
-use pulsamet_cloudflare::{Point, Total, bounds, series, totals};
+use pulsamet_cloudflare::store::Error as StoreError;
+use pulsamet_cloudflare::{Point, Total, bounds, series, series_many, totals, value};
 use serde_json::{Value, json};
 
-use crate::http::dashboard::to_time_date;
+use crate::monitoring::to_time_date;
 use crate::services::clickhouse::Clickhouse;
 
 const SERIES_STEP_SECONDS: u32 = 900;
@@ -29,33 +31,28 @@ pub async fn stats(
     let client = clickhouse.client();
     let id = site_id.cast_unsigned();
 
-    let start = day_start(from, timezone)?;
-    let end = day_start(to.saturating_add(1.day()), timezone)?;
+    let (start, end) = day_range(from, to, timezone)?;
     let length = i64::from((to - from).get_days()) + 1;
     let previous_start = day_start(
         from.saturating_sub(1.day()).saturating_sub((length - 1).days()),
         timezone,
     )?;
-
-    let current = totals(client, id, start, end).await?;
-    let known = bounds(client, id).await?;
-    let previous = match known {
-        Some(known) if known.first <= previous_start => totals(client, id, previous_start, start).await?,
-        _ => Vec::new(),
-    };
-    let points = series(client, id, "requests", start, end, SERIES_STEP_SECONDS).await?;
     let slots = slots(from, to, timezone)?;
-    let visit_points = series(client, id, "visits", start, end, SERIES_STEP_SECONDS).await?;
-    let values = fill(&points, &slots);
-    let visit_values = fill(&visit_points, &slots);
-    let pulsamet_visits = match query::summary(client, analytics).await {
-        Ok(summary) => Some(summary.visits),
-        Err(error) => {
-            tracing::warn!(%error, "Pulsamet visits unavailable for the Cloudflare page");
 
-            None
-        }
+    let (current, known, previous, mut found, pulsamet_visits) = tokio::try_join!(
+        totals(client, id, start, end),
+        bounds(client, id),
+        totals(client, id, previous_start, start),
+        series_many(client, id, &["requests", "visits"], start, end, SERIES_STEP_SECONDS),
+        async { Ok::<_, StoreError>(pulsamet_visits(client, analytics).await) },
+    )?;
+    let previous = if known.is_some_and(|known| known.first <= previous_start) {
+        previous
+    } else {
+        Vec::new()
     };
+    let values = fill(&found.remove("requests").unwrap_or_default(), &slots);
+    let visit_values = fill(&found.remove("visits").unwrap_or_default(), &slots);
 
     Ok(json!({
         "empty": current.is_empty(),
@@ -81,6 +78,17 @@ pub async fn stats(
     }))
 }
 
+async fn pulsamet_visits(client: &Client, analytics: &Scope) -> Option<u64> {
+    match query::summary(client, analytics).await {
+        Ok(summary) => Some(summary.visits),
+        Err(error) => {
+            tracing::warn!(%error, "Pulsamet visits unavailable for the Cloudflare page");
+
+            None
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Slot {
     pub start: i64,
@@ -89,8 +97,7 @@ pub struct Slot {
 
 /// Une heure par créneau pour un seul jour, sinon un jour du site par créneau.
 pub fn slots(from: Date, to: Date, timezone: &str) -> laravel::Result<Vec<Slot>> {
-    let start = day_start(from, timezone)?;
-    let end = day_start(to.saturating_add(1.day()), timezone)?;
+    let (start, end) = day_range(from, to, timezone)?;
 
     if from == to {
         return Ok((start..end)
@@ -149,20 +156,11 @@ pub async fn errors(
 ) -> laravel::Result<Value> {
     let client = clickhouse.client();
     let id = site_id.cast_unsigned();
-    let (start, end) = (
-        day_start(from, timezone)?,
-        day_start(to.saturating_add(1.day()), timezone)?,
-    );
+    let (start, end) = day_range(from, to, timezone)?;
     let slots = slots(from, to, timezone)?;
-    let failures = fill_dimension(
-        &series(client, id, "status", start, end, SERIES_STEP_SECONDS).await?,
-        &slots,
-        "5xx",
-    );
-    let requests = fill(
-        &series(client, id, "requests", start, end, SERIES_STEP_SECONDS).await?,
-        &slots,
-    );
+    let mut found = series_many(client, id, &["status", "requests"], start, end, SERIES_STEP_SECONDS).await?;
+    let failures = fill_dimension(&found.remove("status").unwrap_or_default(), &slots, "5xx");
+    let requests = fill(&found.remove("requests").unwrap_or_default(), &slots);
 
     slots
         .iter()
@@ -177,25 +175,24 @@ pub async fn errors(
         .map(Value::from)
 }
 
-/// Visites vues par le script Pulsamet sur celles que Cloudflare a comptées. Les visites
-/// Cloudflare n'existent qu'à partir de leur premier import : la comparaison ne porte que sur
-/// les jours entiers couverts, et `since` indique le premier jour quand il suit le début de la période.
-pub async fn coverage(
+/// Premier jour entier couvert par les visites Cloudflare dans la période, et leur total depuis ce jour.
+pub struct Overlap {
+    covered: Date,
+    cloudflare: u64,
+}
+
+/// Les visites Cloudflare n'existent qu'à partir de leur premier import : `None` quand aucun jour
+/// entier de la période n'en a.
+pub async fn overlap(
     clickhouse: &Clickhouse,
     site_id: i64,
     timezone: &str,
     from: Date,
     to: Date,
-    analytics: &Scope,
-    visits: u64,
-) -> laravel::Result<Value> {
-    let client = clickhouse.client();
-    let (start, end) = (
-        day_start(from, timezone)?,
-        day_start(to.saturating_add(1.day()), timezone)?,
-    );
+) -> laravel::Result<Option<Overlap>> {
+    let (start, end) = day_range(from, to, timezone)?;
     let points = series(
-        client,
+        clickhouse.client(),
         site_id.cast_unsigned(),
         "visits",
         start,
@@ -205,7 +202,7 @@ pub async fn coverage(
     .await?;
     let totals = points.iter().filter(|point| point.dimension.is_empty());
     let Some(first) = totals.clone().map(|point| point.at).min() else {
-        return Ok(Value::Null);
+        return Ok(None);
     };
 
     let mut covered = from;
@@ -213,7 +210,7 @@ pub async fn coverage(
         covered = covered.saturating_add(1.day());
     }
     if covered > to {
-        return Ok(Value::Null);
+        return Ok(None);
     }
 
     let covered_start = day_start(covered, timezone)?;
@@ -221,27 +218,46 @@ pub async fn coverage(
         .filter(|point| point.at >= covered_start)
         .map(|point| point.value)
         .sum();
-    if cloudflare == 0 {
-        return Ok(Value::Null);
-    }
 
+    Ok((cloudflare > 0).then_some(Overlap { covered, cloudflare }))
+}
+
+/// Visites vues par le script Pulsamet sur celles que Cloudflare a comptées. La comparaison ne
+/// porte que sur les jours entiers couverts, et `since` indique le premier jour quand il suit le
+/// début de la période. `visits` est le total Pulsamet de la période entière.
+pub async fn coverage(
+    clickhouse: &Clickhouse,
+    overlap: &Overlap,
+    from: Date,
+    analytics: &Scope,
+    visits: u64,
+) -> laravel::Result<Value> {
+    let covered = overlap.covered;
     let pulsamet = if covered == from {
         visits
     } else {
         let mut partial = analytics.clone();
         partial.range.from = to_time_date(covered)?;
 
-        query::summary(client, &partial).await?.visits
+        query::summary(clickhouse.client(), &partial).await?.visits
     };
 
     Ok(json!({
-        "ratio": (pulsamet as f64 / cloudflare as f64).min(1.0),
+        "ratio": (pulsamet as f64 / overlap.cloudflare as f64).min(1.0),
         "since": (covered > from).then(|| covered.to_string()),
     }))
 }
 
 fn day_start(date: Date, timezone: &str) -> laravel::Result<i64> {
     Ok(date.at(0, 0, 0, 0).in_tz(timezone)?.timestamp().as_second())
+}
+
+/// `[début du premier jour, début du lendemain du dernier[` en secondes Unix.
+fn day_range(from: Date, to: Date, timezone: &str) -> laravel::Result<(i64, i64)> {
+    Ok((
+        day_start(from, timezone)?,
+        day_start(to.saturating_add(1.day()), timezone)?,
+    ))
 }
 
 fn local(seconds: i64, timezone: &str) -> laravel::Result<String> {
@@ -273,21 +289,21 @@ pub(crate) fn cache_split(totals: &[Total]) -> Option<(u64, u64)> {
     let reached = |status: &str| !matches!(status, "" | "unknown" | "none");
     let known = sum(totals, "cache", reached).filter(|known| *known > 0)?;
 
-    Some((
-        sum(totals, "cache", |status| status == "hit").unwrap_or_default(),
-        known,
-    ))
+    Some((value(totals, "cache", "hit"), known))
+}
+
+pub(crate) fn cache_rate(totals: &[Total]) -> Option<f64> {
+    cache_split(totals).map(|(hits, known)| hits as f64 / known as f64)
 }
 
 fn cache(current: &[Total], previous: &[Total]) -> Value {
-    let rate = |split: Option<(u64, u64)>| split.map(|(hits, known)| hits as f64 / known as f64);
     let (hits, known) = cache_split(current).unzip();
 
     json!({
         "hits": hits,
         "known": known,
-        "rate": rate(cache_split(current)),
-        "previousRate": rate(cache_split(previous)),
+        "rate": cache_rate(current),
+        "previousRate": cache_rate(previous),
     })
 }
 
@@ -295,9 +311,6 @@ fn estimated(totals: &[Total]) -> Value {
     let any = |metric: &str| totals.iter().any(|total| total.metric == metric && total.estimated);
 
     json!({
-        "requests": any("requests"),
-        "visits": any("visits"),
-        "bytes": any("bytes"),
         "cache": any("cache"),
         "status": any("status"),
         "country": any("country"),

@@ -7,6 +7,7 @@ pub mod discord;
 pub mod domains;
 pub mod export;
 pub mod form;
+pub mod format;
 pub mod heartbeat;
 pub mod impact;
 pub mod imports;
@@ -25,6 +26,7 @@ use laravel::config::Section;
 use laravel::container::Inject;
 use laravel::task;
 use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 use pulsamet_monitoring::ProbeOptions;
 use time::OffsetDateTime;
 
@@ -36,6 +38,14 @@ pub fn probe_options(monitor: &Monitor, settings: &Monitoring) -> ProbeOptions {
     let timeout = Duration::from_millis(u64::try_from(monitor.timeout_ms).unwrap_or(10_000));
 
     ProbeOptions::new(timeout, settings.network_policy())
+}
+
+pub fn to_time_date(date: Date) -> laravel::Result<time::Date> {
+    let month = time::Month::try_from(date.month().cast_unsigned())
+        .map_err(|error| laravel::Error::msg(format!("Invalid month: {error}")))?;
+
+    time::Date::from_calendar_date(i32::from(date.year()), month, date.day().cast_unsigned())
+        .map_err(|error| laravel::Error::msg(format!("Date out of range: {error}")))
 }
 
 pub fn to_offset(at: Timestamp) -> OffsetDateTime {
