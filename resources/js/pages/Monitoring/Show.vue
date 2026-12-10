@@ -33,6 +33,7 @@ import type {
     MonitorNotification,
     MonitorStats,
     MonitorSummary,
+    RealUserLatencyPoint,
 } from '@/types/monitoring';
 import { Link, router, usePoll } from '@inertiajs/vue3';
 import { ChevronDown, LoaderCircle, Pause, Pencil, Play, TriangleAlert, Zap } from '@lucide/vue';
@@ -54,6 +55,7 @@ const props = defineProps<{
     notifications: MonitorNotification[];
     canUpdate: boolean;
     heartbeatUrl: string | null;
+    realUserLatency?: RealUserLatencyPoint[] | null;
 }>();
 
 const ranges = [
@@ -68,7 +70,7 @@ function selectRange(key: string) {
         urlWith(`/monitors/${props.monitor.id}`, { range: key }),
         {},
         {
-            only: ['range', 'stats', 'latency', 'incidents'],
+            only: ['range', 'stats', 'latency', 'incidents', 'realUserLatency'],
             preserveState: true,
             preserveScroll: true,
             replace: true,
@@ -594,7 +596,11 @@ const detailsOpen = ref(false);
     <section v-if="monitor.type !== 'heartbeat'" class="space-y-3" aria-label="Temps de réponse">
         <h2 class="text-sm font-semibold">Temps de réponse</h2>
         <div class="rounded-xl border px-3 pt-5 pb-3 sm:px-5">
-            <MonitorLatencyChart v-if="latency.length > 1" :points="latency" />
+            <MonitorLatencyChart
+                v-if="latency.length > 1"
+                :points="latency"
+                :real-user-points="realUserLatency ?? []"
+            />
             <p v-else class="py-8 text-center text-sm text-muted-foreground">Pas assez de mesures sur la période.</p>
         </div>
     </section>

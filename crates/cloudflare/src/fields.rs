@@ -16,6 +16,10 @@ pub const COUNTRY: &str = "clientCountryName";
 pub const ACTION: &str = "action";
 pub const BYTES: &str = "edgeResponseBytes";
 pub const VISITS: &str = "visits";
+pub const ORIGIN_P50: &str = "originResponseDurationMsP50";
+pub const ORIGIN_P95: &str = "originResponseDurationMsP95";
+/// Statuts de cache dont la requête est allée jusqu'à l'origine.
+pub const ORIGIN_CACHE_STATUSES: &[&str] = &["dynamic", "miss", "expired", "bypass", "revalidated"];
 
 pub const HTTP_DATASET: &str = "httpRequestsAdaptiveGroups";
 pub const FIREWALL_GROUPS_DATASET: &str = "firewallEventsAdaptiveGroups";

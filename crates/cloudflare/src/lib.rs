@@ -18,5 +18,6 @@ pub use query::{
 };
 pub use response::{MetricRow, Parsed, SecurityParsed, parse_http, parse_security};
 pub use store::{
-    Bounds, Point, Total, bounds, delete_metrics_before, delete_site_metrics, insert_metrics, migrate, series, totals,
+    Bounds, OriginLatency, Point, Total, bounds, delete_metrics_before, delete_site_metrics, insert_metrics, migrate,
+    origin_latency, series, totals,
 };

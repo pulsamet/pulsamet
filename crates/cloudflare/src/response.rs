@@ -171,6 +171,30 @@ pub fn parse_http(body: &Value, requested: &[Alias], time: TimeDimension) -> Par
                         totals.add(at, "http", "status", code.to_string(), count);
                     }
                 }
+                "latency" => {
+                    let Some(at) = bucket(dimensions, time.field()) else {
+                        continue;
+                    };
+                    let quantiles = &row["quantiles"];
+                    if count == 0 || !quantiles[fields::ORIGIN_P50].is_number() {
+                        continue;
+                    }
+                    totals.add(
+                        at,
+                        "http",
+                        "origin_p50",
+                        String::new(),
+                        number(&quantiles[fields::ORIGIN_P50]),
+                    );
+                    totals.add(
+                        at,
+                        "http",
+                        "origin_p95",
+                        String::new(),
+                        number(&quantiles[fields::ORIGIN_P95]),
+                    );
+                    totals.add(at, "http", "origin_requests", String::new(), count);
+                }
                 "country" => {
                     let Some(at) = bucket(dimensions, fields::HOUR) else {
                         continue;
@@ -290,8 +314,17 @@ mod tests {
             "country": [
                 { "count": 90, "dimensions": { "datetimeHour": "2026-12-10T10:00:00Z", "clientCountryName": "fr" } },
             ],
+            "latency": [
+                { "count": 40, "quantiles": { "originResponseDurationMsP50": 180.4, "originResponseDurationMsP95": 920 }, "dimensions": { "datetimeFiveMinutes": "2026-12-10T10:05:00Z" } },
+            ],
         }));
-        let requested = [Alias::Requests, Alias::Status, Alias::Cache, Alias::Country];
+        let requested = [
+            Alias::Requests,
+            Alias::Status,
+            Alias::Cache,
+            Alias::Country,
+            Alias::Latency,
+        ];
 
         let parsed = parse_http(&body, &requested, TimeDimension::FiveMinutes);
 
@@ -304,6 +337,9 @@ mod tests {
         assert!(find(&parsed, "status", "503").is_empty());
         assert_eq!(find(&parsed, "cache", "hit")[0].value, 70);
         assert_eq!(find(&parsed, "country", "FR")[0].bucket, 1_796_896_800);
+        assert_eq!(find(&parsed, "origin_p50", "")[0].value, 180);
+        assert_eq!(find(&parsed, "origin_p95", "")[0].value, 920);
+        assert_eq!(find(&parsed, "origin_requests", "")[0].value, 40);
         assert!(parsed.rows.iter().all(|row| row.estimated));
     }
 

@@ -74,6 +74,8 @@ fn settings(free: bool) -> Value {
         "dimensions_clientCountryName",
         "sum_edgeResponseBytes",
         "sum_visits",
+        "quantiles_originResponseDurationMsP50",
+        "quantiles_originResponseDurationMsP95",
     ]);
     let events = dataset(&["clientRequestHTTPHost", "action", "datetime"]);
     let groups = if free {
@@ -116,6 +118,9 @@ fn traffic() -> Value {
         ],
         "country": [
             { "count": 200, "dimensions": { "datetimeHour": "2026-12-10T10:00:00Z", "clientCountryName": "FR" } },
+        ],
+        "latency": [
+            { "count": 50, "quantiles": { "originResponseDurationMsP50": 200, "originResponseDurationMsP95": 900 }, "dimensions": { "datetimeFiveMinutes": five("05") } },
         ],
     }))
 }
@@ -408,6 +413,8 @@ async fn a_sync_stores_the_traffic_once_however_often_a_window_is_read(app: Appl
     assert_eq!(total(&stored, "status", "521"), Some(6));
     assert_eq!(total(&stored, "cache", "hit"), Some(150));
     assert_eq!(total(&stored, "country", "FR"), Some(200));
+    assert_eq!(total(&stored, "origin_p50", ""), Some(200));
+    assert_eq!(total(&stored, "origin_requests", ""), Some(50));
     assert_eq!(total(&stored, "action", "block"), Some(3));
 
     let points = series(

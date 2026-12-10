@@ -38,7 +38,7 @@ impl Range {
     }
 
     /// Tranches du graphique de latence : environ cent points quelle que soit la période.
-    fn bucket_seconds(self) -> u32 {
+    pub fn bucket_seconds(self) -> u32 {
         match self {
             Self::Day => 15 * 60,
             Self::Week => 2 * 3600,

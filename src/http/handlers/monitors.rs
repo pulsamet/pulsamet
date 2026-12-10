@@ -9,6 +9,7 @@ use laravel::str::Uuid;
 use pulsamet_monitoring::store;
 use serde_json::{Value, json};
 
+use crate::cloudflare::latency;
 use crate::config::monitoring::Monitoring;
 use crate::models::{
     Monitor, MonitorDomainState, MonitorIncident, MonitorPolicy, MonitorState, MonitorTlsState, MonitorType,
@@ -213,8 +214,38 @@ pub async fn show(
             })).collect::<Vec<_>>(),
             heartbeatUrl => heartbeat_url(&monitor, can_update),
             canUpdate => can_update,
+            realUserLatency => inertia::defer(async move || real_user_latency(&clickhouse, &monitor, range, &window).await),
         },
     ))
+}
+
+async fn real_user_latency(
+    clickhouse: &Clickhouse,
+    monitor: &Monitor,
+    range: Range,
+    window: &Window,
+) -> laravel::Result<Value> {
+    let Some(site_id) = monitor.site_id else {
+        return Ok(Value::Null);
+    };
+
+    let points = latency::real_user(
+        clickhouse,
+        site_id,
+        window.from.as_second(),
+        window.to.as_second(),
+        i64::from(range.bucket_seconds()),
+    )
+    .await;
+
+    Ok(match points {
+        Ok(points) => json!(points),
+        Err(error) => {
+            tracing::warn!(%error, "Cloudflare origin latency unavailable");
+
+            Value::Null
+        }
+    })
 }
 
 pub async fn edit(Authenticated(user): Authenticated<User>, monitor: Monitor) -> laravel::Result<Page> {

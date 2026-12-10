@@ -172,6 +172,39 @@ pub async fn series(
         .await
 }
 
+/// Latence de l'origine d'un créneau de 5 minutes : médiane et p95 en ms, pour `requests` requêtes
+/// arrivées jusqu'à l'origine.
+#[derive(Debug, Clone, PartialEq, Eq, Row, Deserialize)]
+pub struct OriginLatency {
+    pub at: i64,
+    pub p50: u64,
+    pub p95: u64,
+    pub requests: u64,
+}
+
+/// Créneaux ayant au moins une requête mesurée, sur `[from, to[` (secondes Unix). Les centiles ne
+/// s'additionnent pas : la lecture ne les regroupe pas, c'est à l'appelant de les pondérer.
+pub async fn origin_latency(client: &Client, site_id: u64, from: i64, to: i64) -> Result<Vec<OriginLatency>> {
+    client
+        .query(
+            "SELECT toInt64(toUInt32(bucket)) AS at,
+                sumIf(value, metric = 'origin_p50') AS p50,
+                sumIf(value, metric = 'origin_p95') AS p95,
+                sumIf(value, metric = 'origin_requests') AS requests
+            FROM cloudflare_metrics FINAL
+            WHERE site_id = {site_id:UInt64} AND metric IN ('origin_p50', 'origin_p95', 'origin_requests')
+                AND bucket >= toDateTime({from:Int64}, 'UTC') AND bucket < toDateTime({to:Int64}, 'UTC')
+            GROUP BY bucket
+            HAVING requests > 0
+            ORDER BY bucket",
+        )
+        .param("site_id", site_id)
+        .param("from", from)
+        .param("to", to)
+        .fetch_all()
+        .await
+}
+
 /// Premier et dernier créneau importés d'un site, `None` s'il n'y a rien.
 #[derive(Debug, Clone, PartialEq, Eq, Row, Deserialize)]
 pub struct Bounds {

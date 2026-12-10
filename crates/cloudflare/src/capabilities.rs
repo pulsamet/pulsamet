@@ -30,12 +30,14 @@ pub struct DatasetSettings {
 
 impl DatasetSettings {
     /// Les datasets groupés listent leurs champs préfixés (`dimensions_cacheStatus`,
-    /// `sum_edgeResponseBytes`), les événements bruts sans préfixe.
+    /// `sum_edgeResponseBytes`, `avg_...`, `quantiles_...`), les événements bruts sans préfixe.
     pub fn has(&self, field: &str) -> bool {
         self.available_fields.iter().any(|available| {
             let name = available
                 .strip_prefix("dimensions_")
                 .or_else(|| available.strip_prefix("sum_"))
+                .or_else(|| available.strip_prefix("avg_"))
+                .or_else(|| available.strip_prefix("quantiles_"))
                 .unwrap_or(available);
             name == field
         })

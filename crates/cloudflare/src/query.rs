@@ -58,6 +58,7 @@ pub enum Alias {
     Cache,
     Status,
     Country,
+    Latency,
     Security,
 }
 
@@ -68,6 +69,7 @@ impl Alias {
             Self::Cache => "cache",
             Self::Status => "status",
             Self::Country => "country",
+            Self::Latency => "latency",
             Self::Security => "security",
         }
     }
@@ -80,9 +82,16 @@ impl Alias {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Requests, Self::Cache, Self::Status, Self::Country, Self::Security]
-            .into_iter()
-            .find(|alias| alias.name() == name)
+        [
+            Self::Requests,
+            Self::Cache,
+            Self::Status,
+            Self::Country,
+            Self::Latency,
+            Self::Security,
+        ]
+        .into_iter()
+        .find(|alias| alias.name() == name)
     }
 }
 
@@ -182,6 +191,23 @@ pub fn http_request(
             filter = filter("$hourStart"),
             hour = fields::HOUR,
             country = fields::COUNTRY,
+        ));
+    }
+    if wanted(
+        Alias::Latency,
+        &[fields::ORIGIN_P50, fields::ORIGIN_P95, fields::CACHE_STATUS],
+    ) {
+        let statuses = fields::ORIGIN_CACHE_STATUSES
+            .iter()
+            .map(|status| format!("\"{status}\""))
+            .collect::<Vec<_>>()
+            .join(", ");
+        nodes.push(format!(
+            "latency: {dataset}(limit: {limit}, filter: {{AND: [{{datetime_geq: $start}}, {{datetime_lt: $end}}, {source}, {host}, {{{cache}_in: [{statuses}]}}]}}) {{ count quantiles {{ {p50} {p95} }} dimensions {{ {dimension} }} }}",
+            dataset = fields::HTTP_DATASET,
+            cache = fields::CACHE_STATUS,
+            p50 = fields::ORIGIN_P50,
+            p95 = fields::ORIGIN_P95,
         ));
     }
     if nodes.is_empty() {
@@ -320,6 +346,8 @@ mod tests {
                 "dimensions_clientCountryName",
                 "sum_edgeResponseBytes",
                 "sum_visits",
+                "quantiles_originResponseDurationMsP50",
+                "quantiles_originResponseDurationMsP95",
             ])),
             firewall_events: Some(dataset(&["clientRequestHTTPHost", "action", "datetime"])),
             firewall_groups: Some(dataset(&[
@@ -348,9 +376,27 @@ mod tests {
         assert!(!query.request.query.contains("mutation"));
         assert_eq!(
             query.aliases,
-            [Alias::Requests, Alias::Cache, Alias::Status, Alias::Country]
+            [
+                Alias::Requests,
+                Alias::Cache,
+                Alias::Status,
+                Alias::Country,
+                Alias::Latency
+            ]
         );
         assert!(query.request.query.contains("sum { edgeResponseBytes visits }"));
+        assert!(
+            query
+                .request
+                .query
+                .contains("cacheStatus_in: [\"dynamic\", \"miss\", \"expired\", \"bypass\", \"revalidated\"]")
+        );
+        assert!(
+            query
+                .request
+                .query
+                .contains("quantiles { originResponseDurationMsP50 originResponseDurationMsP95 }")
+        );
         assert!(query.request.query.contains("requestSource: \"eyeball\""));
         assert!(
             query
@@ -378,6 +424,22 @@ mod tests {
         assert_eq!(query.aliases, [Alias::Requests, Alias::Status]);
         assert!(!query.request.query.contains("cacheStatus"));
         assert!(!query.request.query.contains("hourStart"));
+    }
+
+    #[test]
+    fn latency_is_left_out_when_the_zone_has_no_origin_quantiles() {
+        let mut capabilities = capabilities();
+        capabilities
+            .http
+            .as_mut()
+            .unwrap()
+            .available_fields
+            .retain(|field| !field.starts_with("quantiles_"));
+
+        let query = http_request("zone", &capabilities, &scope(), WINDOW, &[]).unwrap();
+
+        assert!(!query.aliases.contains(&Alias::Latency));
+        assert!(!query.request.query.contains("originResponseDuration"));
     }
 
     #[test]

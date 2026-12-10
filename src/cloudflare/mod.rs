@@ -4,6 +4,7 @@
 pub mod api;
 pub mod connection;
 pub mod incident;
+pub mod latency;
 pub mod state;
 pub mod stats;
 pub mod sync;

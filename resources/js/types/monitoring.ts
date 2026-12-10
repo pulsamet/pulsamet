@@ -98,6 +98,13 @@ export interface LatencyPoint {
     down: boolean;
 }
 
+export interface RealUserLatencyPoint {
+    at: number;
+    p50: number;
+    p95: number;
+    requests: number;
+}
+
 export interface MonitorCertificate {
     state: 'valid' | 'expiring' | 'expired' | 'invalid';
     expiresAt: string | null;
