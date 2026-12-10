@@ -10,7 +10,14 @@ Les changements notables de chaque version de Pulsamet.
 - Page « Cloudflare » dans le menu d'un site connecté : requêtes et visites comptées par Cloudflare (comparées aux visites Pulsamet), trafic dans le temps, statut de cache, codes HTTP avec le détail des erreurs 52x, pays et sécurité par action.
 - Page d'impact d'un incident : un bloc montre ce que Cloudflare a vu pendant la panne (requêtes, erreurs 5xx et 52x, blocages), comparé aux quatre semaines précédentes.
 - Alerte « connexion Cloudflare à refaire » sur les canaux des moniteurs du site quand le token cesse de fonctionner.
-- Documentation : page « Cloudflare » (création du token, sous-domaines, statistiques importées, confidentialité).
+- Alertes croisées : « script de suivi cassé » quand Cloudflare voit des visites que le script ne reçoit plus, et « erreurs vues par les visiteurs » quand Cloudflare renvoie trop d'erreurs 5xx, même si les moniteurs sont verts.
+- Alertes de panne enrichies : visiteurs actifs au moment de la panne, puis visites perdues estimées et erreurs Cloudflare au retour.
+- Page d'un moniteur : le temps de réponse réel de votre serveur pour les visiteurs, mesuré par Cloudflare, à côté de celui de la sonde.
+- Graphiques : pannes et maintenances sur la courbe des visites et sur les graphiques Cloudflare, pics d'erreurs Cloudflare sur la courbe des visites.
+- Vue d'ensemble : couverture du script, la part des visites Cloudflare que Pulsamet a aussi vues.
+- Le résumé hebdomadaire devient un rapport par site : visites et leur évolution, pages et source principales, disponibilité, visites perdues et chiffres Cloudflare.
+- Liste de contrôle dans les réglages d'un site (script, moniteur, certificat, domaine, alertes, Cloudflare), avec un compteur sur la liste des sites. Un moniteur qui passe par Cloudflare y est signalé.
+- Documentation : page « Cloudflare » (création du token, sous-domaines, statistiques importées, alertes croisées, confidentialité), rapport hebdomadaire et liste de contrôle.
 
 ## 0.2.2 - 2026-12-09
 
