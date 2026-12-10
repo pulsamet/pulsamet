@@ -15,6 +15,7 @@ pub const EDGE_STATUS: &str = "edgeResponseStatus";
 pub const COUNTRY: &str = "clientCountryName";
 pub const ACTION: &str = "action";
 pub const BYTES: &str = "edgeResponseBytes";
+pub const VISITS: &str = "visits";
 
 pub const HTTP_DATASET: &str = "httpRequestsAdaptiveGroups";
 pub const FIREWALL_GROUPS_DATASET: &str = "firewallEventsAdaptiveGroups";

@@ -146,8 +146,13 @@ pub fn http_request(
     };
 
     if wanted(Alias::Requests, &[]) {
+        let visits = if settings.has(fields::VISITS) {
+            format!(" {}", fields::VISITS)
+        } else {
+            String::new()
+        };
         nodes.push(format!(
-            "requests: {dataset}(limit: {limit}, filter: {filter}) {{ count sum {{ {bytes} }} dimensions {{ {dimension} }} }}",
+            "requests: {dataset}(limit: {limit}, filter: {filter}) {{ count sum {{ {bytes}{visits} }} dimensions {{ {dimension} }} }}",
             dataset = fields::HTTP_DATASET,
             filter = filter("$start"),
             bytes = fields::BYTES,
@@ -314,6 +319,7 @@ mod tests {
                 "dimensions_edgeResponseStatus",
                 "dimensions_clientCountryName",
                 "sum_edgeResponseBytes",
+                "sum_visits",
             ])),
             firewall_events: Some(dataset(&["clientRequestHTTPHost", "action", "datetime"])),
             firewall_groups: Some(dataset(&[
@@ -344,6 +350,7 @@ mod tests {
             query.aliases,
             [Alias::Requests, Alias::Cache, Alias::Status, Alias::Country]
         );
+        assert!(query.request.query.contains("sum { edgeResponseBytes visits }"));
         assert!(query.request.query.contains("requestSource: \"eyeball\""));
         assert!(
             query
@@ -371,6 +378,22 @@ mod tests {
         assert_eq!(query.aliases, [Alias::Requests, Alias::Status]);
         assert!(!query.request.query.contains("cacheStatus"));
         assert!(!query.request.query.contains("hourStart"));
+    }
+
+    #[test]
+    fn visits_are_not_queried_when_the_zone_does_not_expose_them() {
+        let mut capabilities = capabilities();
+        capabilities
+            .http
+            .as_mut()
+            .unwrap()
+            .available_fields
+            .retain(|field| field != "sum_visits");
+
+        let query = http_request("zone", &capabilities, &scope(), WINDOW, &[]).unwrap();
+
+        assert!(query.request.query.contains("sum { edgeResponseBytes }"));
+        assert!(!query.request.query.contains("visits"));
     }
 
     #[test]

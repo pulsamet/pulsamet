@@ -161,8 +161,8 @@ export type CloudflareImpact =
           slotMinutes: number;
           referenceWeeks: number;
           slots: number[];
-          series: Record<'requests' | 'errors5xx' | 'errors52x' | 'blocked', CloudflareImpactSeries>;
-          during: Record<'requests' | 'errors5xx' | 'errors52x' | 'blocked', number | null>;
+          series: Record<'requests' | 'visits' | 'errors5xx' | 'errors52x' | 'blocked', CloudflareImpactSeries>;
+          during: Record<'requests' | 'visits' | 'errors5xx' | 'errors52x' | 'blocked', number | null>;
           facts: string[];
           notice: string;
       };

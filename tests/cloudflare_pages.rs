@@ -65,6 +65,7 @@ async fn a_viewer_reads_the_period_with_its_gaps_and_the_covered_comparison(app:
             requests("2026-12-08T10:00:00Z", 100),
             requests("2026-12-09T10:00:00Z", 300),
             row("2026-12-08T10:00:00Z", "http", "bytes", "", 2048),
+            row("2026-12-09T10:00:00Z", "http", "visits", "", 25),
             row("2026-12-08T10:00:00Z", "http", "cache", "hit", 30),
             row("2026-12-08T10:00:00Z", "http", "cache", "miss", 10),
             row("2026-12-08T10:00:00Z", "http", "cache", "unknown", 5),
@@ -91,6 +92,11 @@ async fn a_viewer_reads_the_period_with_its_gaps_and_the_covered_comparison(app:
         .equals("stats.kpis.requests.value", 400)
         .equals("stats.kpis.requests.previous", 100)
         .equals("stats.kpis.bytes.value", 2048)
+        .equals("stats.kpis.visits.value", 25)
+        .equals("stats.kpis.visits.previous", Value::Null)
+        .equals("stats.pulsametVisits", 0)
+        .equals("stats.series.5.visits", 25)
+        .equals("stats.series.4.visits", Value::Null)
         .equals("stats.kpis.cache.hits", 30)
         .equals("stats.kpis.cache.known", 40)
         .equals("stats.kpis.cache.rate", 0.75)
@@ -243,6 +249,7 @@ async fn the_incident_reference_averages_the_same_slots_of_the_previous_weeks(ap
             requests("2026-11-26T10:00:00Z", 40),
             requests("2026-11-19T10:05:00Z", 60),
             requests("2026-12-10T10:00:00Z", 10),
+            row("2026-12-10T10:00:00Z", "http", "visits", "", 4),
         ],
     )
     .await;
@@ -254,6 +261,8 @@ async fn the_incident_reference_averages_the_same_slots_of_the_previous_weeks(ap
         .load_deferred_props()
         .await
         .equals("cloudflare.series.requests.values.2", 10)
+        .equals("cloudflare.series.visits.values.2", 4)
+        .equals("cloudflare.during.visits", 4)
         .equals("cloudflare.series.requests.reference.2", 50.0)
         .equals("cloudflare.series.requests.reference.1", Value::Null);
 

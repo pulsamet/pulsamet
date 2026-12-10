@@ -3,6 +3,7 @@ use laravel::container::Inject;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
+use pulsamet_analytics::query::Scope;
 use serde_json::{Value, json};
 
 use crate::cloudflare::{self, stats};
@@ -21,6 +22,7 @@ pub async fn show(
     let integration = cloudflare::state(site.id).await?;
     let dashboard = Dashboard::new(&site, params)?;
     let (site_id, timezone, from, to) = (site.id, site.timezone.clone(), dashboard.from, dashboard.to);
+    let scope = dashboard.scope.clone();
     let connected = integration.is_some();
 
     Ok(inertia::render(
@@ -29,7 +31,7 @@ pub async fn show(
             site => dashboard.site(),
             period => dashboard.period(),
             integration => integration,
-            stats => inertia::defer(async move || statistics(&clickhouse, connected, site_id, &timezone, from, to).await),
+            stats => inertia::defer(async move || statistics(&clickhouse, connected, site_id, &timezone, from, to, &scope).await),
         },
     ))
 }
@@ -41,12 +43,13 @@ async fn statistics(
     timezone: &str,
     from: Date,
     to: Date,
+    scope: &Scope,
 ) -> laravel::Result<Value> {
     if !connected {
         return Ok(Value::Null);
     }
 
-    Ok(stats::stats(clickhouse, site_id, timezone, from, to)
+    Ok(stats::stats(clickhouse, site_id, timezone, from, to, scope)
         .await
         .unwrap_or_else(|error| {
             tracing::warn!(%error, "Cloudflare statistics failed");

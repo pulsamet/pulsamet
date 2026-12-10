@@ -139,6 +139,9 @@ pub fn parse_http(body: &Value, requested: &[Alias], time: TimeDimension) -> Par
                     };
                     totals.add(at, "http", "requests", String::new(), count);
                     totals.add(at, "http", "bytes", String::new(), number(&row["sum"][fields::BYTES]));
+                    if row["sum"].get(fields::VISITS).is_some() {
+                        totals.add(at, "http", "visits", String::new(), number(&row["sum"][fields::VISITS]));
+                    }
                 }
                 "cache" => {
                     let Some(at) = bucket(dimensions, time.field()) else {
@@ -273,7 +276,7 @@ mod tests {
         let body = zone(json!({
             "requests": [{
                 "count": 120,
-                "sum": { "edgeResponseBytes": 4096 },
+                "sum": { "edgeResponseBytes": 4096, "visits": 30 },
                 "dimensions": { "datetimeFiveMinutes": "2026-12-10T10:05:00Z" },
             }],
             "status": [
@@ -295,6 +298,7 @@ mod tests {
         assert!(parsed.is_complete());
         assert_eq!(find(&parsed, "requests", "")[0].value, 120);
         assert_eq!(find(&parsed, "bytes", "")[0].value, 4096);
+        assert_eq!(find(&parsed, "visits", "")[0].value, 30);
         assert_eq!(find(&parsed, "status", "5xx")[0].value, 8);
         assert_eq!(find(&parsed, "status", "521")[0].value, 5);
         assert!(find(&parsed, "status", "503").is_empty());

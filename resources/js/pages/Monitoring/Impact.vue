@@ -28,6 +28,7 @@ defineProps<{
 
 const charts = [
     { key: 'requests', title: 'Requêtes Cloudflare', unit: 'Requêtes', color: 'var(--chart-1)' },
+    { key: 'visits', title: 'Visites Cloudflare', unit: 'Visites', color: 'var(--chart-1)' },
     {
         key: 'errors5xx',
         title: 'Erreurs 5xx renvoyées par Cloudflare',
@@ -159,7 +160,7 @@ const day = (value: string) => new Date(value).toLocaleString('fr-FR', { dateSty
                     />
                     <p
                         v-if="
-                            (chart.key === 'requests' || chart.key === 'errors5xx') &&
+                            (chart.key === 'requests' || chart.key === 'visits' || chart.key === 'errors5xx') &&
                             cloudflare.series[chart.key].reference === null
                         "
                         class="px-2 pt-1 text-xs text-muted-foreground"

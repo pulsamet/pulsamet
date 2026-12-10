@@ -249,12 +249,15 @@ export interface CloudflareStats {
     empty: boolean;
     kpis: {
         requests: CloudflareKpi;
+        visits: CloudflareKpi;
         bytes: CloudflareKpi;
         blocked: CloudflareKpi;
         cache: { hits: number | null; known: number | null; rate: number | null; previousRate: number | null };
     };
-    estimated: Record<'requests' | 'bytes' | 'cache' | 'status' | 'country' | 'action', boolean>;
-    series: { bucket: string; requests: number | null }[];
+    estimated: Record<'requests' | 'visits' | 'bytes' | 'cache' | 'status' | 'country' | 'action', boolean>;
+    /** Visites de Pulsamet sur la même période, `null` si indisponibles. */
+    pulsametVisits: number | null;
+    series: { bucket: string; requests: number | null; visits: number | null }[];
     cache: CloudflareRow[];
     classes: CloudflareRow[];
     codes: CloudflareRow[];

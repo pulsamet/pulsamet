@@ -64,6 +64,7 @@ pub async fn for_incident(
     let slots = slot_starts(from, to);
     let step = SLOT_SECONDS as u32;
     let requests = series(client, id, "requests", from, to, step).await?;
+    let visits = series(client, id, "visits", from, to, step).await?;
     let status = series(client, id, "status", from, to, step).await?;
     let actions = series(client, id, "action", from, to, step).await?;
 
@@ -72,6 +73,7 @@ pub async fn for_incident(
         let before = shift(to, 1, &tz);
         Some((
             series(client, id, "requests", reference_from, before, step).await?,
+            series(client, id, "visits", reference_from, before, step).await?,
             series(client, id, "status", reference_from, before, step).await?,
         ))
     } else {
@@ -86,12 +88,14 @@ pub async fn for_incident(
     };
 
     let requests_values = values(&requests, &|dimension| dimension.is_empty());
+    let visits_values = values(&visits, &|dimension| dimension.is_empty());
     let errors_5xx = values(&status, &|dimension| dimension == "5xx");
     let errors_52x = values(&status, &is_52x);
     let blocked = values(&actions, &|dimension| dimension == "block");
 
     let during = Totals {
         requests: total_during(&requests_values, &slots, start, end),
+        visits: total_during(&visits_values, &slots, start, end),
         errors_5xx: total_during(&errors_5xx, &slots, start, end),
         errors_52x: total_during(&errors_52x, &slots, start, end),
         blocked: total_during(&blocked, &slots, start, end),
@@ -106,17 +110,22 @@ pub async fn for_incident(
         "series": {
             "requests": series_json(
                 requests_values,
-                reference.as_ref().map(|(requests, _)| reference_of(requests, &|dimension| dimension.is_empty())),
+                reference.as_ref().map(|(requests, ..)| reference_of(requests, &|dimension| dimension.is_empty())),
+            ),
+            "visits": series_json(
+                visits_values,
+                reference.as_ref().map(|(_, visits, _)| reference_of(visits, &|dimension| dimension.is_empty())),
             ),
             "errors5xx": series_json(
                 errors_5xx,
-                reference.as_ref().map(|(_, status)| reference_of(status, &|dimension| dimension == "5xx")),
+                reference.as_ref().map(|(.., status)| reference_of(status, &|dimension| dimension == "5xx")),
             ),
             "errors52x": series_json(errors_52x, None),
             "blocked": series_json(blocked, None),
         },
         "during": {
             "requests": during.requests,
+            "visits": during.visits,
             "errors5xx": during.errors_5xx,
             "errors52x": during.errors_52x,
             "blocked": during.blocked,
@@ -218,6 +227,7 @@ fn codes_during(status: &[Point], slots: &[i64], start: i64, end: i64) -> BTreeM
 
 pub struct Totals {
     pub requests: Option<u64>,
+    pub visits: Option<u64>,
     pub errors_5xx: Option<u64>,
     pub errors_52x: Option<u64>,
     pub blocked: Option<u64>,
@@ -338,6 +348,7 @@ mod tests {
     fn facts_state_the_errors_without_a_cause() {
         let during = Totals {
             requests: Some(9000),
+            visits: None,
             errors_5xx: Some(1300),
             errors_52x: Some(1240),
             blocked: Some(1),

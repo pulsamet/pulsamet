@@ -6,13 +6,14 @@ import { formatChange } from '@/lib/format';
 const props = withDefaults(
     defineProps<{
         label: string;
+        note?: string;
         value: string;
         change?: number | null;
         lowerIsBetter?: boolean;
         selectable?: boolean;
         selected?: boolean;
     }>(),
-    { change: undefined, lowerIsBetter: false, selectable: false, selected: false },
+    { note: undefined, change: undefined, lowerIsBetter: false, selectable: false, selected: false },
 );
 
 defineEmits<{ select: [] }>();
@@ -40,7 +41,9 @@ const trend = computed(() => {
         @click="selectable && $emit('select')"
     >
         <span v-if="selected" class="absolute inset-x-0 top-0 h-0.5 bg-primary" aria-hidden="true" />
-        <span :class="['text-sm', selected ? 'text-foreground' : 'text-muted-foreground']">{{ label }}</span>
+        <span :class="['flex items-center gap-1 text-sm', selected ? 'text-foreground' : 'text-muted-foreground']"
+            >{{ label }}<slot name="label"
+        /></span>
         <span
             :class="[
                 'leading-none font-semibold tracking-tight whitespace-nowrap tabular-nums',
@@ -62,5 +65,6 @@ const trend = computed(() => {
             {{ formatChange(change) }}
             <span class="sr-only">par rapport à la période précédente</span>
         </span>
+        <span v-if="note" class="text-xs text-muted-foreground tabular-nums">{{ note }}</span>
     </component>
 </template>

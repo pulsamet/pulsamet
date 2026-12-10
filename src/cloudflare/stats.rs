@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use pulsamet_analytics::query::{self, Scope};
 use pulsamet_cloudflare::{Point, Total, bounds, series, totals};
 use serde_json::{Value, json};
 
@@ -20,6 +21,7 @@ pub async fn stats(
     timezone: &str,
     from: Date,
     to: Date,
+    analytics: &Scope,
 ) -> laravel::Result<Value> {
     let client = clickhouse.client();
     let id = site_id.cast_unsigned();
@@ -40,20 +42,33 @@ pub async fn stats(
     };
     let points = series(client, id, "requests", start, end, SERIES_STEP_SECONDS).await?;
     let slots = slots(from, to, timezone)?;
+    let visit_points = series(client, id, "visits", start, end, SERIES_STEP_SECONDS).await?;
     let values = fill(&points, &slots);
+    let visit_values = fill(&visit_points, &slots);
+    let pulsamet_visits = match query::summary(client, analytics).await {
+        Ok(summary) => Some(summary.visits),
+        Err(error) => {
+            tracing::warn!(%error, "Pulsamet visits unavailable for the Cloudflare page");
+
+            None
+        }
+    };
 
     Ok(json!({
         "empty": current.is_empty(),
         "kpis": {
             "requests": kpi(&current, &previous, "requests", |_| true),
+            "visits": kpi(&current, &previous, "visits", |_| true),
             "bytes": kpi(&current, &previous, "bytes", |_| true),
             "blocked": kpi(&current, &previous, "action", |dimension| dimension == "block"),
             "cache": cache(&current, &previous),
         },
+        "pulsametVisits": pulsamet_visits,
         "estimated": estimated(&current),
-        "series": slots.iter().zip(values).map(|(slot, requests)| json!({
+        "series": slots.iter().zip(values.into_iter().zip(visit_values)).map(|(slot, (requests, visits))| json!({
             "bucket": local(slot.start, timezone).unwrap_or_default(),
             "requests": requests,
+            "visits": visits,
         })).collect::<Vec<_>>(),
         "cache": rows(&current, "cache", |_| true),
         "classes": rows(&current, "status", |dimension| dimension.ends_with("xx")),
@@ -172,6 +187,7 @@ fn estimated(totals: &[Total]) -> Value {
 
     json!({
         "requests": any("requests"),
+        "visits": any("visits"),
         "bytes": any("bytes"),
         "cache": any("cache"),
         "status": any("status"),

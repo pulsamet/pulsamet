@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Info, TriangleAlert } from '@lucide/vue';
-import { computed } from 'vue';
+import { CircleHelp, Info, TriangleAlert } from '@lucide/vue';
+import { computed, ref } from 'vue';
 import CloudflareBreakdown from '@/components/CloudflareBreakdown.vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -10,6 +10,8 @@ import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
 import {
     changeBetween,
@@ -105,12 +107,18 @@ const actionLabels: Record<string, string> = {
     unknown: 'Action inconnue',
 };
 
+const chartMetric = ref<'requests' | 'visits'>('requests');
+
 const points = (data: CloudflareStats) =>
     data.series.map((point) => ({
         label: formatBucket(point.bucket, props.period.interval),
         detail: formatBucket(point.bucket, props.period.interval, true),
-        value: point.requests,
+        value: point[chartMetric.value],
     }));
+
+function pulsametNote(visits: number | null): string | undefined {
+    return visits === null ? undefined : `Pulsamet : ${formatNumber(visits)} ${visits > 1 ? 'visites' : 'visite'}`;
+}
 </script>
 
 <template>
@@ -178,12 +186,51 @@ const points = (data: CloudflareStats) =>
 
                 <div v-else class="space-y-6">
                     <section class="overflow-hidden rounded-xl border bg-card" aria-label="Trafic Cloudflare">
-                        <div class="grid grid-cols-2 gap-px border-b bg-border lg:grid-cols-4">
+                        <div
+                            class="grid grid-cols-2 gap-px border-b bg-border lg:grid-cols-5 [&>:last-child:nth-child(odd)]:col-span-2 lg:[&>:last-child:nth-child(odd)]:col-span-1"
+                        >
                             <StatCard
                                 label="Requêtes"
                                 :value="value(data.kpis.requests, 'requests')"
                                 :change="change(data.kpis.requests)"
                             />
+                            <StatCard
+                                label="Visites"
+                                :value="data.kpis.visits.value === null ? '-' : formatNumber(data.kpis.visits.value)"
+                                :change="change(data.kpis.visits)"
+                                :note="pulsametNote(data.pulsametVisits)"
+                            >
+                                <template #label>
+                                    <TooltipProvider>
+                                        <Tooltip>
+                                            <TooltipTrigger as-child>
+                                                <button
+                                                    type="button"
+                                                    aria-label="Aide sur les visites"
+                                                    class="rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+                                                >
+                                                    <CircleHelp class="size-3.5" aria-hidden="true" />
+                                                </button>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="bottom" class="block max-w-sm space-y-2 text-left">
+                                                <p>
+                                                    Une visite Cloudflare est une page vue arrivant d'un autre site ou
+                                                    d'un accès direct, proche d'une session. Cloudflare la compte aussi
+                                                    pour les visiteurs que le script Pulsamet ne voit pas (bloqueur de
+                                                    publicité, JavaScript désactivé). L'écart avec Pulsamet vient de là
+                                                    et des robots que Cloudflare ne reconnaît pas.
+                                                </p>
+                                                <p>
+                                                    Les visites sont filtrées sur les domaines du site uniquement, comme
+                                                    les requêtes. Cloudflare ne fournit les visiteurs uniques que pour
+                                                    la zone entière (tous les sous-domaines mélangés), c'est pourquoi
+                                                    Pulsamet ne les affiche pas.
+                                                </p>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </TooltipProvider>
+                                </template>
+                            </StatCard>
                             <StatCard
                                 label="Octets servis"
                                 :value="value(data.kpis.bytes, 'bytes', formatBytes)"
@@ -212,11 +259,28 @@ const points = (data: CloudflareStats) =>
                         </div>
 
                         <div class="px-3 pt-5 pb-3 sm:px-5">
-                            <h2 class="px-2 pb-2 text-sm font-semibold">Requêtes dans le temps</h2>
-                            <p v-if="unavailable('requests')" class="py-10 text-center text-sm text-muted-foreground">
+                            <div class="flex items-center justify-between gap-3 px-2 pb-2">
+                                <h2 class="text-sm font-semibold">
+                                    {{ chartMetric === 'requests' ? 'Requêtes' : 'Visites' }} dans le temps
+                                </h2>
+                                <Tabs v-model="chartMetric">
+                                    <TabsList aria-label="Métrique de la courbe">
+                                        <TabsTrigger value="requests">Requêtes</TabsTrigger>
+                                        <TabsTrigger value="visits">Visites</TabsTrigger>
+                                    </TabsList>
+                                </Tabs>
+                            </div>
+                            <p
+                                v-if="chartMetric === 'requests' && unavailable('requests')"
+                                class="py-10 text-center text-sm text-muted-foreground"
+                            >
                                 Cette métrique n'est pas accessible avec votre forfait Cloudflare.
                             </p>
-                            <SeriesChart v-else :points="points(data)" unit="Requêtes" />
+                            <SeriesChart
+                                v-else
+                                :points="points(data)"
+                                :unit="chartMetric === 'requests' ? 'Requêtes' : 'Visites'"
+                            />
                         </div>
                     </section>
 

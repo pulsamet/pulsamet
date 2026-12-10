@@ -73,6 +73,7 @@ fn settings(free: bool) -> Value {
         "dimensions_edgeResponseStatus",
         "dimensions_clientCountryName",
         "sum_edgeResponseBytes",
+        "sum_visits",
     ]);
     let events = dataset(&["clientRequestHTTPHost", "action", "datetime"]);
     let groups = if free {
@@ -101,8 +102,8 @@ fn traffic() -> Value {
     let five = |minute: &str| format!("2026-12-10T10:{minute}:00Z");
     zone_data(json!({
         "requests": [
-            { "count": 120, "sum": { "edgeResponseBytes": 4096 }, "dimensions": { "datetimeFiveMinutes": five("00") } },
-            { "count": 80, "sum": { "edgeResponseBytes": 1024 }, "dimensions": { "datetimeFiveMinutes": five("05") } },
+            { "count": 120, "sum": { "edgeResponseBytes": 4096, "visits": 90 }, "dimensions": { "datetimeFiveMinutes": five("00") } },
+            { "count": 80, "sum": { "edgeResponseBytes": 1024, "visits": 60 }, "dimensions": { "datetimeFiveMinutes": five("05") } },
         ],
         "cache": [
             { "count": 150, "dimensions": { "datetimeFiveMinutes": five("00"), "cacheStatus": "hit" } },
@@ -402,6 +403,7 @@ async fn a_sync_stores_the_traffic_once_however_often_a_window_is_read(app: Appl
     let stored = all_totals(&clickhouse, &site).await;
     assert_eq!(total(&stored, "requests", ""), Some(200));
     assert_eq!(total(&stored, "bytes", ""), Some(5120));
+    assert_eq!(total(&stored, "visits", ""), Some(150));
     assert_eq!(total(&stored, "status", "5xx"), Some(10));
     assert_eq!(total(&stored, "status", "521"), Some(6));
     assert_eq!(total(&stored, "cache", "hit"), Some(150));
