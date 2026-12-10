@@ -3,8 +3,12 @@
 
 {% block content %}
     <h1>{{ title }}</h1>
-    {% for line in lines %}
-        <p>{{ line }}</p>
+    <p>{{ headline }}</p>
+    {% for section in sections %}
+        <h2>{{ section.title }}</h2>
+        {% for line in section.lines %}
+            <p>{{ line }}</p>
+        {% endfor %}
     {% endfor %}
 
     {{ mail.button("Ouvrir le monitoring", url) }}

@@ -6,7 +6,7 @@
 use laravel::time::Timestamp;
 use serde_json::{Map, Value, json};
 
-use crate::monitoring::digest::{self, Digest, Week};
+use crate::monitoring::digest::{self, CloudflareWeek, Digest, SiteReport, Week};
 use crate::monitoring::scheduler::SLOW_CHECKS_TO_CHANGE;
 
 const RED: u32 = 0xE5484D;
@@ -18,6 +18,9 @@ const VIOLET: u32 = 0x6D4AD4;
 const TITLE_LIMIT: usize = 256;
 const DESCRIPTION_LIMIT: usize = 4096;
 const FIELD_LIMIT: usize = 1024;
+const MAX_EMBEDS: usize = 10;
+const MESSAGE_LIMIT: usize = 6000;
+const SITE_DESCRIPTION_LIMIT: usize = 1200;
 
 struct Embed {
     color: u32,
@@ -177,9 +180,28 @@ pub fn alert(payload: &Value) -> Value {
     message(embed, payload["url"].as_str(), payload["occurred_at"].as_str())
 }
 
-/// Corps du webhook Discord pour le résumé hebdomadaire.
+/// Corps du webhook Discord pour le rapport hebdomadaire : un embed de synthèse puis un par site,
+/// dans les limites de Discord (10 embeds, 6000 caractères au total).
 pub fn digest(digest: &Digest, sent_at: Timestamp) -> Value {
-    let incidents: usize = digest.monitors.iter().map(|week| week.incidents).sum();
+    let at = sent_at.to_string();
+    let mut embeds: Vec<Value> = digest
+        .sites
+        .iter()
+        .map(site_embed)
+        .chain((!digest.others.is_empty()).then(|| {
+            embed_value(
+                Embed {
+                    color: week_color(&digest.others),
+                    title: "Autres moniteurs".to_owned(),
+                    description: weeks(&digest.others, SITE_DESCRIPTION_LIMIT),
+                    fields: Vec::new(),
+                },
+                None,
+                None,
+            )
+        }))
+        .collect();
+
     let upcoming = (!digest.upcoming.is_empty()).then(|| {
         digest
             .upcoming
@@ -188,32 +210,116 @@ pub fn digest(digest: &Digest, sent_at: Timestamp) -> Value {
             .collect::<Vec<_>>()
             .join("\n")
     });
+    let summary = |hidden: usize| {
+        let mut description = digest.headline.clone();
+        if hidden > 0 {
+            description.push_str(&format!("\n\n… et {hidden} autres sites dans Pulsamet."));
+        }
 
-    message(
+        embed_value(
+            Embed {
+                color: if digest.incidents() == 0 { GREEN } else { ORANGE },
+                title: format!("Rapport hebdomadaire {}", digest.period),
+                description,
+                fields: vec![("À renouveler dans les 30 prochains jours", upcoming.clone())],
+            },
+            Some(&digest.url),
+            Some(&at),
+        )
+    };
+
+    let mut used = embed_size(&summary(embeds.len()));
+    let mut kept = 0;
+    for embed in &embeds {
+        let size = embed_size(embed);
+        if kept == MAX_EMBEDS - 1 || used + size > MESSAGE_LIMIT {
+            break;
+        }
+        used += size;
+        kept += 1;
+    }
+    let hidden = embeds.len() - kept;
+    embeds.truncate(kept);
+    embeds.insert(0, summary(hidden));
+
+    json!({ "embeds": embeds })
+}
+
+fn site_embed(site: &SiteReport) -> Value {
+    let mut description = weeks(&site.monitors, SITE_DESCRIPTION_LIMIT);
+    if let Some(lost) = site.lost_visits {
+        description.push_str(&format!("\n{}", digest::lost_visits_line(lost)));
+    }
+    let visits = site.visits.as_ref().map(|visits| {
+        [
+            Some(visits.summary()),
+            visits.pages_line().map(|pages| format!("Pages : {pages}")),
+            visits.source_line().map(|source| format!("Source : {source}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n")
+    });
+
+    embed_value(
         Embed {
-            color: if incidents == 0 { GREEN } else { ORANGE },
-            title: "Résumé hebdomadaire du monitoring".to_owned(),
-            description: weeks(&digest.headline, &digest.monitors),
-            fields: vec![("À renouveler dans les 30 prochains jours", upcoming)],
+            color: week_color(&site.monitors),
+            title: format!("{} ({})", site.name, site.domain),
+            description,
+            fields: vec![
+                ("Visites", visits),
+                ("Cloudflare", site.cloudflare.as_ref().and_then(CloudflareWeek::summary)),
+            ],
         },
-        Some(&digest.url),
-        Some(&sent_at.to_string()),
+        None,
+        None,
     )
 }
 
-/// Une ligne par moniteur, dans la limite de taille d'une description Discord.
-fn weeks(headline: &str, weeks: &[Week]) -> String {
-    let mut description = format!("{headline}\n");
+fn week_color(weeks: &[Week]) -> u32 {
+    if weeks.iter().any(|week| week.incidents > 0) {
+        ORANGE
+    } else {
+        GREEN
+    }
+}
+
+fn embed_value(embed: Embed, url: Option<&str>, at: Option<&str>) -> Value {
+    message(embed, url, at)["embeds"][0].take()
+}
+
+/// Caractères comptés par Discord dans la limite globale d'un message.
+fn embed_size(embed: &Value) -> usize {
+    let text = |value: &Value| value.as_str().map_or(0, |text| text.chars().count());
+    let fields: usize = embed["fields"]
+        .as_array()
+        .map(|fields| {
+            fields
+                .iter()
+                .map(|field| text(&field["name"]) + text(&field["value"]))
+                .sum()
+        })
+        .unwrap_or_default();
+
+    text(&embed["title"]) + text(&embed["description"]) + text(&embed["footer"]["text"]) + fields
+}
+
+/// Une ligne par moniteur, dans la limite de taille donnée.
+fn weeks(weeks: &[Week], limit: usize) -> String {
+    let mut description = String::new();
 
     for (index, week) in weeks.iter().enumerate() {
         let line = week_line(week);
         let rest = weeks.len() - index;
         let footer = format!("\n… et {rest} autres moniteurs dans Pulsamet.");
-        if description.chars().count() + line.chars().count() + footer.chars().count() + 1 > DESCRIPTION_LIMIT {
+        if description.chars().count() + line.chars().count() + footer.chars().count() + 1 > limit {
             description.push_str(&footer);
             break;
         }
-        description.push('\n');
+        if !description.is_empty() {
+            description.push('\n');
+        }
         description.push_str(&line);
     }
 
@@ -337,7 +443,7 @@ mod tests {
             })
             .collect();
 
-        let description = weeks("Tout a fonctionné cette semaine.", &monitors);
+        let description = weeks(&monitors, DESCRIPTION_LIMIT);
 
         assert!(description.chars().count() <= DESCRIPTION_LIMIT);
         assert!(description.ends_with("autres moniteurs dans Pulsamet."));

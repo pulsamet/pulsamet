@@ -48,6 +48,13 @@ pub struct MonitorAlert {
 #[mail(subject = "{title}", view = "mail.monitoring_digest")]
 pub struct MonitoringDigest {
     pub title: String,
-    pub lines: Vec<String>,
+    pub headline: String,
+    pub sections: Vec<DigestSection>,
     pub url: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct DigestSection {
+    pub title: String,
+    pub lines: Vec<String>,
 }
