@@ -127,6 +127,7 @@ pub struct Monitor {
     pub registered_domain: Option<String>,
     pub domain_check_enabled: bool,
     pub domain_thresholds: Json<Vec<i64>>,
+    pub behind_cloudflare: bool,
     pub import_batch_id: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -349,6 +350,7 @@ impl MonitorFactory {
             heartbeat_grace_seconds: 300,
             config_version: 1,
             domain_check_enabled: false,
+            behind_cloudflare: false,
             domain_thresholds: Json(Monitor::DEFAULT_THRESHOLDS.to_vec()),
         })
     }

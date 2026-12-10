@@ -903,6 +903,7 @@ async fn create_monitor(
         heartbeat_grace_seconds: heartbeat::DEFAULT_GRACE_SECONDS,
         config_version: 1,
         domain_check_enabled: false,
+        behind_cloudflare: false,
         domain_thresholds: Json(Monitor::DEFAULT_THRESHOLDS.to_vec()),
         import_batch_id: Some(batch),
     })

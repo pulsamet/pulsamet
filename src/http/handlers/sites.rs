@@ -18,6 +18,7 @@ use crate::monitoring::form::{self, MonitorInput};
 pub mod acquisition;
 pub mod audience;
 pub mod bots;
+pub mod checklist;
 pub mod cloudflare;
 pub mod cloudflare_check;
 pub mod cloudflare_connection;
@@ -80,11 +81,20 @@ impl SiteInput {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let sites: Vec<_> = user
-        .visible_sites()
-        .await?
+    let visible = user.visible_sites().await?;
+    let manageable: Vec<&Site> = visible
         .iter()
-        .map(|(site, can_manage)| summary(site, *can_manage))
+        .filter(|(_, can_manage)| *can_manage)
+        .map(|(site, _)| site)
+        .collect();
+    let mut checklists = checklist::for_sites(&manageable).await?.into_iter();
+
+    let sites: Vec<_> = visible
+        .iter()
+        .map(|(site, can_manage)| {
+            let checklist = can_manage.then(|| checklists.next()).flatten();
+            summary(site, *can_manage, checklist)
+        })
         .collect();
 
     Ok(inertia::render("Sites/Index", props! { sites }))
@@ -191,6 +201,8 @@ pub async fn edit(Authenticated(user): Authenticated<User>, site: Site, request:
         .ok()
         .and_then(|session| session.get::<serde_json::Value>(cloudflare_check::REPORT));
 
+    let checklist = checklist::for_sites(&[&site]).await?.pop();
+
     let site = json!({
         "id": site.id,
         "name": site.name,
@@ -213,6 +225,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, site: Site, request:
             eventsEndpoint => events_endpoint,
             cloudflare,
             cloudflareCheck => cloudflare_check,
+            checklist,
         },
     ))
 }
@@ -271,8 +284,9 @@ async fn sync_domains(site: &Site, domains: &[String]) -> laravel::Result<()> {
     Ok(())
 }
 
-fn summary(site: &Site, can_manage: bool) -> serde_json::Value {
+fn summary(site: &Site, can_manage: bool, checklist: Option<checklist::Checklist>) -> serde_json::Value {
     json!({
+        "checklist": checklist.map(|checklist| json!({ "done": checklist.done(), "total": checklist.total() })),
         "id": site.id,
         "canManage": can_manage,
         "name": site.name,

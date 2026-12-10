@@ -1,7 +1,10 @@
 mod support;
 
-use app::models::{Installation, Monitor, Site, SiteDomain, SiteMember, SiteRole, User};
-use laravel::model::{create, joined};
+use app::models::{
+    ChannelSettings, ChannelType, Installation, Monitor, NotificationChannel, Site, SiteDomain, SiteMember, SiteRole,
+    User,
+};
+use laravel::model::{create, joined, update};
 use laravel::queue;
 use laravel::testing::prelude::*;
 use support::member;
@@ -345,6 +348,72 @@ async fn an_unknown_site_updated_with_invalid_input_is_also_a_plain_404(app: App
         .form([("name", ""), ("domain", "not a domain"), ("timezone", "UTC")])
         .await
         .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_checklist_of_a_bare_site_has_nothing_done(app: Application) -> laravel::Result<()> {
+    Installation::factory().create().await?;
+    let site = Site::factory().create().await?;
+    let manager = member(&site, SiteRole::Manager).await?;
+
+    app.get(format!("/sites/{}/edit", site.id))
+        .acting_as(&manager)
+        .await
+        .assert_inertia()
+        .component("Sites/Edit")
+        .equals("checklist.done", 0)
+        .equals("checklist.total", 5)
+        .equals("checklist.items.0.key", "script")
+        .equals("checklist.items.1.href", format!("/monitors/create?site={}", site.id));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_checklist_follows_monitors_channels_and_cloudflare(app: Application) -> laravel::Result<()> {
+    Installation::factory().create().await?;
+    let mut site = Site::factory().create().await?;
+    update!(site {
+        last_event_at: Some(laravel::time::Timestamp::now())
+    })
+    .await?;
+    let manager = member(&site, SiteRole::Manager).await?;
+
+    let mut monitor = Monitor::factory().create().await?;
+    update!(monitor {
+        site_id: Some(site.id),
+        domain_check_enabled: true,
+        behind_cloudflare: true
+    })
+    .await?;
+    let channel = create!(NotificationChannel {
+        name: "Astreinte",
+        kind: ChannelType::Discord,
+        settings: (ChannelSettings {
+            webhook_url: Some("https://discord.com/api/webhooks/1/secret".to_owned()),
+            ..ChannelSettings::default()
+        }),
+        enabled: true,
+        is_default: false,
+        weekly_digest: false,
+    })
+    .await?;
+    monitor.channels().attach(&channel).await?;
+
+    app.get(format!("/sites/{}/edit", site.id))
+        .acting_as(&manager)
+        .await
+        .assert_inertia()
+        .component("Sites/Edit")
+        .equals("checklist.total", 6)
+        .equals("checklist.done", 5)
+        .equals("checklist.cloudflareMonitors.0", monitor.name.as_str())
+        .equals("checklist.items.4.key", "alerts")
+        .equals("checklist.items.4.done", true)
+        .equals("checklist.items.5.key", "cloudflare")
+        .equals("checklist.items.5.done", false);
 
     Ok(())
 }

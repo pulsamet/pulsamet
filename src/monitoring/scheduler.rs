@@ -258,6 +258,13 @@ async fn apply(
     })
     .await?;
 
+    if result.status_code.is_some() && result.behind_cloudflare != monitor.behind_cloudflare {
+        update!(monitor {
+            behind_cloudflare: result.behind_cloudflare
+        })
+        .await?;
+    }
+
     if !in_maintenance {
         track_slowness(&mut monitor, result, now).await?;
     }

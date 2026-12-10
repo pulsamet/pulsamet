@@ -2,12 +2,13 @@
 import CloudflareSettings from '@/components/CloudflareSettings.vue';
 import CodeBlock from '@/components/CodeBlock.vue';
 import IntegrationExamples from '@/components/IntegrationExamples.vue';
+import SiteChecklistPanel from '@/components/SiteChecklist.vue';
 import SettingsSection from '@/components/SettingsSection.vue';
 import SiteFields from '@/components/SiteFields.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
-import type { CloudflareCheck, CloudflareState, ServerKey, SiteFormValues } from '@/types';
+import type { CloudflareCheck, CloudflareState, ServerKey, SiteChecklist, SiteFormValues } from '@/types';
 import { Form } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -22,6 +23,7 @@ const props = defineProps<{
     cloudflare: CloudflareState | null;
     cloudflareCheck: CloudflareCheck | null;
     eventsEndpoint: string;
+    checklist: SiteChecklist;
 }>();
 
 const confirmingDeletion = ref(false);
@@ -60,7 +62,10 @@ function formatLastEvent(value: string | null) {
     </header>
 
     <div class="space-y-8 pt-2">
+        <SiteChecklistPanel :checklist="checklist" />
+
         <SettingsSection
+            id="installation"
             title="Installation"
             description="Collez ce script dans la balise <head> de chaque page de votre site."
         >
@@ -156,6 +161,7 @@ function formatLastEvent(value: string | null) {
         </SettingsSection>
 
         <SettingsSection
+            id="cloudflare"
             title="Cloudflare"
             description="Statistiques réseau, cache et sécurité de votre zone, en lecture seule."
         >

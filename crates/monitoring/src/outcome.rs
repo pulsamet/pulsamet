@@ -149,6 +149,9 @@ pub struct CheckResult {
     pub tls_not_after: Option<i64>,
     #[serde(default)]
     pub dns_records: Vec<String>,
+    /// La réponse porte la signature de Cloudflare : une page en cache peut masquer une panne de l'origine.
+    #[serde(default)]
+    pub behind_cloudflare: bool,
 }
 
 impl CheckResult {

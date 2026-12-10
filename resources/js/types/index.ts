@@ -53,6 +53,21 @@ export interface SiteOption {
     domain: string;
 }
 
+export interface ChecklistItem {
+    key: 'script' | 'monitor' | 'certificate' | 'domain' | 'alerts' | 'cloudflare';
+    label: string;
+    done: boolean;
+    href: string;
+    action: string;
+}
+
+export interface SiteChecklist {
+    items: ChecklistItem[];
+    done: number;
+    total: number;
+    cloudflareMonitors: string[];
+}
+
 export interface SiteFormValues {
     name: string;
     domain: string;

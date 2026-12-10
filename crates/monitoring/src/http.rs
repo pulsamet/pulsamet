@@ -11,7 +11,7 @@ use std::net::SocketAddr;
 use std::time::Instant;
 
 use futures_util::StreamExt;
-use reqwest::header::{CONTENT_TYPE, LOCATION, USER_AGENT};
+use reqwest::header::{CONTENT_TYPE, HeaderMap, LOCATION, SERVER, USER_AGENT};
 use reqwest::tls::TlsInfo;
 use url::{Host, Url};
 
@@ -242,8 +242,17 @@ fn observe(response: &reqwest::Response, url: &Url, started: Instant) -> CheckRe
         latency_ms: Some(elapsed_ms(started)),
         status_code: Some(response.status().as_u16()),
         tls_not_after,
+        behind_cloudflare: is_cloudflare(response.headers()),
         ..CheckResult::default()
     }
+}
+
+fn is_cloudflare(headers: &HeaderMap) -> bool {
+    headers.contains_key("cf-ray")
+        || headers
+            .get(SERVER)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|server| server.eq_ignore_ascii_case("cloudflare"))
 }
 
 async fn judge(
@@ -465,4 +474,34 @@ fn mentions_certificate(message: &str) -> bool {
 
 fn elapsed_ms(started: Instant) -> u32 {
     u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use reqwest::header::{HeaderMap, HeaderValue};
+
+    use super::is_cloudflare;
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        pairs
+            .iter()
+            .map(|(name, value)| (name.parse().unwrap(), HeaderValue::from_static(value)))
+            .collect()
+    }
+
+    #[test]
+    fn a_cf_ray_header_identifies_cloudflare() {
+        assert!(is_cloudflare(&headers(&[("cf-ray", "8a1b2c3d4e5f-CDG")])));
+    }
+
+    #[test]
+    fn the_server_header_identifies_cloudflare_whatever_its_case() {
+        assert!(is_cloudflare(&headers(&[("server", "Cloudflare")])));
+    }
+
+    #[test]
+    fn other_servers_are_not_cloudflare() {
+        assert!(!is_cloudflare(&headers(&[("server", "nginx")])));
+        assert!(!is_cloudflare(&HeaderMap::new()));
+    }
 }

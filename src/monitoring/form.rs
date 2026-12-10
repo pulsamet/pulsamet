@@ -209,6 +209,7 @@ pub async fn create(input: MonitorInput, settings: &Monitoring) -> laravel::Resu
         failure_count: 0,
         config_version: 1,
         domain_check_enabled: input.domain_check_enabled && !heartbeat,
+        behind_cloudflare: false,
         domain_thresholds: Json(draft.thresholds),
     })
     .await?;

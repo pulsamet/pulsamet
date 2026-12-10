@@ -17,6 +17,7 @@ defineProps<{
         timezone: string;
         lastEventAt: string | null;
         canManage: boolean;
+        checklist: { done: number; total: number } | null;
     }[];
 }>();
 
@@ -57,7 +58,7 @@ function formatLastEvent(value: string | null, timeZone: string) {
     </EmptyState>
 
     <ul v-else class="divide-y overflow-hidden rounded-xl border">
-        <li v-for="site in sites" :key="site.id">
+        <li v-for="site in sites" :key="site.id" class="relative">
             <Link
                 :href="`/sites/${site.id}/overview`"
                 class="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
@@ -78,11 +79,19 @@ function formatLastEvent(value: string | null, timeZone: string) {
                     />
                     {{ formatLastEvent(site.lastEventAt, site.timezone) }}
                 </span>
+                <span v-if="site.checklist && site.checklist.done < site.checklist.total" class="w-14 shrink-0" />
                 <ChevronRight
                     class="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
                     aria-hidden="true"
                 />
             </Link>
+            <Link
+                v-if="site.checklist && site.checklist.done < site.checklist.total"
+                :href="`/sites/${site.id}/edit`"
+                class="absolute top-1/2 right-11 -translate-y-1/2 rounded-full border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                :aria-label="`Configuration : ${site.checklist.done} étapes sur ${site.checklist.total}`"
+                >{{ site.checklist.done }}/{{ site.checklist.total }}</Link
+            >
         </li>
     </ul>
 </template>
