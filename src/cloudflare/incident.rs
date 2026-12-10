@@ -17,7 +17,7 @@ const MARGIN_SECONDS: i64 = 30 * 60;
 const REFERENCE_WEEKS: i64 = 4;
 const MAX_DURATION_SECONDS: i64 = 14 * 24 * 3600;
 
-const CODES: [(&str, &str); 8] = [
+pub const CODES: [(&str, &str); 8] = [
     ("520", "réponse inattendue du serveur d'origine"),
     ("521", "serveur d'origine injoignable"),
     ("522", "délai de connexion au serveur d'origine dépassé"),
@@ -284,7 +284,7 @@ fn plural(count: u64, one: &'static str, many: &'static str) -> &'static str {
 }
 
 /// Séparateur de milliers : espace insécable.
-fn spaced(value: u64) -> String {
+pub fn spaced(value: u64) -> String {
     let digits = value.to_string();
     let mut out = String::new();
     for (index, digit) in digits.chars().enumerate() {

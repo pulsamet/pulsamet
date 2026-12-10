@@ -1,5 +1,6 @@
 //! Surveillance de disponibilité : planification durable, sondes, états, incidents et alertes.
 
+pub mod alert_context;
 pub mod certificates;
 pub mod digest;
 pub mod discord;
@@ -12,6 +13,7 @@ pub mod imports;
 pub mod maintenance;
 pub mod notifications;
 pub mod scheduler;
+pub mod site_alerts;
 pub mod state;
 pub mod stats;
 

@@ -49,6 +49,12 @@ fn schedule(schedule: &mut Schedule) {
         .on_one_runner();
 
     schedule
+        .call(evaluate_site_alerts)
+        .name("site-alerts")
+        .every_five_minutes()
+        .on_one_runner();
+
+    schedule
         .call(monitoring::purge)
         .name("monitoring-purge")
         .hourly()
@@ -82,6 +88,10 @@ async fn cloudflare_sync(clickhouse: Inject<Clickhouse>, settings: Section<Pulsa
     cloudflare::sync_due(&clickhouse, settings.retention_days).await?;
 
     Ok(())
+}
+
+async fn evaluate_site_alerts(clickhouse: Inject<Clickhouse>) -> laravel::Result<()> {
+    monitoring::site_alerts::evaluate_all(&clickhouse).await
 }
 
 async fn schedule_backups(settings: Section<Pulsamet>) -> laravel::Result<()> {

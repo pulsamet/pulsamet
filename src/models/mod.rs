@@ -6,6 +6,7 @@ mod monitor;
 mod notification_channel;
 mod process_usage;
 mod site;
+mod site_alert;
 mod site_domain;
 mod site_integration;
 mod status_page;
@@ -23,6 +24,7 @@ pub use monitor::{
 pub use notification_channel::{ChannelSettings, ChannelType, NotificationChannel, OutboxMessage, OutboxStatus};
 pub use process_usage::ProcessUsage;
 pub use site::{Site, SiteFactory, SiteMember, SitePolicy, SiteRole};
+pub use site_alert::{SiteAlert, SiteAlertKind};
 pub use site_domain::{SiteDomain, SiteDomainFactory};
 pub use site_integration::{
     CLOUDFLARE, DatasetState, IntegrationConfig, IntegrationDatasets, IntegrationStatus, SiteIntegration,

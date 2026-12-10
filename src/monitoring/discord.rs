@@ -47,6 +47,7 @@ pub fn alert(payload: &Value) -> Value {
                     ("Début de la panne", instant(&incident["first_failure_at"], 'f')),
                     ("Tentatives", number(&incident["attempts"], "")),
                     ("Code HTTP", number(&incident["status_code"], "")),
+                    ("Visiteurs actifs", number(&payload["visitors"]["active"], "")),
                 ],
             }
         }
@@ -67,6 +68,14 @@ pub fn alert(payload: &Value) -> Value {
                     ),
                     ("Rétabli", instant(&incident["ended_at"], 'f')),
                     ("Temps de réponse", number(&payload["check"]["latency_ms"], " ms")),
+                    (
+                        "Visites perdues (estimation)",
+                        number(&payload["impact"]["lost_visits"], ""),
+                    ),
+                    (
+                        "Erreurs 5xx Cloudflare",
+                        number(&payload["cloudflare"]["errors_5xx"], ""),
+                    ),
                 ],
             }
         }
@@ -133,6 +142,20 @@ pub fn alert(payload: &Value) -> Value {
             description: lines(payload).join("\n"),
             fields: vec![("Site", payload["site"]["domain"].as_str().map(str::to_owned))],
         },
+        event @ ("site.tracking_missing" | "site.tracking_restored" | "site.errors" | "site.errors_resolved") => {
+            let (color, emoji) = match event {
+                "site.tracking_missing" => (ORANGE, "🟠"),
+                "site.errors" => (RED, "🔴"),
+                _ => (GREEN, "🟢"),
+            };
+
+            Embed {
+                color,
+                title: format!("{emoji} {}", site_title(payload)),
+                description: lines(payload).join("\n"),
+                fields: vec![("Site", payload["site"]["domain"].as_str().map(str::to_owned))],
+            }
+        }
         "channel.test" => Embed {
             color: VIOLET,
             title: "✅ Le canal fonctionne".to_owned(),
@@ -264,6 +287,13 @@ fn response_time(payload: &Value, target: Option<String>) -> Vec<(&'static str, 
         ("Temps de réponse", number(&response_time["latency_ms"], " ms")),
         ("Seuil", number(&response_time["threshold_ms"], " ms")),
     ]
+}
+
+fn site_title(payload: &Value) -> &str {
+    payload["title"]
+        .as_str()
+        .map(|title| title.trim_start_matches("Pulsamet - "))
+        .unwrap_or("Pulsamet")
 }
 
 fn instant(value: &Value, format: char) -> Option<String> {

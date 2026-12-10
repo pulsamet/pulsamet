@@ -17,13 +17,14 @@ use pulsamet_monitoring::{CheckResult, ErrorCategory};
 use serde_json::{Value, json};
 use sha2::Sha256;
 
+use crate::cloudflare::incident::spaced;
 use crate::config::monitoring::Monitoring;
 use crate::mail::MonitorAlert;
 use crate::models::{
     ChannelSettings, ChannelType, Monitor, MonitorIncident, MonitorType, NotificationChannel, OutboxMessage,
     OutboxStatus, Site, SiteIntegration,
 };
-use crate::monitoring::{discord, form, scheduler};
+use crate::monitoring::{alert_context, discord, form, scheduler};
 
 pub const PAYLOAD_VERSION: u8 = 1;
 /// Détail posé par la sonde HTTP quand le certificat présenté est périmé.
@@ -39,15 +40,23 @@ pub async fn incident_down(monitor: &Monitor, incident: &MonitorIncident) -> lar
         incident.detail.as_deref(),
     );
     let title = format!("Pulsamet - {} indisponible : {explanation}", monitor.name);
-    let lines = vec![
+    let mut lines = vec![
         format!("Panne depuis {}.", clock(incident.first_failure_at)),
         format!("Incident confirmé à {}.", clock(incident.confirmed_at)),
         target_line(monitor),
         format!("Tentatives : {}", incident.attempts),
     ];
-    let details = json!({
+    let mut details = json!({
         "incident": incident_json(monitor, incident),
     });
+    if let Some(visitors) = alert_context::bounded(alert_context::active_visitors(monitor)).await {
+        lines.push(if visitors > 1 {
+            format!("{visitors} visiteurs étaient actifs sur le site.")
+        } else {
+            "1 visiteur était actif sur le site.".to_owned()
+        });
+        details["visitors"] = json!({ "active": visitors });
+    }
 
     enqueue(
         monitor,
@@ -72,10 +81,18 @@ pub async fn incident_up(monitor: &Monitor, incident: &MonitorIncident, result: 
     if let Some(latency) = result.latency_ms {
         lines.push(format!("Dernier contrôle réussi en {latency} ms."));
     }
-    let details = json!({
+    let mut details = json!({
         "incident": incident_json(monitor, incident),
         "check": { "latency_ms": result.latency_ms, "status_code": result.status_code },
     });
+    if let Some(lost) = alert_context::bounded(alert_context::lost_visits(monitor, incident)).await {
+        lines.push(format!("Environ {} visites perdues (estimation).", spaced(lost)));
+        details["impact"] = json!({ "lost_visits": lost });
+    }
+    if let Some(errors) = alert_context::bounded(alert_context::cloudflare_errors(monitor, incident)).await {
+        lines.push(errors.line());
+        details["cloudflare"] = errors.json();
+    }
 
     enqueue(
         monitor,
@@ -219,21 +236,6 @@ async fn enqueue(
 /// Alerte d'un site connecté à Cloudflare : le token ne fonctionne plus. Elle part une fois par
 /// passage à « à reconnecter », vers l'union des canaux actifs des moniteurs du site.
 pub async fn integration_disconnected(site: &Site, integration: &SiteIntegration) -> laravel::Result<()> {
-    let mut channels: Vec<NotificationChannel> = Vec::new();
-    for monitor in Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await? {
-        let enabled = monitor
-            .channels()
-            .query()
-            .filter(NotificationChannel::enabled.eq(true))
-            .get()
-            .await?;
-        for channel in enabled {
-            if !channels.iter().any(|known| known.id == channel.id) {
-                channels.push(channel);
-            }
-        }
-    }
-
     let zone = &integration.config.zone_name;
     let alert = Alert {
         event_type: "integration.disconnected",
@@ -253,7 +255,53 @@ pub async fn integration_disconnected(site: &Site, integration: &SiteIntegration
         details: json!({ "site": { "id": site.id, "name": site.name, "domain": site.domain } }),
     };
 
-    enqueue_to(channels, alert).await
+    enqueue_to(site_channels(site).await?, alert).await
+}
+
+/// Alerte croisée d'un site (suivi cassé, erreurs vues par les visiteurs) et sa résolution.
+/// `subject` identifie l'alerte : ouverture et résolution ne partent qu'une fois par canal.
+pub async fn site_alert(
+    site: &Site,
+    event_type: &str,
+    subject: &str,
+    title: String,
+    lines: Vec<String>,
+    details: Value,
+) -> laravel::Result<()> {
+    let mut site_details = json!({ "site": { "id": site.id, "name": site.name, "domain": site.domain } });
+    merge(&mut site_details, details);
+    let alert = Alert {
+        event_type,
+        subject,
+        monitor_id: None,
+        incident_id: None,
+        title,
+        lines,
+        url: format!("{}/sites/{}/cloudflare", app_url(), site.id),
+        details: site_details,
+    };
+
+    enqueue_to(site_channels(site).await?, alert).await
+}
+
+/// Union des canaux actifs des moniteurs du site.
+async fn site_channels(site: &Site) -> laravel::Result<Vec<NotificationChannel>> {
+    let mut channels: Vec<NotificationChannel> = Vec::new();
+    for monitor in Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await? {
+        let enabled = monitor
+            .channels()
+            .query()
+            .filter(NotificationChannel::enabled.eq(true))
+            .get()
+            .await?;
+        for channel in enabled {
+            if !channels.iter().any(|known| known.id == channel.id) {
+                channels.push(channel);
+            }
+        }
+    }
+
+    Ok(channels)
 }
 
 struct Alert<'a> {
@@ -449,7 +497,7 @@ async fn send(channel: &NotificationChannel, payload: &Value, settings: &Monitor
                 "priority": if event == "monitor.down" { 4 } else { 3 },
                 "tags": [match event {
                     "monitor.down" => "rotating_light",
-                    "monitor.up" => "white_check_mark",
+                    "monitor.up" | "site.tracking_restored" | "site.errors_resolved" => "white_check_mark",
                     _ => "warning",
                 }],
             });
