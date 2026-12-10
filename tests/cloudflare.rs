@@ -64,19 +64,26 @@ fn dataset(fields: &[&str]) -> Value {
 
 fn settings(free: bool) -> Value {
     let http = dataset(&[
-        "clientRequestHTTPHost",
-        "requestSource",
-        "datetimeFiveMinutes",
-        "datetimeHour",
-        "cacheStatus",
-        "edgeResponseStatus",
-        "clientCountryName",
+        "count",
+        "dimensions_clientRequestHTTPHost",
+        "dimensions_requestSource",
+        "dimensions_datetimeFiveMinutes",
+        "dimensions_datetimeHour",
+        "dimensions_cacheStatus",
+        "dimensions_edgeResponseStatus",
+        "dimensions_clientCountryName",
+        "sum_edgeResponseBytes",
     ]);
     let events = dataset(&["clientRequestHTTPHost", "action", "datetime"]);
     let groups = if free {
         Value::Null
     } else {
-        dataset(&["clientRequestHTTPHost", "action", "datetimeFiveMinutes"])
+        dataset(&[
+            "count",
+            "dimensions_clientRequestHTTPHost",
+            "dimensions_action",
+            "dimensions_datetimeFiveMinutes",
+        ])
     };
 
     json!({ "data": { "viewer": { "zones": [{ "settings": {

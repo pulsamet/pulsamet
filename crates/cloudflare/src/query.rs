@@ -305,16 +305,23 @@ mod tests {
     fn capabilities() -> Capabilities {
         Capabilities {
             http: Some(dataset(&[
-                "clientRequestHTTPHost",
-                "requestSource",
-                "datetimeFiveMinutes",
-                "datetimeHour",
-                "cacheStatus",
-                "edgeResponseStatus",
-                "clientCountryName",
+                "count",
+                "dimensions_clientRequestHTTPHost",
+                "dimensions_requestSource",
+                "dimensions_datetimeFiveMinutes",
+                "dimensions_datetimeHour",
+                "dimensions_cacheStatus",
+                "dimensions_edgeResponseStatus",
+                "dimensions_clientCountryName",
+                "sum_edgeResponseBytes",
             ])),
             firewall_events: Some(dataset(&["clientRequestHTTPHost", "action", "datetime"])),
-            firewall_groups: Some(dataset(&["clientRequestHTTPHost", "action", "datetimeFiveMinutes"])),
+            firewall_groups: Some(dataset(&[
+                "count",
+                "dimensions_clientRequestHTTPHost",
+                "dimensions_action",
+                "dimensions_datetimeFiveMinutes",
+            ])),
         }
     }
 
@@ -357,7 +364,7 @@ mod tests {
             .as_mut()
             .unwrap()
             .available_fields
-            .retain(|field| field != "cacheStatus");
+            .retain(|field| field != "dimensions_cacheStatus");
 
         let query = http_request("zone", &capabilities, &scope(), WINDOW, &[Alias::Country]).unwrap();
 

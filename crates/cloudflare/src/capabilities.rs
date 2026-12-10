@@ -29,8 +29,16 @@ pub struct DatasetSettings {
 }
 
 impl DatasetSettings {
+    /// Les datasets groupés listent leurs champs préfixés (`dimensions_cacheStatus`,
+    /// `sum_edgeResponseBytes`), les événements bruts sans préfixe.
     pub fn has(&self, field: &str) -> bool {
-        self.available_fields.iter().any(|available| available == field)
+        self.available_fields.iter().any(|available| {
+            let name = available
+                .strip_prefix("dimensions_")
+                .or_else(|| available.strip_prefix("sum_"))
+                .unwrap_or(available);
+            name == field
+        })
     }
 
     fn time_dimension(&self) -> Option<TimeDimension> {
@@ -210,7 +218,7 @@ mod tests {
     #[test]
     fn a_free_zone_falls_back_to_raw_security_events() {
         let capabilities = Capabilities::parse(&data(json!({
-            "httpRequestsAdaptiveGroups": settings(&["clientRequestHTTPHost", "requestSource", "datetimeFiveMinutes", "cacheStatus"]),
+            "httpRequestsAdaptiveGroups": settings(&["dimensions_clientRequestHTTPHost", "dimensions_requestSource", "dimensions_datetimeFiveMinutes", "dimensions_cacheStatus"]),
             "firewallEventsAdaptive": settings(&["clientRequestHTTPHost", "action", "datetime"]),
             "firewallEventsAdaptiveGroups": null,
         })));
@@ -234,10 +242,10 @@ mod tests {
     #[test]
     fn http_needs_the_host_filter_and_a_time_dimension() {
         let without_host = Capabilities::parse(&data(json!({
-            "httpRequestsAdaptiveGroups": settings(&["requestSource", "datetimeHour"]),
+            "httpRequestsAdaptiveGroups": settings(&["dimensions_requestSource", "dimensions_datetimeHour"]),
         })));
         let hourly = Capabilities::parse(&data(json!({
-            "httpRequestsAdaptiveGroups": settings(&["clientRequestHTTPHost", "requestSource", "datetimeHour"]),
+            "httpRequestsAdaptiveGroups": settings(&["dimensions_clientRequestHTTPHost", "dimensions_requestSource", "dimensions_datetimeHour"]),
         })));
 
         assert!(without_host.http().is_none());
@@ -247,7 +255,11 @@ mod tests {
 
     #[test]
     fn a_disabled_dataset_is_unavailable() {
-        let mut http = settings(&["clientRequestHTTPHost", "requestSource", "datetimeFiveMinutes"]);
+        let mut http = settings(&[
+            "dimensions_clientRequestHTTPHost",
+            "dimensions_requestSource",
+            "dimensions_datetimeFiveMinutes",
+        ]);
         http["enabled"] = json!(false);
 
         assert!(
