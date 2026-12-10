@@ -211,14 +211,21 @@ function remove(resource: 'cloudflare-connection' | 'cloudflare-history') {
                         >
                             dash.cloudflare.com/profile/api-tokens
                         </a>
-                        et choisissez « Create Token », puis « Create Custom Token ».
+                        et cliquez sur « Créer un jeton » (Create Token).
                     </li>
                     <li>
-                        Ajoutez les permissions en lecture seule « Zone / Analytics / Read » et « Zone / Zone / Read ».
-                        Si le test refuse le token, ajoutez « Account / Account Analytics / Read ».
+                        Dans « Politiques », choisissez « Commencer de zéro », puis « Commencer avec une politique de
+                        zone ».
                     </li>
-                    <li>Limitez le token à la zone de ce site (« Zone Resources »).</li>
-                    <li>Copiez le token, collez-le ci-dessous. N'utilisez jamais la Global API Key.</li>
+                    <li>Remplacez « Toutes les zones » par « Zone spécifique » et choisissez la zone de ce site.</li>
+                    <li>
+                        Cochez « Lu » (Read) sur les permissions « Zone » et « Analytique » (Analytics). Rien d'autre :
+                        Pulsamet n'a besoin que de la lecture.
+                    </li>
+                    <li>
+                        Cliquez sur « Continuer vers le résumé », puis « Créer un jeton ». Copiez le token et collez-le
+                        ci-dessous. N'utilisez jamais la Global API Key.
+                    </li>
                 </ol>
             </details>
 
