@@ -268,3 +268,58 @@ async fn the_incident_reference_averages_the_same_slots_of_the_previous_weeks(ap
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_monitor_page_shows_the_origin_latency_measured_by_cloudflare(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    app.travel_to(at(NOW));
+    let site = site().await?;
+    connect(&site).await?;
+    let (monitor, _) = incident_on(&site).await?;
+    let latency = |when: &str, p50: u64, p95: u64, count: u64| {
+        [
+            row(when, "http", "origin_p50", "", p50),
+            row(when, "http", "origin_p95", "", p95),
+            row(when, "http", "origin_requests", "", count),
+        ]
+    };
+    let rows: Vec<MetricRow> = [
+        latency("2026-12-10T10:00:00Z", 100, 400, 10),
+        latency("2026-12-10T10:05:00Z", 200, 700, 30),
+    ]
+    .concat();
+    seed(&clickhouse, &site, &rows).await;
+
+    app.get(format!("/monitors/{}", monitor.id))
+        .acting_as(&viewer(&site).await?)
+        .await
+        .assert_inertia()
+        .component("Monitoring/Show")
+        .missing("realUserLatency")
+        .load_deferred_props()
+        .await
+        .has_count("realUserLatency", 1)
+        .equals("realUserLatency.0.p50", 175)
+        .equals("realUserLatency.0.p95", 625)
+        .equals("realUserLatency.0.requests", 40);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_monitor_page_has_no_origin_latency_without_cloudflare(app: Application) -> laravel::Result<()> {
+    let _clickhouse = TestClickhouse::start(&app).await;
+    app.travel_to(at(NOW));
+    let site = site().await?;
+    let (monitor, _) = incident_on(&site).await?;
+
+    app.get(format!("/monitors/{}", monitor.id))
+        .acting_as(&viewer(&site).await?)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .equals("realUserLatency", Value::Null);
+
+    Ok(())
+}

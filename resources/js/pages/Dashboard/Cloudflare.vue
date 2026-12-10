@@ -23,7 +23,15 @@ import {
     formatPercent,
 } from '@/lib/format';
 import type { CloudflareMetric, CloudflareState, CloudflareStatus, SharedProps } from '@/types';
-import type { CloudflareKpi, CloudflareStats, DashboardPeriod, DashboardSite, Unavailable } from '@/types/dashboard';
+import type {
+    CloudflareKpi,
+    CloudflareStats,
+    DashboardPeriod,
+    DashboardSite,
+    Maintenance,
+    Outage,
+    Unavailable,
+} from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
 
@@ -31,6 +39,8 @@ const props = defineProps<{
     site: DashboardSite;
     period: DashboardPeriod;
     integration: CloudflareState | null;
+    outages: Outage[];
+    maintenance: Maintenance[];
     stats?: CloudflareStats | Unavailable | null;
 }>();
 
@@ -111,6 +121,7 @@ const chartMetric = ref<'requests' | 'visits'>('requests');
 
 const points = (data: CloudflareStats) =>
     data.series.map((point) => ({
+        bucket: point.bucket,
         label: formatBucket(point.bucket, props.period.interval),
         detail: formatBucket(point.bucket, props.period.interval, true),
         value: point[chartMetric.value],
@@ -280,6 +291,9 @@ function pulsametNote(visits: number | null): string | undefined {
                                 v-else
                                 :points="points(data)"
                                 :unit="chartMetric === 'requests' ? 'Requêtes' : 'Visites'"
+                                :interval="period.interval"
+                                :outages="outages"
+                                :maintenance="maintenance"
                             />
                         </div>
                     </section>

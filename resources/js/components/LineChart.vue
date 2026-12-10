@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { bandsAt, bandsFor, describeMaintenance, describeOutage, indexesOf } from '@/lib/chart-bands';
 import { formatBucket, formatLocalDateTime, formatNumber } from '@/lib/format';
-import type { Metric, Outage, SeriesPoint } from '@/types/dashboard';
+import type { Maintenance, Metric, Outage, SeriesPoint } from '@/types/dashboard';
 
 const props = defineProps<{
     current: SeriesPoint[];
@@ -10,6 +11,8 @@ const props = defineProps<{
     metricLabel: string;
     interval: 'day' | 'hour';
     outages?: Outage[];
+    maintenance?: Maintenance[];
+    errors?: { bucket: string; count: number }[];
 }>();
 
 const width = 800;
@@ -68,43 +71,23 @@ const xLabels = computed(() => {
     });
 });
 
-const MINIMUM_OUTAGE_WIDTH = 3;
+const buckets = computed(() => props.current.map((point) => point.bucket));
+const bandX = (position: number) => x(position, props.current.length);
+const bandsRight = margin.left + plotWidth;
 
-function localMs(value: string): number {
-    return Date.parse(`${value.slice(0, 19).replace(' ', 'T')}Z`);
-}
+const outageBands = computed(() => bandsFor(props.outages ?? [], buckets.value, props.interval, bandX, bandsRight));
+const maintenanceBands = computed(() =>
+    bandsFor(props.maintenance ?? [], buckets.value, props.interval, bandX, bandsRight),
+);
+const errorMarkers = computed(() => {
+    const found = props.errors ?? [];
 
-const outageBands = computed(() => {
-    const count = props.current.length;
-    const first = props.current[0];
-
-    if (count === 0 || first === undefined) {
-        return [];
-    }
-
-    const start = localMs(props.interval === 'hour' ? first.bucket : `${first.bucket.slice(0, 10)}T00:00:00`);
-    const step = props.interval === 'hour' ? 3_600_000 : 86_400_000;
-    const position = (value: string) => Math.min(count - 1, Math.max(0, (localMs(value) - start) / step));
-
-    return (props.outages ?? []).map((outage) => {
-        const from = position(outage.startedAt);
-        const to = outage.endedAt === null ? count - 1 : position(outage.endedAt);
-        const left = x(from, count);
-        const width = Math.max(MINIMUM_OUTAGE_WIDTH, x(to, count) - left);
-
-        return { outage, from, to, left: Math.min(left, margin.left + plotWidth - width), width };
-    });
+    return indexesOf(
+        found.map((error) => error.bucket),
+        buckets.value,
+        props.interval,
+    ).map((index, position) => ({ index, count: found[position]?.count ?? 0 }));
 });
-
-function outagesAt(index: number) {
-    return outageBands.value.filter((band) => index >= band.from - 0.5 && index <= band.to + 0.5);
-}
-
-function describe(outage: Outage): string {
-    const end = outage.endedAt === null ? 'en cours' : `à ${formatLocalDateTime(outage.endedAt)}`;
-
-    return `Panne : ${outage.monitorName}, de ${formatLocalDateTime(outage.startedAt)} ${end}`;
-}
 
 function track(event: MouseEvent) {
     const target = event.currentTarget as SVGRectElement;
@@ -127,7 +110,11 @@ const tooltip = computed(() => {
 
     return {
         left: (x(index, props.current.length) / width) * 100,
-        outages: outagesAt(index).map((band) => describe(band.outage)),
+        outages: bandsAt(outageBands.value, index).map((band) => describeOutage(band.item, formatLocalDateTime)),
+        maintenance: bandsAt(maintenanceBands.value, index).map((band) =>
+            describeMaintenance(band.item, formatLocalDateTime),
+        ),
+        errors: errorMarkers.value.filter((marker) => marker.index === index).map((marker) => marker.count),
         current: { label: formatBucket(point.bucket, props.interval, true), value: point[props.metric] },
         previous: before && {
             label: formatBucket(before.bucket, props.interval, true),
@@ -178,8 +165,17 @@ const tooltip = computed(() => {
             </text>
 
             <rect
+                v-for="band in maintenanceBands"
+                :key="`maintenance-${band.item.title}-${band.item.startedAt}`"
+                :x="band.left"
+                :y="margin.top"
+                :width="band.width"
+                :height="plotHeight"
+                class="pointer-events-none fill-muted-foreground/15"
+            />
+            <rect
                 v-for="band in outageBands"
-                :key="`${band.outage.monitorId}-${band.outage.startedAt}`"
+                :key="`${band.item.monitorId}-${band.item.startedAt}`"
                 :x="band.left"
                 :y="margin.top"
                 :width="band.width"
@@ -197,6 +193,15 @@ const tooltip = computed(() => {
                 opacity="0.7"
             />
             <path :d="currentPath" fill="none" stroke="var(--chart-1)" stroke-width="2" stroke-linejoin="round" />
+
+            <circle
+                v-for="marker in errorMarkers"
+                :key="marker.index"
+                :cx="x(marker.index, current.length)"
+                :cy="margin.top + plotHeight - 6"
+                r="3.5"
+                class="pointer-events-none fill-destructive"
+            />
 
             <g v-if="tooltip && hovered !== null">
                 <line
@@ -229,6 +234,10 @@ const tooltip = computed(() => {
             <p class="font-medium text-foreground">{{ tooltip.current.label }}</p>
             <p class="text-chart-1 tabular-nums">{{ metricLabel }} : {{ formatNumber(tooltip.current.value) }}</p>
             <p v-for="line in tooltip.outages" :key="line" class="mt-1 text-destructive">{{ line }}</p>
+            <p v-for="line in tooltip.maintenance" :key="line" class="mt-1 text-muted-foreground">{{ line }}</p>
+            <p v-for="count in tooltip.errors" :key="count" class="mt-1 text-destructive">
+                Erreurs Cloudflare : {{ formatNumber(count) }} {{ count > 1 ? 'réponses' : 'réponse' }} 5xx
+            </p>
             <template v-if="tooltip.previous">
                 <p class="mt-1 text-muted-foreground">{{ tooltip.previous.label }}</p>
                 <p class="text-muted-foreground tabular-nums">
@@ -244,6 +253,12 @@ const tooltip = computed(() => {
             >
             <span v-if="outageBands.length" class="flex items-center gap-1.5"
                 ><span class="h-3 w-3 bg-destructive/15" />Panne</span
+            >
+            <span v-if="maintenanceBands.length" class="flex items-center gap-1.5"
+                ><span class="h-3 w-3 bg-muted-foreground/15" />Maintenance</span
+            >
+            <span v-if="errorMarkers.length" class="flex items-center gap-1.5"
+                ><span class="size-2 rounded-full bg-destructive" />Erreurs Cloudflare</span
             >
         </div>
     </div>

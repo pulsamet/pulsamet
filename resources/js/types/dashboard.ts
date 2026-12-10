@@ -63,6 +63,7 @@ export interface Unavailable {
 }
 
 export interface OverviewStats {
+    cloudflare: CloudflareOverlay | null;
     summary: { current: Summary; previous: Summary };
     timeseries: { current: SeriesPoint[]; previous: SeriesPoint[] };
     pages: RankedRow[];
@@ -231,6 +232,20 @@ export interface Outage {
     monitorName: string;
     startedAt: string;
     endedAt: string | null;
+}
+
+/** Occurrence d'une fenêtre de maintenance, en heures locales du site. */
+export interface Maintenance {
+    title: string;
+    startedAt: string;
+    endedAt: string | null;
+}
+
+export interface CloudflareOverlay {
+    /** Créneaux où Cloudflare a servi un nombre anormal de réponses 5xx aux visiteurs. */
+    errors: { bucket: string; count: number }[];
+    /** `ratio` plafonné à 1 ; `since` : premier jour comparé quand l'historique Cloudflare ne couvre pas toute la période. */
+    coverage: { ratio: number; since: string | null } | null;
 }
 
 export interface CloudflareKpi {

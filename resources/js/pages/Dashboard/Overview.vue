@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePoll } from '@inertiajs/vue3';
-import { Info, TriangleAlert } from '@lucide/vue';
+import { CircleHelp, Info, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import BreakdownTable from '@/components/BreakdownTable.vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
@@ -9,13 +9,15 @@ import LineChart from '@/components/LineChart.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { changeBetween, formatDuration, formatNumber, formatPercent } from '@/lib/format';
+import { changeBetween, formatDate, formatDuration, formatNumber, formatPercent } from '@/lib/format';
 import type {
     DashboardFilters,
     DashboardPeriod,
     DashboardSite,
     DownMonitor,
+    Maintenance,
     Metric,
     OverviewStats,
     Outage,
@@ -30,6 +32,7 @@ const props = defineProps<{
     filters: DashboardFilters;
     downMonitors: DownMonitor[];
     outages: Outage[];
+    maintenance: Maintenance[];
     stats?: OverviewStats | Unavailable;
 }>();
 
@@ -143,6 +146,37 @@ function metricLabel(key: Metric): string {
                     </div>
 
                     <div class="px-3 pt-5 pb-3 sm:px-5">
+                        <div
+                            v-if="data.cloudflare?.coverage"
+                            class="flex items-center gap-1.5 px-2 pb-2 text-xs text-muted-foreground"
+                        >
+                            <span class="tabular-nums">
+                                Couverture du script : {{ formatPercent(data.cloudflare.coverage.ratio * 100) }}
+                                <template v-if="data.cloudflare.coverage.since">
+                                    (depuis le
+                                    {{ formatDate(data.cloudflare.coverage.since, { dateStyle: 'medium' }) }})
+                                </template>
+                            </span>
+                            <TooltipProvider>
+                                <Tooltip>
+                                    <TooltipTrigger as-child>
+                                        <button
+                                            type="button"
+                                            aria-label="Aide sur la couverture du script"
+                                            class="rounded-full hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+                                        >
+                                            <CircleHelp class="size-3.5" aria-hidden="true" />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom" class="block max-w-sm text-left">
+                                        Part des visites comptées par Cloudflare que le script Pulsamet a aussi vues.
+                                        L'écart vient des bloqueurs de publicité, du JavaScript désactivé et des robots
+                                        que Cloudflare ne reconnaît pas. Une chute soudaine peut signaler un script
+                                        retiré ou bloqué.
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        </div>
                         <LineChart
                             :current="data.timeseries.current"
                             :previous="data.timeseries.previous"
@@ -150,6 +184,8 @@ function metricLabel(key: Metric): string {
                             :metric-label="metricLabel(metric)"
                             :interval="period.interval"
                             :outages="outages"
+                            :maintenance="maintenance"
+                            :errors="data.cloudflare?.errors"
                         />
                     </div>
                 </section>

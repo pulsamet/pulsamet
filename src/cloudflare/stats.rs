@@ -10,10 +10,13 @@ use pulsamet_analytics::query::{self, Scope};
 use pulsamet_cloudflare::{Point, Total, bounds, series, totals};
 use serde_json::{Value, json};
 
+use crate::http::dashboard::to_time_date;
 use crate::services::clickhouse::Clickhouse;
 
 const SERIES_STEP_SECONDS: u32 = 900;
 const BREAKDOWN_LIMIT: usize = 50;
+const ERROR_MINIMUM: u64 = 10;
+const ERROR_SHARE_PERCENT: u64 = 5;
 
 pub async fn stats(
     clickhouse: &Clickhouse,
@@ -115,8 +118,12 @@ pub fn slots(from: Date, to: Date, timezone: &str) -> laravel::Result<Vec<Slot>>
 
 /// Total des points tombant dans chaque créneau, `None` quand aucun point n'y est : un trou n'est pas zéro.
 pub fn fill(points: &[Point], slots: &[Slot]) -> Vec<Option<u64>> {
+    fill_dimension(points, slots, "")
+}
+
+fn fill_dimension(points: &[Point], slots: &[Slot], dimension: &str) -> Vec<Option<u64>> {
     let mut by_slot: BTreeMap<i64, u64> = BTreeMap::new();
-    for point in points.iter().filter(|point| point.dimension.is_empty()) {
+    for point in points.iter().filter(|point| point.dimension == dimension) {
         *by_slot.entry(point.at).or_default() += point.value;
     }
 
@@ -131,6 +138,108 @@ pub fn fill(points: &[Point], slots: &[Slot]) -> Vec<Option<u64>> {
         .collect()
 }
 
+/// Créneaux où Cloudflare a répondu en 5xx à une part anormale des requêtes : au moins
+/// `ERROR_MINIMUM` réponses et `ERROR_SHARE_PERCENT` % du trafic du créneau.
+pub async fn errors(
+    clickhouse: &Clickhouse,
+    site_id: i64,
+    timezone: &str,
+    from: Date,
+    to: Date,
+) -> laravel::Result<Value> {
+    let client = clickhouse.client();
+    let id = site_id.cast_unsigned();
+    let (start, end) = (
+        day_start(from, timezone)?,
+        day_start(to.saturating_add(1.day()), timezone)?,
+    );
+    let slots = slots(from, to, timezone)?;
+    let failures = fill_dimension(
+        &series(client, id, "status", start, end, SERIES_STEP_SECONDS).await?,
+        &slots,
+        "5xx",
+    );
+    let requests = fill(
+        &series(client, id, "requests", start, end, SERIES_STEP_SECONDS).await?,
+        &slots,
+    );
+
+    slots
+        .iter()
+        .zip(failures.into_iter().zip(requests))
+        .filter_map(|(slot, (failures, requests))| {
+            let (failures, requests) = (failures?, requests?);
+
+            (failures >= ERROR_MINIMUM && failures * 100 >= requests * ERROR_SHARE_PERCENT).then_some((slot, failures))
+        })
+        .map(|(slot, failures)| Ok(json!({ "bucket": local(slot.start, timezone)?, "count": failures })))
+        .collect::<laravel::Result<Vec<Value>>>()
+        .map(Value::from)
+}
+
+/// Visites vues par le script Pulsamet sur celles que Cloudflare a comptées. Les visites
+/// Cloudflare n'existent qu'à partir de leur premier import : la comparaison ne porte que sur
+/// les jours entiers couverts, et `since` indique le premier jour quand il suit le début de la période.
+pub async fn coverage(
+    clickhouse: &Clickhouse,
+    site_id: i64,
+    timezone: &str,
+    from: Date,
+    to: Date,
+    analytics: &Scope,
+    visits: u64,
+) -> laravel::Result<Value> {
+    let client = clickhouse.client();
+    let (start, end) = (
+        day_start(from, timezone)?,
+        day_start(to.saturating_add(1.day()), timezone)?,
+    );
+    let points = series(
+        client,
+        site_id.cast_unsigned(),
+        "visits",
+        start,
+        end,
+        SERIES_STEP_SECONDS,
+    )
+    .await?;
+    let totals = points.iter().filter(|point| point.dimension.is_empty());
+    let Some(first) = totals.clone().map(|point| point.at).min() else {
+        return Ok(Value::Null);
+    };
+
+    let mut covered = from;
+    while day_start(covered, timezone)? < first {
+        covered = covered.saturating_add(1.day());
+    }
+    if covered > to {
+        return Ok(Value::Null);
+    }
+
+    let covered_start = day_start(covered, timezone)?;
+    let cloudflare: u64 = totals
+        .filter(|point| point.at >= covered_start)
+        .map(|point| point.value)
+        .sum();
+    if cloudflare == 0 {
+        return Ok(Value::Null);
+    }
+
+    let pulsamet = if covered == from {
+        visits
+    } else {
+        let mut partial = analytics.clone();
+        partial.range.from = to_time_date(covered)?;
+
+        query::summary(client, &partial).await?.visits
+    };
+
+    Ok(json!({
+        "ratio": (pulsamet as f64 / cloudflare as f64).min(1.0),
+        "since": (covered > from).then(|| covered.to_string()),
+    }))
+}
+
 fn day_start(date: Date, timezone: &str) -> laravel::Result<i64> {
     Ok(date.at(0, 0, 0, 0).in_tz(timezone)?.timestamp().as_second())
 }
@@ -143,7 +252,7 @@ fn local(seconds: i64, timezone: &str) -> laravel::Result<String> {
 }
 
 /// Somme des dimensions retenues, `None` si la métrique n'a aucune ligne sur la période.
-fn sum(totals: &[Total], metric: &str, keep: impl Fn(&str) -> bool) -> Option<u64> {
+pub(crate) fn sum(totals: &[Total], metric: &str, keep: impl Fn(&str) -> bool) -> Option<u64> {
     let mut rows = totals.iter().filter(|total| total.metric == metric).peekable();
     rows.peek()?;
 
@@ -160,7 +269,7 @@ fn kpi(current: &[Total], previous: &[Total], metric: &str, keep: impl Fn(&str) 
 
 /// Requêtes servies depuis le cache sur celles qui l'ont atteint : `none` marque une réponse
 /// donnée avant le cache (blocage, défi), `unknown` un statut absent.
-fn cache_split(totals: &[Total]) -> Option<(u64, u64)> {
+pub(crate) fn cache_split(totals: &[Total]) -> Option<(u64, u64)> {
     let reached = |status: &str| !matches!(status, "" | "unknown" | "none");
     let known = sum(totals, "cache", reached).filter(|known| *known > 0)?;
 

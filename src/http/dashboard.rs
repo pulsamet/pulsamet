@@ -203,7 +203,7 @@ fn resolve_period(query: &DashboardQuery, today: Date) -> (Period, Date, Date) {
     (period, from, to)
 }
 
-fn to_time_date(date: Date) -> laravel::Result<time::Date> {
+pub fn to_time_date(date: Date) -> laravel::Result<time::Date> {
     let month = time::Month::try_from(date.month().cast_unsigned())
         .map_err(|error| laravel::Error::msg(format!("Invalid month: {error}")))?;
 
@@ -341,14 +341,24 @@ pub async fn down_monitors(site: &Site) -> laravel::Result<Value> {
         .collect())
 }
 
-/// Heures locales du site sans décalage : elles se comparent directement aux créneaux de la courbe.
-pub async fn outages(site: &Site, from: Date, to: Date) -> laravel::Result<Value> {
+fn local_range(site: &Site, from: Date, to: Date) -> laravel::Result<(Timestamp, Timestamp)> {
     let start = from.at(0, 0, 0, 0).in_tz(&site.timezone)?.timestamp();
     let end = to
         .saturating_add(1.day())
         .at(0, 0, 0, 0)
         .in_tz(&site.timezone)?
         .timestamp();
+
+    Ok((start, end))
+}
+
+fn local_time(site: &Site, timestamp: Timestamp) -> laravel::Result<String> {
+    Ok(timestamp.in_tz(&site.timezone)?.format("%Y-%m-%dT%H:%M:%S").to_string())
+}
+
+/// Heures locales du site sans décalage : elles se comparent directement aux créneaux de la courbe.
+pub async fn outages(site: &Site, from: Date, to: Date) -> laravel::Result<Value> {
+    let (start, end) = local_range(site, from, to)?;
     let monitors = Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await?;
     let incidents = MonitorIncident::query()
         .filter(
@@ -360,10 +370,6 @@ pub async fn outages(site: &Site, from: Date, to: Date) -> laravel::Result<Value
         .get()
         .await?;
 
-    let local = |timestamp: Timestamp| -> laravel::Result<String> {
-        Ok(timestamp.in_tz(&site.timezone)?.format("%Y-%m-%dT%H:%M:%S").to_string())
-    };
-
     incidents
         .iter()
         .filter_map(|incident| {
@@ -373,10 +379,44 @@ pub async fn outages(site: &Site, from: Date, to: Date) -> laravel::Result<Value
                 Ok(json!({
                     "monitorId": monitor.id,
                     "monitorName": monitor.name,
-                    "startedAt": local(incident.confirmed_at)?,
-                    "endedAt": incident.ended_at.map(local).transpose()?,
+                    "startedAt": local_time(site, incident.confirmed_at)?,
+                    "endedAt": incident.ended_at.map(|ended| local_time(site, ended)).transpose()?,
                 }))
             })())
+        })
+        .collect::<laravel::Result<Vec<Value>>>()
+        .map(Value::from)
+}
+
+/// Occurrences des fenêtres de maintenance qui ciblent un moniteur du site, en heures locales du site.
+pub async fn maintenance_windows(site: &Site, from: Date, to: Date) -> laravel::Result<Value> {
+    let (start, end) = local_range(site, from, to)?;
+    let monitors = Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await?;
+
+    let mut seen = Vec::new();
+    let mut found = Vec::new();
+    for monitor in &monitors {
+        for window in maintenance::windows_for(monitor.id).await? {
+            if seen.contains(&window.id) {
+                continue;
+            }
+            seen.push(window.id);
+
+            for interval in maintenance::intervals(&window, start, end) {
+                found.push((interval.start, interval.end, window.title.clone()));
+            }
+        }
+    }
+    found.sort();
+
+    found
+        .into_iter()
+        .map(|(started, ended, title)| {
+            Ok(json!({
+                "title": title,
+                "startedAt": local_time(site, Timestamp::from_millisecond(started)?)?,
+                "endedAt": local_time(site, Timestamp::from_millisecond(ended)?)?,
+            }))
         })
         .collect::<laravel::Result<Vec<Value>>>()
         .map(Value::from)

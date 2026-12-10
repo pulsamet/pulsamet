@@ -1,12 +1,15 @@
 mod support;
 
-use app::models::{MaintenanceWindow, Monitor, MonitorIncident, MonitorState, Site, SiteMember, SiteRole, User};
+use app::models::{
+    MaintenanceWindow, Monitor, MonitorIncident, MonitorState, Site, SiteIntegration, SiteMember, SiteRole, User,
+};
 use app::services::clickhouse::Clickhouse;
 use laravel::db::{self, Json};
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use pulsamet_analytics::{Config, EventRow};
+use pulsamet_cloudflare::{MetricRow, insert_metrics};
 use support::{TestClickhouse, site};
 use time::OffsetDateTime;
 
@@ -827,7 +830,68 @@ async fn an_outage_during_a_planned_maintenance_does_not_flag_the_site(app: Appl
         .await
         .assert_inertia()
         .has_count("downMonitors", 0)
+        .has_count("maintenance", 1)
+        .equals("maintenance.0.title", "Migration")
+        .equals("maintenance.0.startedAt", "2026-03-10T11:00:00")
+        .equals("maintenance.0.endedAt", "2026-03-10T13:00:00")
         .equals("sites.0.monitoring", "up");
+
+    Ok(())
+}
+
+fn cloudflare_row(when: &str, metric: &'static str, dimension: &str, value: u64) -> MetricRow {
+    MetricRow {
+        bucket: timestamp(when).as_second(),
+        dataset: "http",
+        metric,
+        dimension: dimension.to_owned(),
+        value,
+        estimated: false,
+    }
+}
+
+#[laravel::test]
+async fn the_overview_overlays_cloudflare_errors_and_the_script_coverage(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+    SiteIntegration::factory()
+        .for_(SiteIntegration::site, &site)
+        .create()
+        .await?;
+
+    Seed::new(&site)
+        .pageview(1, "/", "2026-03-05T10:00:00Z")
+        .pageview(2, "/", "2026-03-09T10:00:00Z")
+        .pageview(3, "/", "2026-03-09T11:00:00Z")
+        .insert(&clickhouse)
+        .await;
+    insert_metrics(
+        clickhouse.service.client(),
+        site.id as u64,
+        1,
+        &[
+            cloudflare_row("2026-03-09T00:00:00Z", "visits", "", 8),
+            cloudflare_row("2026-03-09T10:00:00Z", "requests", "", 100),
+            cloudflare_row("2026-03-09T10:00:00Z", "status", "5xx", 12),
+            cloudflare_row("2026-03-10T10:00:00Z", "requests", "", 1000),
+            cloudflare_row("2026-03-10T10:00:00Z", "status", "5xx", 12),
+        ],
+    )
+    .await
+    .unwrap();
+
+    app.get(format!("/sites/{}/overview?period=7d", site.id))
+        .acting_as(&owner(&site).await?)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .has_count("stats.cloudflare.errors", 1)
+        .equals("stats.cloudflare.errors.0.bucket", "2026-03-09T00:00:00")
+        .equals("stats.cloudflare.errors.0.count", 12)
+        .equals("stats.cloudflare.coverage.ratio", 0.25)
+        .equals("stats.cloudflare.coverage.since", "2026-03-09");
 
     Ok(())
 }

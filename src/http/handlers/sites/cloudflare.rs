@@ -7,7 +7,7 @@ use pulsamet_analytics::query::Scope;
 use serde_json::{Value, json};
 
 use crate::cloudflare::{self, stats};
-use crate::http::dashboard::{Dashboard, DashboardQuery};
+use crate::http::dashboard::{self, Dashboard, DashboardQuery};
 use crate::models::{Site, SitePolicy, User};
 use crate::services::clickhouse::Clickhouse;
 
@@ -31,6 +31,8 @@ pub async fn show(
             site => dashboard.site(),
             period => dashboard.period(),
             integration => integration,
+            outages => dashboard::outages(&site, from, to).await?,
+            maintenance => dashboard::maintenance_windows(&site, from, to).await?,
             stats => inertia::defer(async move || statistics(&clickhouse, connected, site_id, &timezone, from, to, &scope).await),
         },
     ))

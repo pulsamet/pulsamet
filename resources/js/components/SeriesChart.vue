@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { formatNumber } from '@/lib/format';
+import { bandsAt, bandsFor, describeMaintenance, describeOutage } from '@/lib/chart-bands';
+import { formatLocalDateTime, formatNumber } from '@/lib/format';
+import type { Maintenance, Outage } from '@/types/dashboard';
 
 export interface SeriesPoint {
+    /** Heure locale du site : positionne les pannes et maintenances. */
+    bucket?: string;
     label: string;
     detail: string;
     /** `null` : pas de donnée sur ce créneau, la courbe s'interrompt au lieu de tomber à zéro. */
@@ -16,8 +20,11 @@ const props = withDefaults(
         unit: string;
         referenceLabel?: string;
         color?: string;
+        interval?: 'day' | 'hour';
+        outages?: Outage[];
+        maintenance?: Maintenance[];
     }>(),
-    { referenceLabel: undefined, color: 'var(--chart-1)' },
+    { referenceLabel: undefined, color: 'var(--chart-1)', interval: 'day', outages: () => [], maintenance: () => [] },
 );
 
 const width = 800;
@@ -93,6 +100,12 @@ const xLabels = computed(() => {
     });
 });
 
+const buckets = computed(() => props.points.map((point) => point.bucket ?? ''));
+const outageBands = computed(() => bandsFor(props.outages, buckets.value, props.interval, x, margin.left + plotWidth));
+const maintenanceBands = computed(() =>
+    bandsFor(props.maintenance, buckets.value, props.interval, x, margin.left + plotWidth),
+);
+
 function track(event: MouseEvent) {
     const bounds = (event.currentTarget as SVGRectElement).getBoundingClientRect();
     const count = props.points.length;
@@ -104,7 +117,18 @@ function track(event: MouseEvent) {
 const tooltip = computed(() => {
     const point = hovered.value === null ? undefined : props.points[hovered.value];
 
-    return point && hovered.value !== null ? { point, left: (x(hovered.value) / width) * 100 } : null;
+    const index = hovered.value;
+
+    return point && index !== null
+        ? {
+              point,
+              left: (x(index) / width) * 100,
+              outages: bandsAt(outageBands.value, index).map((band) => describeOutage(band.item, formatLocalDateTime)),
+              maintenance: bandsAt(maintenanceBands.value, index).map((band) =>
+                  describeMaintenance(band.item, formatLocalDateTime),
+              ),
+          }
+        : null;
 });
 </script>
 
@@ -135,6 +159,25 @@ const tooltip = computed(() => {
             >
                 {{ label.text }}
             </text>
+
+            <rect
+                v-for="band in maintenanceBands"
+                :key="`maintenance-${band.item.title}-${band.item.startedAt}`"
+                :x="band.left"
+                :y="margin.top"
+                :width="band.width"
+                :height="plotHeight"
+                class="pointer-events-none fill-muted-foreground/15"
+            />
+            <rect
+                v-for="band in outageBands"
+                :key="`${band.item.monitorId}-${band.item.startedAt}`"
+                :x="band.left"
+                :y="margin.top"
+                :width="band.width"
+                :height="plotHeight"
+                class="pointer-events-none fill-destructive/15"
+            />
 
             <path
                 v-if="hasReference"
@@ -194,6 +237,8 @@ const tooltip = computed(() => {
                 {{ unit }} : {{ formatNumber(tooltip.point.value) }}
             </p>
             <p v-else class="text-muted-foreground">Pas de donnée</p>
+            <p v-for="line in tooltip.outages" :key="line" class="mt-1 text-destructive">{{ line }}</p>
+            <p v-for="line in tooltip.maintenance" :key="line" class="mt-1 text-muted-foreground">{{ line }}</p>
             <p
                 v-if="tooltip.point.reference !== undefined && tooltip.point.reference !== null"
                 class="text-muted-foreground tabular-nums"
@@ -208,6 +253,12 @@ const tooltip = computed(() => {
             >
             <span v-if="hasReference" class="flex items-center gap-1.5"
                 ><span class="h-0.5 w-4 border-t border-dashed border-muted-foreground" />{{ referenceLabel }}</span
+            >
+            <span v-if="outageBands.length" class="flex items-center gap-1.5"
+                ><span class="h-3 w-3 bg-destructive/15" />Panne</span
+            >
+            <span v-if="maintenanceBands.length" class="flex items-center gap-1.5"
+                ><span class="h-3 w-3 bg-muted-foreground/15" />Maintenance</span
             >
         </div>
     </div>
