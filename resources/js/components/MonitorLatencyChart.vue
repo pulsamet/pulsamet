@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { niceCeiling } from '@/lib/chart';
 import { formatLatency } from '@/lib/monitoring';
 import type { LatencyPoint, RealUserLatencyPoint } from '@/types/monitoring';
 
@@ -28,10 +29,8 @@ const top = computed(() => {
         ...props.points.map((point) => point.latency_ms ?? 0),
         ...realUser.value.map((point) => point.p50),
     );
-    const magnitude = 10 ** Math.floor(Math.log10(maximum));
-    const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => maximum / candidate <= 4);
 
-    return Math.ceil(maximum / (step ?? magnitude)) * (step ?? magnitude);
+    return niceCeiling(maximum, 4);
 });
 
 const yTicks = computed(() => Array.from({ length: 5 }, (_, index) => (top.value / 4) * index));

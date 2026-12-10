@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { Link, usePoll } from '@inertiajs/vue3';
-import { CircleHelp, Info, TriangleAlert } from '@lucide/vue';
+import { Info, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import BreakdownTable from '@/components/BreakdownTable.vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import GeoipAttribution from '@/components/GeoipAttribution.vue';
+import HelpTooltip from '@/components/HelpTooltip.vue';
 import LineChart from '@/components/LineChart.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { changeBetween, formatDate, formatDuration, formatNumber, formatPercent } from '@/lib/format';
 import type {
@@ -157,25 +157,11 @@ function metricLabel(key: Metric): string {
                                     {{ formatDate(data.cloudflare.coverage.since, { dateStyle: 'medium' }) }})
                                 </template>
                             </span>
-                            <TooltipProvider>
-                                <Tooltip>
-                                    <TooltipTrigger as-child>
-                                        <button
-                                            type="button"
-                                            aria-label="Aide sur la couverture du script"
-                                            class="rounded-full hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
-                                        >
-                                            <CircleHelp class="size-3.5" aria-hidden="true" />
-                                        </button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="bottom" class="block max-w-sm text-left">
-                                        Part des visites comptées par Cloudflare que le script Pulsamet a aussi vues.
-                                        L'écart vient des bloqueurs de publicité, du JavaScript désactivé et des robots
-                                        que Cloudflare ne reconnaît pas. Une chute soudaine peut signaler un script
-                                        retiré ou bloqué.
-                                    </TooltipContent>
-                                </Tooltip>
-                            </TooltipProvider>
+                            <HelpTooltip label="Aide sur la couverture du script">
+                                Part des visites comptées par Cloudflare que le script Pulsamet a aussi vues. L'écart
+                                vient des bloqueurs de publicité, du JavaScript désactivé et des robots que Cloudflare
+                                ne reconnaît pas. Une chute soudaine peut signaler un script retiré ou bloqué.
+                            </HelpTooltip>
                         </div>
                         <LineChart
                             :current="data.timeseries.current"

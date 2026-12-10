@@ -16,10 +16,11 @@ import type {
 } from '@/types/monitoring';
 import { Deferred, Link } from '@inertiajs/vue3';
 import { Info } from '@lucide/vue';
+import { computed } from 'vue';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{
+const props = defineProps<{
     monitor: MonitorSummary;
     incident: MonitorIncident;
     impact: MonitorImpact;
@@ -45,18 +46,23 @@ const charts = [
 ] as const;
 
 const hour = (slot: number) => new Date(slot).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-const detail = (slot: number) => new Date(slot).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+const day = (value: string | number) =>
+    new Date(value).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
 function points(slots: number[], series: CloudflareImpactSeries) {
     return slots.map((slot, index) => ({
         label: hour(slot),
-        detail: detail(slot),
+        detail: day(slot),
         value: series.values[index] ?? null,
         reference: series.reference === null ? undefined : (series.reference[index] ?? null),
     }));
 }
 
-const day = (value: string) => new Date(value).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+const cloudflareImpact = computed(() => {
+    const value = props.cloudflare;
+
+    return value && 'available' in value ? value : null;
+});
 </script>
 
 <template>
@@ -132,36 +138,32 @@ const day = (value: string) => new Date(value).toLocaleString('fr-FR', { dateSty
             <SkeletonBlock height="h-48" />
         </template>
 
-        <section
-            v-if="cloudflare && 'available' in cloudflare && cloudflare.available"
-            class="space-y-4"
-            aria-label="Cloudflare pendant l'incident"
-        >
+        <section v-if="cloudflareImpact?.available" class="space-y-4" aria-label="Cloudflare pendant l'incident">
             <div>
                 <h2 class="text-base font-semibold">Ce que Cloudflare a observé</h2>
                 <p class="text-sm text-muted-foreground">
-                    Créneaux de {{ cloudflare.slotMinutes }} min, 30 min avant et après l'incident. Chaque courbe a son
-                    échelle : les requêtes Cloudflare ne sont pas des visites.
+                    Créneaux de {{ cloudflareImpact.slotMinutes }} min, 30 min avant et après l'incident. Chaque courbe
+                    a son échelle : les requêtes Cloudflare ne sont pas des visites.
                 </p>
             </div>
 
-            <ul v-if="cloudflare.facts.length" class="list-disc space-y-1 pl-5 text-sm">
-                <li v-for="fact in cloudflare.facts" :key="fact">{{ fact }}</li>
+            <ul v-if="cloudflareImpact.facts.length" class="list-disc space-y-1 pl-5 text-sm">
+                <li v-for="fact in cloudflareImpact.facts" :key="fact">{{ fact }}</li>
             </ul>
 
             <div class="grid gap-4 xl:grid-cols-2">
                 <div v-for="chart in charts" :key="chart.key" class="rounded-xl border bg-card px-3 pt-4 pb-3 sm:px-5">
                     <h3 class="px-2 pb-2 text-sm font-semibold">{{ chart.title }}</h3>
                     <SeriesChart
-                        :points="points(cloudflare.slots, cloudflare.series[chart.key])"
+                        :points="points(cloudflareImpact.slots, cloudflareImpact.series[chart.key])"
                         :unit="chart.unit"
                         :color="chart.color"
-                        :reference-label="`Moyenne des mêmes créneaux (${cloudflare.referenceWeeks} semaines)`"
+                        :reference-label="`Moyenne des mêmes créneaux (${cloudflareImpact.referenceWeeks} semaines)`"
                     />
                     <p
                         v-if="
                             (chart.key === 'requests' || chart.key === 'visits' || chart.key === 'errors5xx') &&
-                            cloudflare.series[chart.key].reference === null
+                            cloudflareImpact.series[chart.key].reference === null
                         "
                         class="px-2 pt-1 text-xs text-muted-foreground"
                     >
@@ -170,13 +172,13 @@ const day = (value: string) => new Date(value).toLocaleString('fr-FR', { dateSty
                 </div>
             </div>
 
-            <p class="text-xs text-muted-foreground">{{ cloudflare.notice }}</p>
+            <p class="text-xs text-muted-foreground">{{ cloudflareImpact.notice }}</p>
         </section>
         <p
-            v-else-if="cloudflare && 'available' in cloudflare"
+            v-else-if="cloudflareImpact"
             class="rounded-xl border border-dashed px-6 py-6 text-center text-sm text-muted-foreground"
         >
-            {{ cloudflare.reason }}
+            {{ cloudflareImpact.reason }}
         </p>
         <p
             v-else-if="cloudflare && 'unavailable' in cloudflare"

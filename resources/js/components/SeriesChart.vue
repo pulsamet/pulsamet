@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import ChartBands from '@/components/ChartBands.vue';
+import ChartBandsLegend from '@/components/ChartBandsLegend.vue';
+import ChartBandsTooltip from '@/components/ChartBandsTooltip.vue';
 import { bandsAt, bandsFor, describeMaintenance, describeOutage } from '@/lib/chart-bands';
+import { hoveredIndex, niceCeiling, sampledPositions } from '@/lib/chart';
 import { formatLocalDateTime, formatNumber } from '@/lib/format';
 import type { Maintenance, Outage } from '@/types/dashboard';
 
@@ -37,10 +41,8 @@ const hovered = ref<number | null>(null);
 
 const top = computed(() => {
     const maximum = Math.max(4, ...props.points.flatMap((point) => [point.value ?? 0, point.reference ?? 0]));
-    const magnitude = 10 ** Math.floor(Math.log10(maximum));
-    const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => maximum / candidate <= 5);
 
-    return Math.ceil(maximum / (step ?? magnitude)) * (step ?? magnitude);
+    return niceCeiling(maximum, 5);
 });
 
 const yTicks = computed(() => Array.from({ length: 5 }, (_, index) => (top.value / 4) * index));
@@ -76,9 +78,7 @@ function path(values: (number | null | undefined)[]): string {
 
 const linePath = computed(() => path(props.points.map((point) => point.value)));
 const referencePath = computed(() => path(props.points.map((point) => point.reference)));
-const hasReference = computed(() =>
-    props.points.some((point) => point.reference !== undefined && point.reference !== null),
-);
+const hasReference = computed(() => props.points.some((point) => point.reference != null));
 
 // Un point isolé entre deux trous n'a pas de segment : on le dessine.
 const isolated = computed(() =>
@@ -89,16 +89,12 @@ const isolated = computed(() =>
     ),
 );
 
-const xLabels = computed(() => {
-    const count = props.points.length;
-    const labels = Math.min(count, 6);
-
-    return Array.from({ length: labels }, (_, index) => {
-        const position = labels === 1 ? 0 : Math.round((index / (labels - 1)) * (count - 1));
-
-        return { position, text: props.points[position]?.label ?? '' };
-    });
-});
+const xLabels = computed(() =>
+    sampledPositions(props.points.length).map((position) => ({
+        position,
+        text: props.points[position]?.label ?? '',
+    })),
+);
 
 const buckets = computed(() => props.points.map((point) => point.bucket ?? ''));
 const outageBands = computed(() => bandsFor(props.outages, buckets.value, props.interval, x, margin.left + plotWidth));
@@ -107,17 +103,12 @@ const maintenanceBands = computed(() =>
 );
 
 function track(event: MouseEvent) {
-    const bounds = (event.currentTarget as SVGRectElement).getBoundingClientRect();
-    const count = props.points.length;
-    const ratio = (event.clientX - bounds.left) / bounds.width;
-
-    hovered.value = count <= 1 ? 0 : Math.min(count - 1, Math.max(0, Math.round(ratio * (count - 1))));
+    hovered.value = hoveredIndex(event, props.points.length);
 }
 
 const tooltip = computed(() => {
-    const point = hovered.value === null ? undefined : props.points[hovered.value];
-
     const index = hovered.value;
+    const point = index === null ? undefined : props.points[index];
 
     return point && index !== null
         ? {
@@ -160,24 +151,7 @@ const tooltip = computed(() => {
                 {{ label.text }}
             </text>
 
-            <rect
-                v-for="band in maintenanceBands"
-                :key="`maintenance-${band.item.title}-${band.item.startedAt}`"
-                :x="band.left"
-                :y="margin.top"
-                :width="band.width"
-                :height="plotHeight"
-                class="pointer-events-none fill-muted-foreground/15"
-            />
-            <rect
-                v-for="band in outageBands"
-                :key="`${band.item.monitorId}-${band.item.startedAt}`"
-                :x="band.left"
-                :y="margin.top"
-                :width="band.width"
-                :height="plotHeight"
-                class="pointer-events-none fill-destructive/15"
-            />
+            <ChartBands :outages="outageBands" :maintenance="maintenanceBands" :top="margin.top" :height="plotHeight" />
 
             <path
                 v-if="hasReference"
@@ -237,12 +211,8 @@ const tooltip = computed(() => {
                 {{ unit }} : {{ formatNumber(tooltip.point.value) }}
             </p>
             <p v-else class="text-muted-foreground">Pas de donnée</p>
-            <p v-for="line in tooltip.outages" :key="line" class="mt-1 text-destructive">{{ line }}</p>
-            <p v-for="line in tooltip.maintenance" :key="line" class="mt-1 text-muted-foreground">{{ line }}</p>
-            <p
-                v-if="tooltip.point.reference !== undefined && tooltip.point.reference !== null"
-                class="text-muted-foreground tabular-nums"
-            >
+            <ChartBandsTooltip :outages="tooltip.outages" :maintenance="tooltip.maintenance" />
+            <p v-if="tooltip.point.reference != null" class="text-muted-foreground tabular-nums">
                 {{ referenceLabel }} : {{ formatNumber(Math.round(tooltip.point.reference)) }}
             </p>
         </div>
@@ -254,12 +224,7 @@ const tooltip = computed(() => {
             <span v-if="hasReference" class="flex items-center gap-1.5"
                 ><span class="h-0.5 w-4 border-t border-dashed border-muted-foreground" />{{ referenceLabel }}</span
             >
-            <span v-if="outageBands.length" class="flex items-center gap-1.5"
-                ><span class="h-3 w-3 bg-destructive/15" />Panne</span
-            >
-            <span v-if="maintenanceBands.length" class="flex items-center gap-1.5"
-                ><span class="h-3 w-3 bg-muted-foreground/15" />Maintenance</span
-            >
+            <ChartBandsLegend :outages="outageBands.length > 0" :maintenance="maintenanceBands.length > 0" />
         </div>
     </div>
 </template>

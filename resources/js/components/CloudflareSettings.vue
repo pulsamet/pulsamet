@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { formatDateTime } from '@/lib/format';
 import type { CloudflareCheck, CloudflareMetric, CloudflareState, CloudflareStatus } from '@/types';
 import { useForm } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
@@ -20,6 +21,19 @@ const props = defineProps<{
 const form = useForm({ token: '', zone_id: '', excluded_hosts: '' });
 const replacing = ref(false);
 const confirming = ref<'disconnect' | 'history' | null>(null);
+
+const confirmations = {
+    disconnect: {
+        text: "Le token sera effacé de Pulsamet et la synchronisation s'arrêtera. Les données déjà importées sont conservées. Pulsamet ne révoque pas le token chez Cloudflare : pensez à le faire depuis votre tableau de bord Cloudflare.",
+        button: 'Confirmer la déconnexion',
+        resource: 'cloudflare-connection',
+    },
+    history: {
+        text: "Toutes les statistiques Cloudflare importées pour ce site seront supprimées. Si la connexion est active, l'import repart des dernières 24 heures puis rattrape l'historique.",
+        button: 'Confirmer la suppression',
+        resource: 'cloudflare-history',
+    },
+} as const;
 
 const url = (resource: string) => `/sites/${props.siteId}/${resource}`;
 const connected = computed(() => props.state?.connected === true);
@@ -52,11 +66,7 @@ function format(value: string | null) {
         return 'Jamais';
     }
 
-    return new Date(value).toLocaleString('fr-FR', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        timeZone: props.timezone,
-    });
+    return formatDateTime(Date.parse(value), props.timezone);
 }
 
 function test() {
@@ -140,53 +150,29 @@ function remove(resource: 'cloudflare-connection' | 'cloudflare-history') {
             </p>
         </div>
 
-        <template v-if="connected">
-            <div v-if="!replacing && confirming === null" class="flex flex-wrap items-center gap-3">
-                <Button
-                    type="button"
-                    variant="outline"
-                    :disabled="form.processing || state?.status === 'a_reconnecter'"
-                    @click="form.post(url('cloudflare-sync'), { preserveScroll: true })"
-                >
-                    Synchroniser maintenant
-                </Button>
-                <Button type="button" variant="outline" @click="replacing = true">Remplacer le token</Button>
-                <Button type="button" variant="destructive" @click="confirming = 'disconnect'">Déconnecter</Button>
-            </div>
-        </template>
-
-        <div v-if="confirming === 'disconnect'" class="space-y-3">
-            <p class="text-sm text-muted-foreground">
-                Le token sera effacé de Pulsamet et la synchronisation s'arrêtera. Les données déjà importées sont
-                conservées. Pulsamet ne révoque pas le token chez Cloudflare : pensez à le faire depuis votre tableau de
-                bord Cloudflare.
-            </p>
-            <div class="flex flex-wrap items-center gap-3">
-                <Button
-                    type="button"
-                    variant="destructive"
-                    :disabled="form.processing"
-                    @click="remove('cloudflare-connection')"
-                >
-                    Confirmer la déconnexion
-                </Button>
-                <Button type="button" variant="ghost" @click="confirming = null">Annuler</Button>
-            </div>
+        <div v-if="connected && !replacing && confirming === null" class="flex flex-wrap items-center gap-3">
+            <Button
+                type="button"
+                variant="outline"
+                :disabled="form.processing || state?.status === 'a_reconnecter'"
+                @click="form.post(url('cloudflare-sync'), { preserveScroll: true })"
+            >
+                Synchroniser maintenant
+            </Button>
+            <Button type="button" variant="outline" @click="replacing = true">Remplacer le token</Button>
+            <Button type="button" variant="destructive" @click="confirming = 'disconnect'">Déconnecter</Button>
         </div>
 
-        <div v-if="confirming === 'history'" class="space-y-3">
-            <p class="text-sm text-muted-foreground">
-                Toutes les statistiques Cloudflare importées pour ce site seront supprimées. Si la connexion est active,
-                l'import repart des dernières 24 heures puis rattrape l'historique.
-            </p>
+        <div v-if="confirming" class="space-y-3">
+            <p class="text-sm text-muted-foreground">{{ confirmations[confirming].text }}</p>
             <div class="flex flex-wrap items-center gap-3">
                 <Button
                     type="button"
                     variant="destructive"
                     :disabled="form.processing"
-                    @click="remove('cloudflare-history')"
+                    @click="remove(confirmations[confirming].resource)"
                 >
-                    Confirmer la suppression
+                    {{ confirmations[confirming].button }}
                 </Button>
                 <Button type="button" variant="ghost" @click="confirming = null">Annuler</Button>
             </div>

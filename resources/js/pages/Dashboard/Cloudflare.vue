@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { CircleHelp, Info, TriangleAlert } from '@lucide/vue';
+import { Info, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CloudflareBreakdown from '@/components/CloudflareBreakdown.vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import EmptyState from '@/components/EmptyState.vue';
+import HelpTooltip from '@/components/HelpTooltip.vue';
 import SeriesChart from '@/components/SeriesChart.vue';
 import StatCard from '@/components/StatCard.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
 import {
     changeBetween,
@@ -212,34 +212,21 @@ function pulsametNote(visits: number | null): string | undefined {
                                 :note="pulsametNote(data.pulsametVisits)"
                             >
                                 <template #label>
-                                    <TooltipProvider>
-                                        <Tooltip>
-                                            <TooltipTrigger as-child>
-                                                <button
-                                                    type="button"
-                                                    aria-label="Aide sur les visites"
-                                                    class="rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
-                                                >
-                                                    <CircleHelp class="size-3.5" aria-hidden="true" />
-                                                </button>
-                                            </TooltipTrigger>
-                                            <TooltipContent side="bottom" class="block max-w-sm space-y-2 text-left">
-                                                <p>
-                                                    Une visite Cloudflare est une page vue arrivant d'un autre site ou
-                                                    d'un accès direct, proche d'une session. Cloudflare la compte aussi
-                                                    pour les visiteurs que le script Pulsamet ne voit pas (bloqueur de
-                                                    publicité, JavaScript désactivé). L'écart avec Pulsamet vient de là
-                                                    et des robots que Cloudflare ne reconnaît pas.
-                                                </p>
-                                                <p>
-                                                    Les visites sont filtrées sur les domaines du site uniquement, comme
-                                                    les requêtes. Cloudflare ne fournit les visiteurs uniques que pour
-                                                    la zone entière (tous les sous-domaines mélangés), c'est pourquoi
-                                                    Pulsamet ne les affiche pas.
-                                                </p>
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
+                                    <HelpTooltip label="Aide sur les visites">
+                                        <p>
+                                            Une visite Cloudflare est une page vue arrivant d'un autre site ou d'un
+                                            accès direct, proche d'une session. Cloudflare la compte aussi pour les
+                                            visiteurs que le script Pulsamet ne voit pas (bloqueur de publicité,
+                                            JavaScript désactivé). L'écart avec Pulsamet vient de là et des robots que
+                                            Cloudflare ne reconnaît pas.
+                                        </p>
+                                        <p>
+                                            Les visites sont filtrées sur les domaines du site uniquement, comme les
+                                            requêtes. Cloudflare ne fournit les visiteurs uniques que pour la zone
+                                            entière (tous les sous-domaines mélangés), c'est pourquoi Pulsamet ne les
+                                            affiche pas.
+                                        </p>
+                                    </HelpTooltip>
                                 </template>
                             </StatCard>
                             <StatCard

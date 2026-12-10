@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import ChartBands from '@/components/ChartBands.vue';
+import ChartBandsLegend from '@/components/ChartBandsLegend.vue';
+import ChartBandsTooltip from '@/components/ChartBandsTooltip.vue';
 import { bandsAt, bandsFor, describeMaintenance, describeOutage, indexesOf } from '@/lib/chart-bands';
+import { hoveredIndex, niceCeiling, sampledPositions } from '@/lib/chart';
 import { formatBucket, formatLocalDateTime, formatNumber } from '@/lib/format';
 import type { Maintenance, Metric, Outage, SeriesPoint } from '@/types/dashboard';
 
@@ -27,11 +31,7 @@ const values = computed(() => props.current.map((point) => point[props.metric]))
 const previousValues = computed(() => props.previous.map((point) => point[props.metric]));
 
 const top = computed(() => {
-    const maximum = Math.max(4, ...values.value, ...previousValues.value);
-    const magnitude = 10 ** Math.floor(Math.log10(maximum));
-    const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => maximum / candidate <= 5);
-
-    return Math.ceil(maximum / (step ?? magnitude)) * (step ?? magnitude);
+    return niceCeiling(Math.max(4, ...values.value, ...previousValues.value), 5);
 });
 
 const yTicks = computed(() => Array.from({ length: 5 }, (_, index) => (top.value / 4) * index));
@@ -60,16 +60,12 @@ const areaPath = computed(() => {
     return `${currentPath.value} L${x(count - 1, count)},${y(0)} L${x(0, count)},${y(0)} Z`;
 });
 
-const xLabels = computed(() => {
-    const count = props.current.length;
-    const labels = Math.min(count, 6);
-
-    return Array.from({ length: labels }, (_, index) => {
-        const position = labels === 1 ? 0 : Math.round((index / (labels - 1)) * (count - 1));
-
-        return { position, text: formatBucket(props.current[position]?.bucket ?? '', props.interval) };
-    });
-});
+const xLabels = computed(() =>
+    sampledPositions(props.current.length).map((position) => ({
+        position,
+        text: formatBucket(props.current[position]?.bucket ?? '', props.interval),
+    })),
+);
 
 const buckets = computed(() => props.current.map((point) => point.bucket));
 const bandX = (position: number) => x(position, props.current.length);
@@ -90,12 +86,7 @@ const errorMarkers = computed(() => {
 });
 
 function track(event: MouseEvent) {
-    const target = event.currentTarget as SVGRectElement;
-    const bounds = target.getBoundingClientRect();
-    const count = props.current.length;
-    const ratio = (event.clientX - bounds.left) / bounds.width;
-
-    hovered.value = count <= 1 ? 0 : Math.min(count - 1, Math.max(0, Math.round(ratio * (count - 1))));
+    hovered.value = hoveredIndex(event, props.current.length);
 }
 
 const tooltip = computed(() => {
@@ -164,24 +155,7 @@ const tooltip = computed(() => {
                 {{ label.text }}
             </text>
 
-            <rect
-                v-for="band in maintenanceBands"
-                :key="`maintenance-${band.item.title}-${band.item.startedAt}`"
-                :x="band.left"
-                :y="margin.top"
-                :width="band.width"
-                :height="plotHeight"
-                class="pointer-events-none fill-muted-foreground/15"
-            />
-            <rect
-                v-for="band in outageBands"
-                :key="`${band.item.monitorId}-${band.item.startedAt}`"
-                :x="band.left"
-                :y="margin.top"
-                :width="band.width"
-                :height="plotHeight"
-                class="pointer-events-none fill-destructive/15"
-            />
+            <ChartBands :outages="outageBands" :maintenance="maintenanceBands" :top="margin.top" :height="plotHeight" />
 
             <path :d="areaPath" fill="url(#line-area)" />
             <path
@@ -233,8 +207,7 @@ const tooltip = computed(() => {
         >
             <p class="font-medium text-foreground">{{ tooltip.current.label }}</p>
             <p class="text-chart-1 tabular-nums">{{ metricLabel }} : {{ formatNumber(tooltip.current.value) }}</p>
-            <p v-for="line in tooltip.outages" :key="line" class="mt-1 text-destructive">{{ line }}</p>
-            <p v-for="line in tooltip.maintenance" :key="line" class="mt-1 text-muted-foreground">{{ line }}</p>
+            <ChartBandsTooltip :outages="tooltip.outages" :maintenance="tooltip.maintenance" />
             <p v-for="count in tooltip.errors" :key="count" class="mt-1 text-destructive">
                 Erreurs Cloudflare : {{ formatNumber(count) }} {{ count > 1 ? 'réponses' : 'réponse' }} 5xx
             </p>
@@ -251,12 +224,7 @@ const tooltip = computed(() => {
             <span class="flex items-center gap-1.5"
                 ><span class="h-0.5 w-4 border-t border-dashed border-muted-foreground" />Période précédente</span
             >
-            <span v-if="outageBands.length" class="flex items-center gap-1.5"
-                ><span class="h-3 w-3 bg-destructive/15" />Panne</span
-            >
-            <span v-if="maintenanceBands.length" class="flex items-center gap-1.5"
-                ><span class="h-3 w-3 bg-muted-foreground/15" />Maintenance</span
-            >
+            <ChartBandsLegend :outages="outageBands.length > 0" :maintenance="maintenanceBands.length > 0" />
             <span v-if="errorMarkers.length" class="flex items-center gap-1.5"
                 ><span class="size-2 rounded-full bg-destructive" />Erreurs Cloudflare</span
             >
