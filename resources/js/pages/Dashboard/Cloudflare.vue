@@ -79,6 +79,7 @@ const cacheLabels: Record<string, string> = {
     bypass: 'Cache contourné (bypass)',
     ignored: 'Ignoré (ignored)',
     deferred: 'Différé (deferred)',
+    none: 'Répondu sans le cache (none)',
     unknown: 'Statut inconnu (unknown)',
 };
 
@@ -222,7 +223,8 @@ const points = (data: CloudflareStats) =>
                     <p class="text-sm text-muted-foreground">
                         <template v-if="data.kpis.cache.known">
                             Taux de cache : {{ formatNumber(data.kpis.cache.hits ?? 0) }} requêtes servies depuis le
-                            cache sur {{ formatNumber(data.kpis.cache.known) }} dont le statut de cache est connu.
+                            cache sur {{ formatNumber(data.kpis.cache.known) }} qui l'ont atteint (hors blocages, défis
+                            et statuts inconnus).
                         </template>
                         Les événements bloqués comptent l'action « block » uniquement. Une requête Cloudflare n'est pas
                         une visite : ces chiffres ne s'additionnent pas avec ceux des autres pages. La comparaison avec

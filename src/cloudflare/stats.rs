@@ -143,9 +143,11 @@ fn kpi(current: &[Total], previous: &[Total], metric: &str, keep: impl Fn(&str) 
     json!({ "value": sum(current, metric, keep), "previous": sum(previous, metric, keep) })
 }
 
-/// Requêtes servies depuis le cache sur celles dont le statut de cache est connu.
+/// Requêtes servies depuis le cache sur celles qui l'ont atteint : `none` marque une réponse
+/// donnée avant le cache (blocage, défi), `unknown` un statut absent.
 fn cache_split(totals: &[Total]) -> Option<(u64, u64)> {
-    let known = sum(totals, "cache", |status| !status.is_empty() && status != "unknown").filter(|known| *known > 0)?;
+    let reached = |status: &str| !matches!(status, "" | "unknown" | "none");
+    let known = sum(totals, "cache", reached).filter(|known| *known > 0)?;
 
     Some((
         sum(totals, "cache", |status| status == "hit").unwrap_or_default(),
@@ -231,11 +233,12 @@ mod tests {
     }
 
     #[test]
-    fn the_cache_rate_ignores_requests_with_an_unknown_status() {
+    fn the_cache_rate_ignores_requests_that_never_reached_the_cache() {
         let totals = [
             total("cache", "hit", 60),
             total("cache", "miss", 40),
             total("cache", "unknown", 900),
+            total("cache", "none", 700),
         ];
 
         assert_eq!(cache_split(&totals), Some((60, 100)));
