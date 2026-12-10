@@ -124,10 +124,26 @@ pub fn routes(route: &mut Router) {
         route.get("/sites/{site}/events", sites::events::show);
         route.get("/sites/{site}/sessions", sites::sessions::index);
         route.get("/sites/{site}/bots", sites::bots::show);
+        route.get("/sites/{site}/cloudflare", sites::cloudflare::show);
         route.post("/sites/{site}/monitor-pause", sites::monitor_pause::store);
         route.delete("/sites/{site}/monitor-pause", sites::monitor_pause::destroy);
         route.post("/sites/{site}/server-key", sites::server_key::store);
         route.delete("/sites/{site}/server-key", sites::server_key::destroy);
+        route.post("/sites/{site}/cloudflare-check", sites::cloudflare_check::store);
+        route.post(
+            "/sites/{site}/cloudflare-connection",
+            sites::cloudflare_connection::store,
+        );
+        route.put(
+            "/sites/{site}/cloudflare-connection",
+            sites::cloudflare_connection::update,
+        );
+        route.delete(
+            "/sites/{site}/cloudflare-connection",
+            sites::cloudflare_connection::destroy,
+        );
+        route.post("/sites/{site}/cloudflare-sync", sites::cloudflare_sync::store);
+        route.delete("/sites/{site}/cloudflare-history", sites::cloudflare_history::destroy);
         route.get("/sites/{site}/sessions/{session}", sites::sessions::show);
         route.delete("/sites/{site}/instant-sessions", sites::instant_sessions::destroy);
     });

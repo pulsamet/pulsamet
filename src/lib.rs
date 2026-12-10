@@ -1,5 +1,6 @@
 mod app;
 pub mod backups;
+pub mod cloudflare;
 pub mod config;
 mod console;
 pub mod events;

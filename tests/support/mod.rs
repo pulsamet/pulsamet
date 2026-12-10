@@ -27,6 +27,7 @@ impl TestClickhouse {
         let service = app.swap(Clickhouse::new(config));
         pulsamet_analytics::migrate(service.client()).await.unwrap();
         pulsamet_monitoring::store::migrate(service.client()).await.unwrap();
+        pulsamet_cloudflare::migrate(service.client()).await.unwrap();
 
         Self { service }
     }

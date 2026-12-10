@@ -1,0 +1,192 @@
+//! Métriques Cloudflare dans ClickHouse.
+//!
+//! Un créneau importé deux fois remplace l'ancien grâce à `version` ; les lectures utilisent
+//! `FINAL` parce qu'une fusion ClickHouse seule ne garantit pas qu'il n'est compté qu'une fois.
+//! Un créneau absent n'a pas de ligne : les séries ont des trous, pas des zéros.
+
+use clickhouse::{Client, Row};
+use serde::{Deserialize, Serialize};
+
+pub use clickhouse::error::{Error, Result};
+
+use crate::response::MetricRow;
+
+const MIGRATIONS: &[(&str, &str)] = &[(
+    "cloudflare_0001_create_cloudflare_metrics",
+    include_str!("../migrations/0001_create_cloudflare_metrics.sql"),
+)];
+
+const CREATE_TRACKING_TABLE: &str = "CREATE TABLE IF NOT EXISTS pulsamet_migrations (
+    name String,
+    applied_at DateTime
+) ENGINE = MergeTree ORDER BY name";
+
+/// Applique les migrations du module en attente et renvoie leurs noms.
+pub async fn migrate(client: &Client) -> Result<Vec<String>> {
+    client.query(CREATE_TRACKING_TABLE).execute().await?;
+    let applied: Vec<String> = client.query("SELECT name FROM pulsamet_migrations").fetch_all().await?;
+
+    let mut newly_applied = Vec::new();
+    for (name, sql) in MIGRATIONS {
+        if applied.iter().any(|done| done == name) {
+            continue;
+        }
+        client.query(sql).execute().await?;
+        client
+            .query("INSERT INTO pulsamet_migrations (name, applied_at) SELECT {name:String}, now()")
+            .param("name", name)
+            .execute()
+            .await?;
+        newly_applied.push((*name).to_owned());
+    }
+
+    Ok(newly_applied)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Row, Serialize, Deserialize)]
+struct MetricRecord {
+    site_id: u64,
+    bucket: u32,
+    dataset: String,
+    metric: String,
+    dimension: String,
+    value: u64,
+    estimated: bool,
+    version: u64,
+}
+
+/// `version` est l'horodatage de l'import, en millisecondes : la dernière lecture d'un créneau l'emporte.
+pub async fn insert_metrics(client: &Client, site_id: u64, version: u64, rows: &[MetricRow]) -> Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    let mut insert = client.insert::<MetricRecord>("cloudflare_metrics").await?;
+    for row in rows {
+        insert
+            .write(&MetricRecord {
+                site_id,
+                bucket: u32::try_from(row.bucket).unwrap_or_default(),
+                dataset: row.dataset.to_owned(),
+                metric: row.metric.to_owned(),
+                dimension: row.dimension.clone(),
+                value: row.value,
+                estimated: row.estimated,
+                version,
+            })
+            .await?;
+    }
+
+    insert.end().await
+}
+
+pub async fn delete_site_metrics(client: &Client, site_id: u64) -> Result<()> {
+    client
+        .query("DELETE FROM cloudflare_metrics WHERE site_id = {site_id:UInt64}")
+        .param("site_id", site_id)
+        .execute()
+        .await
+}
+
+/// Rétention : supprime les créneaux antérieurs à `cutoff` (secondes Unix).
+pub async fn delete_metrics_before(client: &Client, cutoff: i64) -> Result<()> {
+    client
+        .query("DELETE FROM cloudflare_metrics WHERE bucket < toDateTime({cutoff:Int64}, 'UTC')")
+        .param("cutoff", cutoff)
+        .execute()
+        .await
+}
+
+/// Total d'une métrique et d'une dimension sur une période `[from, to[` (secondes Unix).
+#[derive(Debug, Clone, PartialEq, Eq, Row, Deserialize)]
+pub struct Total {
+    pub metric: String,
+    /// Vide pour un total, sinon statut de cache, classe ou code, pays, action.
+    pub dimension: String,
+    #[serde(rename = "total")]
+    pub value: u64,
+    /// Au moins un créneau vient d'un dataset échantillonné.
+    #[serde(rename = "any_estimated")]
+    pub estimated: bool,
+    /// Nombre de créneaux présents : absent n'est pas zéro, la couverture se déduit de ce nombre.
+    #[serde(rename = "slots")]
+    pub buckets: u64,
+}
+
+pub async fn totals(client: &Client, site_id: u64, from: i64, to: i64) -> Result<Vec<Total>> {
+    client
+        .query(
+            "SELECT metric, dimension, sum(value) AS total, max(estimated) AS any_estimated, uniqExact(bucket) AS slots
+            FROM cloudflare_metrics FINAL
+            WHERE site_id = {site_id:UInt64}
+                AND bucket >= toDateTime({from:Int64}, 'UTC') AND bucket < toDateTime({to:Int64}, 'UTC')
+            GROUP BY metric, dimension
+            ORDER BY metric, dimension",
+        )
+        .param("site_id", site_id)
+        .param("from", from)
+        .param("to", to)
+        .fetch_all()
+        .await
+}
+
+/// Une valeur de série, à l'instant `at` (début du créneau regroupé, secondes Unix).
+#[derive(Debug, Clone, PartialEq, Eq, Row, Deserialize)]
+pub struct Point {
+    #[serde(rename = "slot")]
+    pub at: i64,
+    pub dimension: String,
+    #[serde(rename = "total")]
+    pub value: u64,
+    #[serde(rename = "any_estimated")]
+    pub estimated: bool,
+}
+
+/// Série d'une métrique, regroupée par créneaux de `step_seconds` alignés sur l'époque Unix, une
+/// ligne par créneau et par dimension. Un créneau sans donnée n'a pas de ligne. Les pays sont
+/// horaires : un pas inférieur à 3600 ne les rend pas plus fins.
+pub async fn series(
+    client: &Client,
+    site_id: u64,
+    metric: &str,
+    from: i64,
+    to: i64,
+    step_seconds: u32,
+) -> Result<Vec<Point>> {
+    client
+        .query(
+            "SELECT toInt64(intDiv(toUInt32(bucket), {step:UInt32}) * {step:UInt32}) AS slot,
+                dimension, sum(value) AS total, max(estimated) AS any_estimated
+            FROM cloudflare_metrics FINAL
+            WHERE site_id = {site_id:UInt64} AND metric = {metric:String}
+                AND bucket >= toDateTime({from:Int64}, 'UTC') AND bucket < toDateTime({to:Int64}, 'UTC')
+            GROUP BY slot, dimension
+            ORDER BY slot, dimension",
+        )
+        .param("site_id", site_id)
+        .param("metric", metric)
+        .param("from", from)
+        .param("to", to)
+        .param("step", step_seconds.max(1))
+        .fetch_all()
+        .await
+}
+
+/// Premier et dernier créneau importés d'un site, `None` s'il n'y a rien.
+#[derive(Debug, Clone, PartialEq, Eq, Row, Deserialize)]
+pub struct Bounds {
+    pub first: i64,
+    pub last: i64,
+}
+
+pub async fn bounds(client: &Client, site_id: u64) -> Result<Option<Bounds>> {
+    client
+        .query(
+            "SELECT toInt64(toUInt32(min(bucket))) AS first, toInt64(toUInt32(max(bucket))) AS last
+            FROM cloudflare_metrics WHERE site_id = {site_id:UInt64}
+            HAVING count() > 0",
+        )
+        .param("site_id", site_id)
+        .fetch_optional()
+        .await
+}

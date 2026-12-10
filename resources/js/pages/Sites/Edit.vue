@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloudflareSettings from '@/components/CloudflareSettings.vue';
 import CodeBlock from '@/components/CodeBlock.vue';
 import IntegrationExamples from '@/components/IntegrationExamples.vue';
 import SettingsSection from '@/components/SettingsSection.vue';
@@ -6,7 +7,7 @@ import SiteFields from '@/components/SiteFields.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
-import type { ServerKey, SiteFormValues } from '@/types';
+import type { CloudflareCheck, CloudflareState, ServerKey, SiteFormValues } from '@/types';
 import { Form } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -18,6 +19,8 @@ const props = defineProps<{
     snippet: string;
     serverKey: ServerKey | null;
     newServerKey: string | null;
+    cloudflare: CloudflareState | null;
+    cloudflareCheck: CloudflareCheck | null;
     eventsEndpoint: string;
 }>();
 
@@ -150,6 +153,18 @@ function formatLastEvent(value: string | null) {
                     <CodeBlock :code="serverExample" />
                 </div>
             </div>
+        </SettingsSection>
+
+        <SettingsSection
+            title="Cloudflare"
+            description="Statistiques réseau, cache et sécurité de votre zone, en lecture seule."
+        >
+            <CloudflareSettings
+                :site-id="site.id"
+                :timezone="site.timezone"
+                :state="cloudflare"
+                :check="cloudflareCheck"
+            />
         </SettingsSection>
 
         <SettingsSection title="Général" description="Domaines acceptés, fuseau horaire et règles de collecte.">

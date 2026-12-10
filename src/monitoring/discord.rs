@@ -124,6 +124,15 @@ pub fn alert(payload: &Value) -> Value {
                 ],
             }
         }
+        "integration.disconnected" => Embed {
+            color: RED,
+            title: format!(
+                "🔴 Connexion Cloudflare à refaire : {}",
+                payload["site"]["name"].as_str().unwrap_or("site")
+            ),
+            description: lines(payload).join("\n"),
+            fields: vec![("Site", payload["site"]["domain"].as_str().map(str::to_owned))],
+        },
         "channel.test" => Embed {
             color: VIOLET,
             title: "✅ Le canal fonctionne".to_owned(),

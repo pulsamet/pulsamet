@@ -52,11 +52,13 @@ watch(currentSite, (site) => (lastSiteId.value = site ? String(site.id) : ''), {
 
 const items = computed(() =>
     currentSite.value
-        ? navigation.map((item) => {
-              const href = item.href(currentSite.value!);
+        ? navigation
+              .filter((item) => item.visible?.(currentSite.value!) ?? true)
+              .map((item) => {
+                  const href = item.href(currentSite.value!);
 
-              return { label: item.label, icon: item.icon, href, active: page.url.startsWith(href) };
-          })
+                  return { label: item.label, icon: item.icon, href, active: page.url.startsWith(href) };
+              })
         : [],
 );
 
@@ -118,9 +120,10 @@ const initials = computed(() =>
 );
 
 function switchSite(id: number) {
-    const section = /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|sessions|edit)/.exec(
-        page.url,
-    )?.[1];
+    const section =
+        /^\/sites\/\d+\/(overview|realtime|pages|acquisition|audience|events|sessions|bots|cloudflare|edit)/.exec(
+            page.url,
+        )?.[1];
 
     router.visit(`/sites/${String(id)}/${section ?? 'overview'}`);
 }

@@ -3125,6 +3125,7 @@ dependencies = [
  "maxminddb",
  "pulldown-cmark",
  "pulsamet-analytics",
+ "pulsamet-cloudflare",
  "pulsamet-collector",
  "pulsamet-kuma",
  "pulsamet-monitoring",
@@ -3151,6 +3152,16 @@ dependencies = [
  "time",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "pulsamet-cloudflare"
+version = "0.1.0"
+dependencies = [
+ "clickhouse",
+ "serde",
+ "serde_json",
+ "time",
 ]
 
 [[package]]

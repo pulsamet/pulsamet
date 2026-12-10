@@ -31,6 +31,7 @@ pub struct DeleteSiteEvents {
 impl DeleteSiteEvents {
     pub async fn handle(self, clickhouse: Inject<Clickhouse>) -> laravel::Result<()> {
         pulsamet_analytics::delete_site_events(clickhouse.client(), self.site_id as u64).await?;
+        pulsamet_cloudflare::delete_site_metrics(clickhouse.client(), self.site_id as u64).await?;
 
         Ok(())
     }

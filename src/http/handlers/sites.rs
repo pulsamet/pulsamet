@@ -18,6 +18,11 @@ use crate::monitoring::form::{self, MonitorInput};
 pub mod acquisition;
 pub mod audience;
 pub mod bots;
+pub mod cloudflare;
+pub mod cloudflare_check;
+pub mod cloudflare_connection;
+pub mod cloudflare_history;
+pub mod cloudflare_sync;
 pub mod events;
 pub mod instant_sessions;
 pub mod monitor_pause;
@@ -180,6 +185,11 @@ pub async fn edit(Authenticated(user): Authenticated<User>, site: Site, request:
         .ok()
         .and_then(|session| session.get::<String>(server_key::NEW_KEY));
     let events_endpoint = format!("{app_url}/api/v1/events");
+    let cloudflare = crate::cloudflare::state(site.id).await?;
+    let cloudflare_check = request
+        .session()
+        .ok()
+        .and_then(|session| session.get::<serde_json::Value>(cloudflare_check::REPORT));
 
     let site = json!({
         "id": site.id,
@@ -201,6 +211,8 @@ pub async fn edit(Authenticated(user): Authenticated<User>, site: Site, request:
             serverKey => server_key,
             newServerKey => new_server_key,
             eventsEndpoint => events_endpoint,
+            cloudflare,
+            cloudflareCheck => cloudflare_check,
         },
     ))
 }

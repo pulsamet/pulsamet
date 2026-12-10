@@ -7,6 +7,7 @@ use laravel::container::Inject;
 use laravel::schedule::{self, Schedule, Weekday};
 
 use crate::backups;
+use crate::cloudflare;
 use crate::config::pulsamet::Pulsamet;
 use crate::ingestion;
 use crate::monitoring;
@@ -42,6 +43,12 @@ fn schedule(schedule: &mut Schedule) {
         .on_one_runner();
 
     schedule
+        .call(cloudflare_sync)
+        .name("cloudflare-sync")
+        .every_minute()
+        .on_one_runner();
+
+    schedule
         .call(monitoring::purge)
         .name("monitoring-purge")
         .hourly()
@@ -67,7 +74,14 @@ fn schedule(schedule: &mut Schedule) {
 }
 
 async fn purge_expired_events(clickhouse: Inject<Clickhouse>, settings: Section<Pulsamet>) -> laravel::Result<()> {
-    ingestion::purge_expired(&clickhouse, settings.retention_days).await
+    ingestion::purge_expired(&clickhouse, settings.retention_days).await?;
+    cloudflare::purge_expired(&clickhouse, settings.retention_days).await
+}
+
+async fn cloudflare_sync(clickhouse: Inject<Clickhouse>, settings: Section<Pulsamet>) -> laravel::Result<()> {
+    cloudflare::sync_due(&clickhouse, settings.retention_days).await?;
+
+    Ok(())
 }
 
 async fn schedule_backups(settings: Section<Pulsamet>) -> laravel::Result<()> {

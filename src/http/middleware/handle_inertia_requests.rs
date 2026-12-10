@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::dashboard;
-use crate::models::User;
+use crate::models::{SiteIntegration, User};
 use crate::services::geoip::GeoIp;
 use crate::updates;
 
@@ -20,12 +20,17 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         let health = dashboard::monitoring_health(sites.iter().map(|(site, _)| site.id).collect()).await?;
 
+        let with_cloudflare: Vec<i64> = SiteIntegration::query()
+            .filter(SiteIntegration::site_id.is_in(sites.iter().map(|(site, _)| site.id).collect::<Vec<_>>()))
+            .pluck(SiteIntegration::site_id)
+            .await?;
+
         let sites: Vec<_> = sites
             .iter()
             .map(|(site, can_manage)| {
                 let monitoring = health.get(&site.id).map(|down| if *down { "down" } else { "up" });
 
-                json!({ "id": site.id, "name": site.name, "domain": site.domain, "canManage": can_manage, "monitoring": monitoring })
+                json!({ "id": site.id, "name": site.name, "domain": site.domain, "canManage": can_manage, "monitoring": monitoring, "cloudflare": with_cloudflare.contains(&site.id) })
             })
             .collect();
 

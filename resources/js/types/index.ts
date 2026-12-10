@@ -11,6 +11,8 @@ export interface SiteSummary {
     domain: string;
     canManage: boolean;
     monitoring: 'up' | 'down' | null;
+    /** Le site a une intégration Cloudflare, connectée ou avec des données conservées. */
+    cloudflare: boolean;
 }
 
 export interface SharedProps {
@@ -62,6 +64,40 @@ export interface SiteFormValues {
 
 export interface ServerKey {
     hint: string;
+}
+
+export type CloudflareStatus = 'synchronisation' | 'actif' | 'en_retard' | 'a_reconnecter' | 'deconnecte';
+
+export interface CloudflareMetric {
+    metric: 'requests' | 'bytes' | 'cache' | 'status' | 'country' | 'action';
+    availability: 'available' | 'estimated' | 'unavailable';
+}
+
+export interface CloudflareState {
+    connected: boolean;
+    status: CloudflareStatus;
+    zoneId: string;
+    zoneName: string;
+    plan: string | null;
+    hostnames: string[];
+    ignoredHosts: string[];
+    excludedHosts: string[];
+    credentialHint: string | null;
+    lastSuccessAt: string | null;
+    lastError: string | null;
+    coverage: { from: string | null; until: string | null };
+    historyDays: number | null;
+    metrics: CloudflareMetric[];
+    connectedAt: string;
+}
+
+export interface CloudflareCheck {
+    zone: { id: string; name: string; plan: string | null };
+    coveredHosts: string[];
+    ignoredHosts: string[];
+    overlappingHosts: string[];
+    metrics: CloudflareMetric[];
+    historyDays: number | null;
 }
 
 export interface ProcessUsage {

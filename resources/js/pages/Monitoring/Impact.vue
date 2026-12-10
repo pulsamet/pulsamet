@@ -1,17 +1,59 @@
 <script setup lang="ts">
+import SeriesChart from '@/components/SeriesChart.vue';
+import SkeletonBlock from '@/components/SkeletonBlock.vue';
 import MonitorStateBadge from '@/components/MonitorStateBadge.vue';
 import StatCard from '@/components/StatCard.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatNumber } from '@/lib/format';
 import { formatInstant, formatLongDuration } from '@/lib/monitoring';
-import type { MonitorImpact, MonitorIncident, MonitorSummary } from '@/types/monitoring';
-import { Link } from '@inertiajs/vue3';
+import type {
+    CloudflareImpact,
+    CloudflareImpactSeries,
+    MonitorImpact,
+    MonitorIncident,
+    MonitorSummary,
+} from '@/types/monitoring';
+import { Deferred, Link } from '@inertiajs/vue3';
 import { Info } from '@lucide/vue';
 
 defineOptions({ layout: AppLayout });
 
-defineProps<{ monitor: MonitorSummary; incident: MonitorIncident; impact: MonitorImpact }>();
+defineProps<{
+    monitor: MonitorSummary;
+    incident: MonitorIncident;
+    impact: MonitorImpact;
+    cloudflare?: CloudflareImpact | null;
+}>();
+
+const charts = [
+    { key: 'requests', title: 'Requêtes Cloudflare', unit: 'Requêtes', color: 'var(--chart-1)' },
+    {
+        key: 'errors5xx',
+        title: 'Erreurs 5xx renvoyées par Cloudflare',
+        unit: 'Erreurs 5xx',
+        color: 'var(--destructive)',
+    },
+    {
+        key: 'errors52x',
+        title: "Dont erreurs 52x (serveur d'origine)",
+        unit: 'Erreurs 52x',
+        color: 'var(--destructive)',
+    },
+    { key: 'blocked', title: 'Événements bloqués', unit: 'Bloqués', color: 'var(--chart-2)' },
+] as const;
+
+const hour = (slot: number) => new Date(slot).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const detail = (slot: number) => new Date(slot).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+
+function points(slots: number[], series: CloudflareImpactSeries) {
+    return slots.map((slot, index) => ({
+        label: hour(slot),
+        detail: detail(slot),
+        value: series.values[index] ?? null,
+        reference: series.reference === null ? undefined : (series.reference[index] ?? null),
+    }));
+}
 
 const day = (value: string) => new Date(value).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 </script>
@@ -83,6 +125,65 @@ const day = (value: string) => new Date(value).toLocaleString('fr-FR', { dateSty
         <p class="font-medium">Estimation indisponible</p>
         <p class="mt-1 text-sm text-muted-foreground">{{ impact.estimate.reason }}</p>
     </section>
+
+    <Deferred data="cloudflare">
+        <template #fallback>
+            <SkeletonBlock height="h-48" />
+        </template>
+
+        <section
+            v-if="cloudflare && 'available' in cloudflare && cloudflare.available"
+            class="space-y-4"
+            aria-label="Cloudflare pendant l'incident"
+        >
+            <div>
+                <h2 class="text-base font-semibold">Ce que Cloudflare a observé</h2>
+                <p class="text-sm text-muted-foreground">
+                    Créneaux de {{ cloudflare.slotMinutes }} min, 30 min avant et après l'incident. Chaque courbe a son
+                    échelle : les requêtes Cloudflare ne sont pas des visites.
+                </p>
+            </div>
+
+            <ul v-if="cloudflare.facts.length" class="list-disc space-y-1 pl-5 text-sm">
+                <li v-for="fact in cloudflare.facts" :key="fact">{{ fact }}</li>
+            </ul>
+
+            <div class="grid gap-4 xl:grid-cols-2">
+                <div v-for="chart in charts" :key="chart.key" class="rounded-xl border bg-card px-3 pt-4 pb-3 sm:px-5">
+                    <h3 class="px-2 pb-2 text-sm font-semibold">{{ chart.title }}</h3>
+                    <SeriesChart
+                        :points="points(cloudflare.slots, cloudflare.series[chart.key])"
+                        :unit="chart.unit"
+                        :color="chart.color"
+                        :reference-label="`Moyenne des mêmes créneaux (${cloudflare.referenceWeeks} semaines)`"
+                    />
+                    <p
+                        v-if="
+                            (chart.key === 'requests' || chart.key === 'errors5xx') &&
+                            cloudflare.series[chart.key].reference === null
+                        "
+                        class="px-2 pt-1 text-xs text-muted-foreground"
+                    >
+                        Comparaison indisponible : pas assez d'historique Cloudflare.
+                    </p>
+                </div>
+            </div>
+
+            <p class="text-xs text-muted-foreground">{{ cloudflare.notice }}</p>
+        </section>
+        <p
+            v-else-if="cloudflare && 'available' in cloudflare"
+            class="rounded-xl border border-dashed px-6 py-6 text-center text-sm text-muted-foreground"
+        >
+            {{ cloudflare.reason }}
+        </p>
+        <p
+            v-else-if="cloudflare && 'unavailable' in cloudflare"
+            class="rounded-xl border border-dashed px-6 py-6 text-center text-sm text-muted-foreground"
+        >
+            Les données Cloudflare sont momentanément indisponibles.
+        </p>
+    </Deferred>
 
     <Alert>
         <Info />

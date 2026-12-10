@@ -22,6 +22,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_config(|config, _| {
             config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
         })
+        .with_errors(|errors, _| {
+            errors.dont_flash(["token"]);
+        })
         .with_services(|app| {
             app.mail().extend("smtp", async |app, _mailer| {
                 SmtpTransport::new(app.config().section::<Smtp>())

@@ -232,3 +232,32 @@ export interface Outage {
     startedAt: string;
     endedAt: string | null;
 }
+
+export interface CloudflareKpi {
+    /** `null` : aucune donnée sur la période, ce qui est différent de zéro. */
+    value: number | null;
+    /** `null` : période précédente non couverte par l'historique importé. */
+    previous: number | null;
+}
+
+export interface CloudflareRow {
+    value: string;
+    requests: number;
+}
+
+export interface CloudflareStats {
+    empty: boolean;
+    kpis: {
+        requests: CloudflareKpi;
+        bytes: CloudflareKpi;
+        blocked: CloudflareKpi;
+        cache: { hits: number | null; known: number | null; rate: number | null; previousRate: number | null };
+    };
+    estimated: Record<'requests' | 'bytes' | 'cache' | 'status' | 'country' | 'action', boolean>;
+    series: { bucket: string; requests: number | null }[];
+    cache: CloudflareRow[];
+    classes: CloudflareRow[];
+    codes: CloudflareRow[];
+    countries: CloudflareRow[];
+    actions: CloudflareRow[];
+}

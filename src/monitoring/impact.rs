@@ -105,7 +105,7 @@ pub async fn for_incident(
 }
 
 /// Même heure locale `weeks` semaines plus tôt : suit les changements d'heure du site.
-fn shift_weeks(at_ms: i64, weeks: i64, tz: &TimeZone) -> i64 {
+pub(crate) fn shift_weeks(at_ms: i64, weeks: i64, tz: &TimeZone) -> i64 {
     from_millis(at_ms)
         .to_zoned_datetime(tz.clone())
         .checked_sub((weeks * 7).days())

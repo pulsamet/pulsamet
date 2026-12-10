@@ -7,6 +7,7 @@ mod notification_channel;
 mod process_usage;
 mod site;
 mod site_domain;
+mod site_integration;
 mod status_page;
 mod user;
 
@@ -23,5 +24,9 @@ pub use notification_channel::{ChannelSettings, ChannelType, NotificationChannel
 pub use process_usage::ProcessUsage;
 pub use site::{Site, SiteFactory, SiteMember, SitePolicy, SiteRole};
 pub use site_domain::{SiteDomain, SiteDomainFactory};
+pub use site_integration::{
+    CLOUDFLARE, DatasetState, IntegrationConfig, IntegrationDatasets, IntegrationStatus, SiteIntegration,
+    SiteIntegrationFactory,
+};
 pub use status_page::{StatusAnnouncement, StatusPage};
 pub use user::{User, UserFactory, UserPolicy};

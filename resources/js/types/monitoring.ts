@@ -147,6 +147,26 @@ export interface MonitorImpact {
     notice: string;
 }
 
+export interface CloudflareImpactSeries {
+    values: (number | null)[];
+    /** Moyenne des mêmes créneaux des semaines précédentes, `null` sans historique suffisant. */
+    reference: (number | null)[] | null;
+}
+
+export type CloudflareImpact =
+    | { unavailable: true }
+    | { available: false; reason: string }
+    | {
+          available: true;
+          slotMinutes: number;
+          referenceWeeks: number;
+          slots: number[];
+          series: Record<'requests' | 'errors5xx' | 'errors52x' | 'blocked', CloudflareImpactSeries>;
+          during: Record<'requests' | 'errors5xx' | 'errors52x' | 'blocked', number | null>;
+          facts: string[];
+          notice: string;
+      };
+
 export interface MonitorHeaderField {
     name: string;
     value: string | null;

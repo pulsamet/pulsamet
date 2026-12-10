@@ -21,7 +21,7 @@ use crate::config::monitoring::Monitoring;
 use crate::mail::MonitorAlert;
 use crate::models::{
     ChannelSettings, ChannelType, Monitor, MonitorIncident, MonitorType, NotificationChannel, OutboxMessage,
-    OutboxStatus,
+    OutboxStatus, Site, SiteIntegration,
 };
 use crate::monitoring::{discord, form, scheduler};
 
@@ -191,33 +191,117 @@ async fn enqueue(
         .filter(NotificationChannel::enabled.eq(true))
         .get()
         .await?;
-    if channels.is_empty() {
-        return Ok(());
-    }
 
-    let event_id = laravel::str::uuid();
-    let now = crate::monitoring::now();
-    let url = dashboard_url(monitor);
-    let mut payload = json!({
-        "version": PAYLOAD_VERSION,
-        "event": event_type,
-        "event_id": event_id,
-        "occurred_at": now.to_string(),
+    let mut subject_json = json!({
         "monitor": {
             "id": monitor.id,
             "name": monitor.name,
             "type": monitor.kind.as_str(),
             "target": monitor.display_target(),
         },
+    });
+    merge(&mut subject_json, details);
+
+    let alert = Alert {
+        event_type,
+        subject,
+        monitor_id: Some(monitor.id),
+        incident_id,
+        title,
+        lines,
+        url: dashboard_url(monitor),
+        details: subject_json,
+    };
+
+    enqueue_to(channels, alert).await
+}
+
+/// Alerte d'un site connecté à Cloudflare : le token ne fonctionne plus. Elle part une fois par
+/// passage à « à reconnecter », vers l'union des canaux actifs des moniteurs du site.
+pub async fn integration_disconnected(site: &Site, integration: &SiteIntegration) -> laravel::Result<()> {
+    let mut channels: Vec<NotificationChannel> = Vec::new();
+    for monitor in Monitor::query().filter(Monitor::site_id.eq(site.id)).get().await? {
+        let enabled = monitor
+            .channels()
+            .query()
+            .filter(NotificationChannel::enabled.eq(true))
+            .get()
+            .await?;
+        for channel in enabled {
+            if !channels.iter().any(|known| known.id == channel.id) {
+                channels.push(channel);
+            }
+        }
+    }
+
+    let zone = &integration.config.zone_name;
+    let alert = Alert {
+        event_type: "integration.disconnected",
+        subject: &format!("{}:{}:{}", site.id, integration.id, integration.generation),
+        monitor_id: None,
+        incident_id: None,
+        title: format!("Pulsamet - connexion Cloudflare à refaire : {}", site.name),
+        lines: vec![
+            format!(
+                "Cloudflare refuse le token du site {} (révoqué, expiré ou sans permission).",
+                site.name
+            ),
+            "La synchronisation est arrêtée : remplacez le token dans les paramètres du site.".to_owned(),
+            format!("Zone : {zone}"),
+        ],
+        url: format!("{}/sites/{}/edit", app_url(), site.id),
+        details: json!({ "site": { "id": site.id, "name": site.name, "domain": site.domain } }),
+    };
+
+    enqueue_to(channels, alert).await
+}
+
+struct Alert<'a> {
+    event_type: &'a str,
+    subject: &'a str,
+    monitor_id: Option<Uuid>,
+    incident_id: Option<Uuid>,
+    title: String,
+    lines: Vec<String>,
+    url: String,
+    /// Objet JSON fusionné dans la charge utile : le moniteur ou le site concerné, et les détails de l'événement.
+    details: Value,
+}
+
+fn merge(target: &mut Value, extra: Value) {
+    if let (Value::Object(target), Value::Object(extra)) = (target, extra) {
+        target.extend(extra);
+    }
+}
+
+async fn enqueue_to(channels: Vec<NotificationChannel>, alert: Alert<'_>) -> laravel::Result<()> {
+    if channels.is_empty() {
+        return Ok(());
+    }
+
+    let Alert {
+        event_type,
+        subject,
+        monitor_id,
+        incident_id,
+        title,
+        lines,
+        url,
+        details,
+    } = alert;
+    let event_id = laravel::str::uuid();
+    let now = crate::monitoring::now();
+    let mut payload = json!({
+        "version": PAYLOAD_VERSION,
+        "event": event_type,
+        "event_id": event_id,
+        "occurred_at": now.to_string(),
         "title": title,
         "lines": lines,
         "url": url,
     });
-    if let (Value::Object(payload), Value::Object(details)) = (&mut payload, details) {
-        payload.extend(details);
-    }
+    merge(&mut payload, details);
 
-    let monitor_id = monitor.id;
     for channel in channels {
         let key = format!("{event_type}:{subject}:{}", channel.id);
         let channel_id = channel.id;
@@ -711,9 +795,9 @@ pub fn observed_duration(from: Timestamp, to: Timestamp) -> String {
 }
 
 fn dashboard_url(monitor: &Monitor) -> String {
-    format!(
-        "{}/monitors/{}",
-        laravel::config().app.url.trim_end_matches('/'),
-        monitor.id
-    )
+    format!("{}/monitors/{}", app_url(), monitor.id)
+}
+
+fn app_url() -> String {
+    laravel::config().app.url.trim_end_matches('/').to_owned()
 }
