@@ -17,6 +17,7 @@ Les changements notables de chaque version de Pulsamet.
 - Vue d'ensemble : couverture du script, la part des visites Cloudflare que Pulsamet a aussi vues.
 - Le résumé hebdomadaire devient un rapport par site : visites et leur évolution, pages et source principales, disponibilité, visites perdues et chiffres Cloudflare.
 - Liste de contrôle dans les réglages d'un site (script, moniteur, certificat, domaine, alertes, Cloudflare), avec un compteur sur la liste des sites. Un moniteur qui passe par Cloudflare y est signalé.
+- Paramètres des pages : une visite sur `/listes?scope=mine` s'affiche avec ses paramètres dans le temps réel, les sessions et les événements, et dans un nouveau tableau « Pages avec paramètres ». Les valeurs sensibles (jetons, e-mails, codes...) sont masquées avant l'enregistrement. Les visites déjà enregistrées restent sans paramètres.
 - Documentation : page « Cloudflare » (création du token, sous-domaines, statistiques importées, alertes croisées, confidentialité), rapport hebdomadaire et liste de contrôle.
 
 ## 0.2.2 - 2026-12-09
