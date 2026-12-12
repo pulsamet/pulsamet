@@ -61,6 +61,7 @@ async fn visit(clickhouse: &TestClickhouse, site: &Site, visitor: u64, path: &st
         name: "pageview".to_owned(),
         hostname: site.domain.clone(),
         path: path.to_owned(),
+        query: String::new(),
         referrer_domain: referrer.to_owned(),
         utm_source: String::new(),
         utm_medium: String::new(),

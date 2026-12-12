@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { countryName, deviceName, formatClock, formatDateTime, formatDuration, formatNumber } from '@/lib/format';
+import { pageAddress } from '@/lib/url';
 import type { DashboardSite, RealtimeEvent, RealtimeRank, RealtimeStats, Unavailable } from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
@@ -46,7 +47,7 @@ const RANKED_ROWS = 5;
 const onlyCustom = ref(false);
 
 function eventKey(event: RealtimeEvent): string {
-    return `${event.occurredAt}-${event.visitId}-${event.name}-${event.path}`;
+    return `${event.occurredAt}-${event.visitId}-${event.name}-${event.path}-${event.query}`;
 }
 
 const seenKeys = new Set<string>();
@@ -236,9 +237,12 @@ const rankings = computed(() =>
                                         {{ flag(visit.country) }}
                                     </span>
                                     <div class="min-w-0 flex-1">
-                                        <p class="truncate font-medium" :title="visit.currentPage">
+                                        <p
+                                            class="truncate font-medium"
+                                            :title="pageAddress(visit.currentPage, visit.currentQuery)"
+                                        >
                                             <span class="sr-only">{{ countryName(visit.country) }}, </span
-                                            >{{ visit.currentPage }}
+                                            >{{ pageAddress(visit.currentPage, visit.currentQuery) }}
                                         </p>
                                         <p class="truncate text-xs text-muted-foreground">
                                             <template v-if="visit.entryPage !== visit.currentPage"
@@ -326,7 +330,8 @@ const rankings = computed(() =>
                                         <span
                                             :class="event.kind === 'custom' ? 'text-muted-foreground' : 'font-medium'"
                                         >
-                                            {{ event.kind === 'custom' ? ` ${event.path}` : event.path }}
+                                            {{ event.kind === 'custom' ? ' ' : ''
+                                            }}{{ pageAddress(event.path, event.query) }}
                                         </span>
                                     </span>
                                     <Badge v-if="event.fromServer" variant="secondary">serveur</Badge>

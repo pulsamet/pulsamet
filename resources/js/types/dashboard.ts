@@ -76,6 +76,7 @@ export interface PagesStats {
     top: RankedRow[];
     entry: RankedRow[];
     exit: RankedRow[];
+    withQuery: RankedRow[];
 }
 
 export interface AcquisitionStats {
@@ -113,6 +114,7 @@ export interface EventPropertyRow {
 export interface EventOccurrence {
     occurredAt: number;
     path: string;
+    query: string;
     visitId: string;
     props: { key: string; value: string }[];
 }
@@ -137,6 +139,7 @@ export interface ActiveVisit {
     lastSeenAt: number;
     entryPage: string;
     currentPage: string;
+    currentQuery: string;
     source: string;
     country: string;
     device: string;
@@ -161,6 +164,7 @@ export interface RealtimeEvent {
     kind: 'pageview' | 'custom';
     name: string;
     path: string;
+    query: string;
     referrerDomain: string;
     country: string;
     device: string;
@@ -211,6 +215,7 @@ export interface JourneyEvent {
     kind: 'pageview' | 'custom';
     name: string;
     path: string;
+    query: string;
     props: { key: string; value: string }[];
 }
 

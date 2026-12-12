@@ -1,3 +1,4 @@
+mod address;
 mod agent;
 mod matching;
 mod props;
@@ -117,6 +118,8 @@ pub struct NormalizedEvent {
     pub name: String,
     pub hostname: String,
     pub path: String,
+    #[serde(default)]
+    pub query: String,
     pub referrer_domain: String,
     pub utm_source: String,
     pub utm_medium: String,
@@ -174,6 +177,7 @@ pub fn normalize(raw: RawEvent, ctx: &Context) -> Result<NormalizedEvent, Reject
         referrer_domain: referrer_domain(raw.referrer.as_deref(), &hostname),
         hostname,
         path,
+        query: address::page_query(&page),
         utm_source: utm.source,
         utm_medium: utm.medium,
         utm_campaign: utm.campaign,
@@ -391,7 +395,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_only_utm_parameters_and_drops_fragment() {
+    fn separates_the_path_the_query_and_the_utm_parameters() {
         let event = run(
             pageview("https://Example.com/pricing?token=secret&utm_source=%20Newsletter%20&utm_medium=EMAIL&utm_campaign=Spring&utm_term=a+b&utm_content=hero&email=a%40b.c#section"),
             CHROME,
@@ -400,6 +404,7 @@ mod tests {
         .unwrap();
         assert_eq!(event.hostname, "example.com");
         assert_eq!(event.path, "/pricing");
+        assert_eq!(event.query, "token=***&email=***");
         assert_eq!(event.utm_source, "newsletter");
         assert_eq!(event.utm_medium, "email");
         assert_eq!(event.utm_campaign, "Spring");

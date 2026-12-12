@@ -37,16 +37,18 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope) -> Value {
     let client = clickhouse.client();
 
     let loaded = async {
-        let (top, entry, exit) = tokio::try_join!(
+        let (top, entry, exit, with_query) = tokio::try_join!(
             query::pages(client, scope, PageList::Top, LIST_LIMIT),
             query::pages(client, scope, PageList::Entry, LIST_LIMIT),
             query::pages(client, scope, PageList::Exit, LIST_LIMIT),
+            query::pages(client, scope, PageList::WithQuery, LIST_LIMIT),
         )?;
 
         Ok(json!({
             "top": dashboard::ranked_json(&top),
             "entry": dashboard::ranked_json(&entry),
             "exit": dashboard::ranked_json(&exit),
+            "withQuery": dashboard::ranked_json(&with_query),
         }))
     };
 

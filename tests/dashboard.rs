@@ -72,6 +72,7 @@ impl<'a> Seed<'a> {
             name: name.to_owned(),
             hostname: self.site.domain.clone(),
             path: path.to_owned(),
+            query: String::new(),
             referrer_domain: String::new(),
             utm_source: String::new(),
             utm_medium: String::new(),
@@ -411,6 +412,51 @@ async fn a_visit_can_be_followed_page_by_page(app: Application) -> laravel::Resu
         .acting_as(&user)
         .await
         .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn page_parameters_are_shown_without_splitting_the_page_statistics(app: Application) -> laravel::Result<()> {
+    let clickhouse = TestClickhouse::start(&app).await;
+    let site = site().await?;
+    app.travel_to(timestamp(NOW));
+
+    let visit = laravel::str::uuid();
+    let mut seed = Seed::new(&site).pageview(2, "/listes", "2026-03-10T10:00:00Z");
+    for (query, when) in [
+        ("scope=mine", "2026-03-10T08:00:00Z"),
+        ("scope=mine", "2026-03-10T08:01:00Z"),
+        ("scope=all", "2026-03-10T08:02:00Z"),
+    ] {
+        seed = seed.event(1, "pageview", "pageview", "/listes", when, move |row| {
+            row.visit_id = visit;
+            row.query = query.to_owned();
+        });
+    }
+    seed.insert(&clickhouse).await;
+    let user = owner(&site).await?;
+
+    app.get(format!("/sites/{}/pages?period=today", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .load_deferred_props()
+        .await
+        .has_count("stats.top", 1)
+        .equals("stats.top.0.value", "/listes")
+        .equals("stats.top.0.pageviews", 4)
+        .has_count("stats.withQuery", 2)
+        .equals("stats.withQuery.0.value", "/listes?scope=mine")
+        .equals("stats.withQuery.0.pageviews", 2);
+
+    app.get(format!("/sites/{}/sessions/{visit}", site.id))
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("journey.events.0.path", "/listes")
+        .equals("journey.events.0.query", "scope=mine")
+        .equals("journey.events.2.query", "scope=all");
 
     Ok(())
 }

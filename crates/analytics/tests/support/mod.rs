@@ -54,6 +54,7 @@ pub fn pageview(visit: u128, visitor: u64, path: &str, when: OffsetDateTime) -> 
         name: "pageview".into(),
         hostname: "example.com".into(),
         path: path.into(),
+        query: String::new(),
         referrer_domain: String::new(),
         utm_source: String::new(),
         utm_medium: String::new(),

@@ -19,6 +19,7 @@ pub struct Visit {
     pub custom_events: u64,
     pub entry_page: String,
     pub exit_page: String,
+    pub exit_query: String,
     pub source: String,
     pub utm_campaign: String,
     pub country: String,
@@ -35,6 +36,7 @@ pub struct VisitEvent {
     pub kind: String,
     pub name: String,
     pub path: String,
+    pub query: String,
     pub props: Vec<(String, String)>,
 }
 
@@ -48,6 +50,7 @@ pub(super) fn visit_columns() -> String {
         countIf(type = 'custom') AS custom_events,
         argMinIf(path, (occurred_at, event_id), type = 'pageview') AS entry_page,
         argMaxIf(path, (occurred_at, event_id), type = 'pageview') AS exit_page,
+        argMaxIf(query, (occurred_at, event_id), type = 'pageview') AS exit_query,
         any({SOURCE}) AS source,
         any(utm_campaign) AS utm_campaign,
         any(country) AS country,
@@ -161,7 +164,7 @@ pub async fn visit(client: &Client, site_id: u64, visit_id: Uuid) -> Result<Opti
 pub async fn visit_events(client: &Client, site_id: u64, visit_id: Uuid) -> Result<Vec<VisitEvent>> {
     Ok(client
         .query(
-            "SELECT occurred_at, type, name, path, props
+            "SELECT occurred_at, type, name, path, query, props
             FROM events FINAL
             WHERE site_id = {site_id:UInt64} AND visit_id = {visit_id:UUID}
             ORDER BY occurred_at, event_id",

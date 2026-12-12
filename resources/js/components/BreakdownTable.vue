@@ -2,7 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { countryName, formatNumber } from '@/lib/format';
-import { urlWith } from '@/lib/url';
+import { pageAddress, urlWith } from '@/lib/url';
 import type { FilterKey, Metric, RankedRow } from '@/types/dashboard';
 
 const props = withDefaults(
@@ -10,7 +10,7 @@ const props = withDefaults(
         title: string;
         label: string;
         rows: RankedRow[];
-        format?: 'text' | 'country' | 'source' | 'page';
+        format?: 'text' | 'country' | 'source' | 'page' | 'address';
         filterKey?: FilterKey;
         columns?: Metric[];
     }>(),
@@ -35,6 +35,11 @@ function display(value: string): string {
             return value === '' ? 'Direct' : value;
         case 'page':
             return value;
+        case 'address': {
+            const [path = '', query = ''] = value.split('?');
+
+            return pageAddress(path, query);
+        }
         default:
             return value === '' ? 'Non renseigné' : value;
     }
@@ -97,7 +102,9 @@ function width(row: RankedRow): string {
                                 >
                                     {{ display(row.value) }}
                                 </Link>
-                                <span v-else class="relative truncate px-2">{{ display(row.value) }}</span>
+                                <span v-else class="relative truncate px-2" :title="display(row.value)">{{
+                                    display(row.value)
+                                }}</span>
                             </div>
                         </td>
                         <td

@@ -17,6 +17,7 @@ import StatCard from '@/components/StatCard.vue';
 import UnavailableNotice from '@/components/UnavailableNotice.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { countryName, deviceName, formatClock, formatDate, formatDuration, formatNumber } from '@/lib/format';
+import { pageAddress } from '@/lib/url';
 import type { DashboardSite, Journey, JourneyEvent, Unavailable } from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
@@ -190,7 +191,9 @@ function clock(timestamp: number): string {
                                 <div class="min-w-0 flex-1 pt-1 pb-5">
                                     <template v-if="step.event.kind === 'pageview'">
                                         <p class="flex flex-wrap items-center gap-2">
-                                            <span class="min-w-0 font-medium break-all">{{ step.event.path }}</span>
+                                            <span class="min-w-0 font-medium break-all">{{
+                                                pageAddress(step.event.path, step.event.query)
+                                            }}</span>
                                             <span
                                                 v-if="step.isEntry"
                                                 class="rounded-full bg-primary/10 px-2 py-0.5 text-[0.6875rem] font-medium text-primary"
@@ -213,7 +216,9 @@ function clock(timestamp: number): string {
                                     <div v-else class="rounded-lg border border-amber-500/25 bg-amber-500/6 px-3 py-2">
                                         <p class="flex flex-wrap items-baseline gap-x-2">
                                             <span class="font-mono text-sm font-medium">{{ step.event.name }}</span>
-                                            <span class="text-xs text-muted-foreground">sur {{ step.event.path }}</span>
+                                            <span class="text-xs break-all text-muted-foreground"
+                                                >sur {{ pageAddress(step.event.path, step.event.query) }}</span
+                                            >
                                         </p>
                                         <dl v-if="step.event.props.length" class="mt-1.5 flex flex-wrap gap-1.5">
                                             <div

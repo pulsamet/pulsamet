@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AppLayout from '@/layouts/AppLayout.vue';
 import { displayValue, summarizeProperties } from '@/lib/event-properties';
 import { formatDateTime, formatNumber } from '@/lib/format';
-import { urlWith } from '@/lib/url';
+import { pageAddress, urlWith } from '@/lib/url';
 import type { DashboardFilters, DashboardPeriod, DashboardSite, EventsStats, Unavailable } from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
@@ -159,8 +159,11 @@ function propertyValue(occurrenceProps: { key: string; value: string }[], key: s
                                                 <TableCell class="whitespace-nowrap tabular-nums">
                                                     {{ formatDateTime(occurrence.occurredAt, site.timezone) }}
                                                 </TableCell>
-                                                <TableCell class="max-w-48 truncate" :title="occurrence.path">
-                                                    {{ occurrence.path }}
+                                                <TableCell
+                                                    class="max-w-48 truncate"
+                                                    :title="pageAddress(occurrence.path, occurrence.query)"
+                                                >
+                                                    {{ pageAddress(occurrence.path, occurrence.query) }}
                                                 </TableCell>
                                                 <TableCell
                                                     v-for="property in properties"

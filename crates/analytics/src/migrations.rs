@@ -14,6 +14,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_add_from_server",
         include_str!("../migrations/0003_add_from_server.sql"),
     ),
+    ("0004_add_query", include_str!("../migrations/0004_add_query.sql")),
 ];
 
 const CREATE_TRACKING_TABLE: &str = "CREATE TABLE IF NOT EXISTS pulsamet_migrations (

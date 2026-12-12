@@ -18,6 +18,8 @@ pub enum PageList {
     Top,
     Entry,
     Exit,
+    /// Pages vues avec des paramètres : une ligne par adresse complète.
+    WithQuery,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +60,7 @@ pub struct EventOccurrence {
     #[serde(with = "clickhouse::serde::time::datetime64::millis")]
     pub occurred_at: OffsetDateTime,
     pub path: String,
+    pub query: String,
     #[serde(with = "clickhouse::serde::uuid")]
     pub visit_id: Uuid,
     pub props: Vec<(String, String)>,
@@ -95,6 +98,7 @@ pub async fn pages(client: &Client, scope: &Scope, list: PageList, limit: u64) -
         PageList::Top => TOP_PAGES.to_string(),
         PageList::Entry => edge_pages("argMin"),
         PageList::Exit => edge_pages("argMax"),
+        PageList::WithQuery => PAGES_WITH_QUERY.to_string(),
     };
     Ok(scoped(client, &sql, scope)?.param("limit", limit).fetch_all().await?)
 }
@@ -104,6 +108,15 @@ SELECT path AS value, uniqExact(visitor_key) AS visitors, uniqExact(visit_id) AS
 FROM events FINAL
 WHERE __SCOPE__ AND type = 'pageview'
 GROUP BY path
+ORDER BY pageviews DESC, value
+LIMIT {limit:UInt64}";
+
+// `??` : le client ClickHouse réserve `?` aux valeurs liées.
+const PAGES_WITH_QUERY: &str = "
+SELECT concat(path, '??', query) AS value, uniqExact(visitor_key) AS visitors, uniqExact(visit_id) AS visits, count() AS pageviews
+FROM events FINAL
+WHERE __SCOPE__ AND type = 'pageview' AND query != ''
+GROUP BY value
 ORDER BY pageviews DESC, value
 LIMIT {limit:UInt64}";
 
@@ -179,7 +192,7 @@ pub async fn event_properties(client: &Client, scope: &Scope, name: &str, per_ke
 /// Les dernières occurrences de l'événement, avec leurs propriétés et la session qui les porte.
 pub async fn event_occurrences(client: &Client, scope: &Scope, name: &str, limit: u64) -> Result<Vec<EventOccurrence>> {
     const SQL: &str = "
-        SELECT occurred_at, path, visit_id, props
+        SELECT occurred_at, path, query, visit_id, props
         FROM events FINAL
         WHERE __SCOPE__ AND type = 'custom' AND name = {event_name:String}
         ORDER BY occurred_at DESC, event_id

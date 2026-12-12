@@ -14,3 +14,7 @@ export function urlWith(url: string, changes: Record<string, string | null>): st
 
     return search ? `${path}?${search}` : path;
 }
+
+export function pageAddress(path: string, query: string): string {
+    return query === '' ? path : `${path}?${decodeURIComponent(query.replaceAll('+', ' '))}`;
+}

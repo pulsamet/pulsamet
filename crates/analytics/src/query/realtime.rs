@@ -15,6 +15,7 @@ pub struct RecentEvent {
     pub kind: String,
     pub name: String,
     pub path: String,
+    pub query: String,
     pub referrer_domain: String,
     pub country: String,
     pub device: String,
@@ -48,7 +49,8 @@ pub async fn active_visitors(client: &Client, site_id: u64, now: OffsetDateTime)
 pub async fn recent_events(client: &Client, site_id: u64, limit: u64) -> Result<Vec<RecentEvent>> {
     Ok(client
         .query(
-            "SELECT occurred_at, type, name, path, referrer_domain, country, device, browser, visit_id, from_server
+            "SELECT occurred_at, type, name, path, query, referrer_domain, country, device, browser, visit_id,
+                from_server
             FROM events FINAL
             WHERE site_id = {site_id:UInt64}
             ORDER BY occurred_at DESC, event_id

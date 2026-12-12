@@ -130,6 +130,7 @@ fn event_json(event: &VisitEvent) -> Value {
         "kind": event.kind,
         "name": event.name,
         "path": event.path,
+        "query": event.query,
         "props": event.props.iter().map(|(key, value)| json!({ "key": key, "value": value })).collect::<Vec<_>>(),
     })
 }

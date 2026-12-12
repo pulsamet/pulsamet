@@ -73,6 +73,7 @@ async fn stats(clickhouse: &Clickhouse, scope: &Scope, selected: Option<&str>) -
                     .map(|occurrence| json!({
                         "occurredAt": dashboard::millis(occurrence.occurred_at),
                         "path": occurrence.path,
+                        "query": occurrence.query,
                         "visitId": occurrence.visit_id.to_string(),
                         "props": occurrence
                             .props

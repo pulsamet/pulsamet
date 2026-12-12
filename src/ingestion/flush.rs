@@ -177,6 +177,7 @@ fn event_row(event: &BufferedEvent, visit: VisitorState, received_at: Timestamp)
         name: payload.name.clone(),
         hostname: payload.hostname.clone(),
         path: payload.path.clone(),
+        query: payload.query.clone(),
         referrer_domain: visit.referrer_domain,
         utm_source: visit.utm_source,
         utm_medium: visit.utm_medium,

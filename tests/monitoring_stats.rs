@@ -216,6 +216,7 @@ fn visits(site: &Site, when: &str, count: usize) -> Vec<EventRow> {
             name: String::new(),
             hostname: site.domain.clone(),
             path: "/".to_owned(),
+            query: String::new(),
             referrer_domain: String::new(),
             utm_source: String::new(),
             utm_medium: String::new(),

@@ -29,6 +29,14 @@ defineProps<{
                     filter-key="page"
                     :columns="['visitors', 'pageviews']"
                 />
+                <BreakdownTable
+                    v-if="data.withQuery.length"
+                    title="Pages avec paramètres"
+                    label="Adresse"
+                    :rows="data.withQuery"
+                    format="address"
+                    :columns="['visitors', 'pageviews']"
+                />
                 <div class="grid gap-6 md:grid-cols-2">
                     <BreakdownTable
                         title="Pages d'entrée"

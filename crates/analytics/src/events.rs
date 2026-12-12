@@ -21,6 +21,7 @@ pub struct EventRow {
     pub name: String,
     pub hostname: String,
     pub path: String,
+    pub query: String,
     pub referrer_domain: String,
     pub utm_source: String,
     pub utm_medium: String,
