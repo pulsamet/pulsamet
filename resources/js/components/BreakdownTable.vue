@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import PageAddress from '@/components/PageAddress.vue';
 import { countryName, formatNumber } from '@/lib/format';
 import { pageAddress, urlWith } from '@/lib/url';
 import type { FilterKey, Metric, RankedRow } from '@/types/dashboard';
@@ -27,6 +28,12 @@ const columnLabels: Record<Metric, string> = {
 
 const maximum = computed(() => Math.max(1, ...props.rows.map((row) => row[props.columns[0] ?? 'visitors'])));
 
+function splitAddress(address: string): { path: string; query: string } {
+    const [path = '', query = ''] = address.split('?');
+
+    return { path, query };
+}
+
 function display(value: string): string {
     switch (props.format) {
         case 'country':
@@ -36,7 +43,7 @@ function display(value: string): string {
         case 'page':
             return value;
         case 'address': {
-            const [path = '', query = ''] = value.split('?');
+            const { path, query } = splitAddress(value);
 
             return pageAddress(path, query);
         }
@@ -102,9 +109,10 @@ function width(row: RankedRow): string {
                                 >
                                     {{ display(row.value) }}
                                 </Link>
-                                <span v-else class="relative truncate px-2" :title="display(row.value)">{{
-                                    display(row.value)
-                                }}</span>
+                                <span v-else class="relative truncate px-2" :title="display(row.value)">
+                                    <PageAddress v-if="format === 'address'" v-bind="splitAddress(row.value)" />
+                                    <template v-else>{{ display(row.value) }}</template>
+                                </span>
                             </div>
                         </td>
                         <td

@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
 import EventPropertyCard from '@/components/EventPropertyCard.vue';
+import PageAddress from '@/components/PageAddress.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -163,7 +164,7 @@ function propertyValue(occurrenceProps: { key: string; value: string }[], key: s
                                                     class="max-w-48 truncate"
                                                     :title="pageAddress(occurrence.path, occurrence.query)"
                                                 >
-                                                    {{ pageAddress(occurrence.path, occurrence.query) }}
+                                                    <PageAddress :path="occurrence.path" :query="occurrence.query" />
                                                 </TableCell>
                                                 <TableCell
                                                     v-for="property in properties"

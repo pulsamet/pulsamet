@@ -13,11 +13,13 @@ import {
     Zap,
 } from '@lucide/vue';
 import { computed, type Component } from 'vue';
+import KeyValueList from '@/components/KeyValueList.vue';
+import PageAddress from '@/components/PageAddress.vue';
 import StatCard from '@/components/StatCard.vue';
 import UnavailableNotice from '@/components/UnavailableNotice.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { countryName, deviceName, formatClock, formatDate, formatDuration, formatNumber } from '@/lib/format';
-import { pageAddress } from '@/lib/url';
+import { queryEntries } from '@/lib/url';
 import type { DashboardSite, Journey, JourneyEvent, Unavailable } from '@/types/dashboard';
 
 defineOptions({ layout: AppLayout });
@@ -29,8 +31,12 @@ const props = defineProps<{
 
 const PAUSE_SECONDS = 5 * 60;
 
+// Un site qui complète son adresse au chargement (filtre par défaut...) envoie plusieurs vues d'affilée.
+const SAME_PAGE_SECONDS = 2;
+
 interface TimelineStep {
     event: JourneyEvent;
+    views: number;
     isEntry: boolean;
     isExit: boolean;
     secondsOnPage: number | null;
@@ -39,19 +45,43 @@ interface TimelineStep {
 
 const loaded = computed(() => ('unavailable' in props.journey ? null : props.journey));
 
+const groupedEvents = computed(() => {
+    const groups: { event: JourneyEvent; lastSeenAt: number; views: number }[] = [];
+
+    for (const event of loaded.value?.events ?? []) {
+        const group = groups.at(-1);
+        const continuesPage =
+            group?.event.kind === 'pageview' &&
+            event.kind === 'pageview' &&
+            group.event.path === event.path &&
+            event.occurredAt - group.lastSeenAt <= SAME_PAGE_SECONDS * 1000;
+
+        if (group && continuesPage) {
+            group.event = { ...group.event, query: event.query };
+            group.lastSeenAt = event.occurredAt;
+            group.views += 1;
+        } else {
+            groups.push({ event, lastSeenAt: event.occurredAt, views: 1 });
+        }
+    }
+
+    return groups;
+});
+
 const steps = computed<TimelineStep[]>(() => {
-    const events = loaded.value?.events ?? [];
+    const events = groupedEvents.value.map((group) => group.event);
     const pageviewIndexes = events.flatMap((event, index) => (event.kind === 'pageview' ? [index] : []));
     const firstPageview = pageviewIndexes[0];
     const lastPageview = pageviewIndexes.at(-1);
 
-    return events.map((event, index) => {
+    return groupedEvents.value.map(({ event, views }, index) => {
         const nextPageview = pageviewIndexes.find((candidate) => candidate > index);
         const previous = events[index - 1];
         const gap = previous ? (event.occurredAt - previous.occurredAt) / 1000 : 0;
 
         return {
             event,
+            views,
             isEntry: index === firstPageview,
             isExit: index === lastPageview && pageviewIndexes.length > 1,
             secondsOnPage:
@@ -191,9 +221,7 @@ function clock(timestamp: number): string {
                                 <div class="min-w-0 flex-1 pt-1 pb-5">
                                     <template v-if="step.event.kind === 'pageview'">
                                         <p class="flex flex-wrap items-center gap-2">
-                                            <span class="min-w-0 font-medium break-all">{{
-                                                pageAddress(step.event.path, step.event.query)
-                                            }}</span>
+                                            <span class="min-w-0 font-medium break-all">{{ step.event.path }}</span>
                                             <span
                                                 v-if="step.isEntry"
                                                 class="rounded-full bg-primary/10 px-2 py-0.5 text-[0.6875rem] font-medium text-primary"
@@ -205,11 +233,21 @@ function clock(timestamp: number): string {
                                                 >Sortie</span
                                             >
                                         </p>
+                                        <KeyValueList
+                                            v-if="step.event.query"
+                                            :entries="queryEntries(step.event.query)"
+                                            class="mt-1.5"
+                                        />
                                         <p
-                                            v-if="step.secondsOnPage !== null"
-                                            class="mt-0.5 text-xs text-muted-foreground"
+                                            v-if="step.secondsOnPage !== null || step.views > 1"
+                                            class="mt-1 text-xs text-muted-foreground"
                                         >
-                                            {{ formatDuration(step.secondsOnPage) }} sur la page
+                                            <template v-if="step.secondsOnPage !== null"
+                                                >{{ formatDuration(step.secondsOnPage) }} sur la page</template
+                                            >
+                                            <template v-if="step.views > 1">
+                                                ({{ step.views }} vues regroupées)</template
+                                            >
                                         </p>
                                     </template>
 
@@ -217,21 +255,14 @@ function clock(timestamp: number): string {
                                         <p class="flex flex-wrap items-baseline gap-x-2">
                                             <span class="font-mono text-sm font-medium">{{ step.event.name }}</span>
                                             <span class="text-xs break-all text-muted-foreground"
-                                                >sur {{ pageAddress(step.event.path, step.event.query) }}</span
-                                            >
+                                                >sur <PageAddress :path="step.event.path" :query="step.event.query"
+                                            /></span>
                                         </p>
-                                        <dl v-if="step.event.props.length" class="mt-1.5 flex flex-wrap gap-1.5">
-                                            <div
-                                                v-for="prop in step.event.props"
-                                                :key="prop.key"
-                                                class="flex rounded-md bg-card text-xs ring-1 ring-border"
-                                            >
-                                                <dt class="border-r px-1.5 py-0.5 text-muted-foreground">
-                                                    {{ prop.key }}
-                                                </dt>
-                                                <dd class="px-1.5 py-0.5">{{ prop.value }}</dd>
-                                            </div>
-                                        </dl>
+                                        <KeyValueList
+                                            v-if="step.event.props.length"
+                                            :entries="step.event.props"
+                                            class="mt-1.5"
+                                        />
                                     </div>
                                 </div>
                             </div>

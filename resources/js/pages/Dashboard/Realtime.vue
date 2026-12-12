@@ -3,6 +3,7 @@ import { Head, Link, usePoll } from '@inertiajs/vue3';
 import { ArrowRight, Eye, Users, Zap } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import DashboardHeader from '@/components/DashboardHeader.vue';
+import PageAddress from '@/components/PageAddress.vue';
 import RealtimeChart from '@/components/RealtimeChart.vue';
 import StatsBoundary from '@/components/StatsBoundary.vue';
 import { Badge } from '@/components/ui/badge';
@@ -242,7 +243,7 @@ const rankings = computed(() =>
                                             :title="pageAddress(visit.currentPage, visit.currentQuery)"
                                         >
                                             <span class="sr-only">{{ countryName(visit.country) }}, </span
-                                            >{{ pageAddress(visit.currentPage, visit.currentQuery) }}
+                                            ><PageAddress :path="visit.currentPage" :query="visit.currentQuery" />
                                         </p>
                                         <p class="truncate text-xs text-muted-foreground">
                                             <template v-if="visit.entryPage !== visit.currentPage"
@@ -331,7 +332,7 @@ const rankings = computed(() =>
                                             :class="event.kind === 'custom' ? 'text-muted-foreground' : 'font-medium'"
                                         >
                                             {{ event.kind === 'custom' ? ' ' : ''
-                                            }}{{ pageAddress(event.path, event.query) }}
+                                            }}<PageAddress :path="event.path" :query="event.query" />
                                         </span>
                                     </span>
                                     <Badge v-if="event.fromServer" variant="secondary">serveur</Badge>
