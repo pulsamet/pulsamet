@@ -246,7 +246,7 @@ function switchSite(id: number) {
         <SidebarInset class="bg-card md:ring-1 md:ring-border">
             <header class="flex h-14 shrink-0 items-center gap-2 border-b px-4 sm:px-6">
                 <SidebarTrigger class="-ml-1" />
-                <Separator orientation="vertical" class="mr-1 h-4!" />
+                <Separator orientation="vertical" class="mr-1 h-4! self-center!" />
                 <template v-if="currentSite && /^\/sites\/\d+/.test(page.url)">
                     <span class="truncate text-sm font-medium">{{ currentSite.name }}</span>
                     <a

@@ -204,6 +204,7 @@ fn local_url(url: &str) -> String {
             Some(anchor) => format!("/docs/{page}#{}", ascii(anchor)),
             None => format!("/docs/{page}"),
         },
+        None if path.is_empty() => format!("#{}", ascii(anchor.unwrap_or_default())),
         _ => url.to_owned(),
     }
 }
