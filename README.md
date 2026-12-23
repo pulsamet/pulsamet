@@ -10,7 +10,7 @@ Pulsamet est un outil d'analytique web auto-hébergé et respectueux de la vie p
 - Un binaire unique (Laravel for Rust, interface Vue 3 + Inertia), PostgreSQL pour les données transactionnelles et ClickHouse pour les événements.
 - Déploiement par Docker Compose.
 
-Le framework utilisé, Laravel for Rust 0.2, est en beta. Aucune mesure de performance n'a encore été faite (voir [docs/benchmarks.md](docs/benchmarks.md)).
+Le framework utilisé, Laravel for Rust 0.5, est en beta. Aucune mesure de performance n'a encore été faite (voir [docs/benchmarks.md](docs/benchmarks.md)).
 
 ## Démarrage rapide
 

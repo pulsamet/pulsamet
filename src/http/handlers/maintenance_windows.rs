@@ -18,7 +18,7 @@ pub struct MaintenanceInput {
     title: String,
     #[validate(max_length(2000))]
     reason: Option<String>,
-    #[validate(required, one_of("once", "weekly"))]
+    #[validate(required, one_of(["once", "weekly"]))]
     kind: String,
     #[validate(required, timezone)]
     timezone: String,

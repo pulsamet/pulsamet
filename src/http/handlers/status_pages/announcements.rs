@@ -13,7 +13,7 @@ pub struct AnnouncementInput {
     title: String,
     #[validate(required, max_length(5000))]
     body: String,
-    #[validate(required, one_of("info", "maintenance", "incident", "resolved"))]
+    #[validate(required, one_of(["info", "maintenance", "incident", "resolved"]))]
     kind: String,
 }
 

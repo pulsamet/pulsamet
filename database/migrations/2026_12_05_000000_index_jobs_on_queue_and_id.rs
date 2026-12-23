@@ -1,8 +1,8 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// Depuis Laravel for Rust 0.2, `queue::tables!()` crée directement l'index `(queue, id)` : seules
 /// les bases créées avant gardent l'ancien index sur `queue` seul, plus lent pour la file ordonnée.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if !tx.schema().has_index("jobs", "jobs_queue_index").await? {
         return Ok(());
     }
