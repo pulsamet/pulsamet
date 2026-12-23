@@ -20,6 +20,17 @@ Les changements notables de chaque version de Pulsamet.
 - Paramètres des pages : une visite sur `/listes?scope=mine` s'affiche avec ses paramètres dans le temps réel, les sessions et les événements, et dans un nouveau tableau « Pages avec paramètres ». Les valeurs sensibles (jetons, e-mails, codes...) sont masquées avant l'enregistrement. Les visites déjà enregistrées restent sans paramètres.
 - Documentation : page « Cloudflare » (création du token, sous-domaines, statistiques importées, alertes croisées, confidentialité), rapport hebdomadaire et liste de contrôle.
 
+### Améliorations
+
+- Moins de processeur au repos : les contrôles de santé de Docker passent de 5 à 30 secondes. Ils représentaient environ 70 % du CPU de PostgreSQL et de ClickHouse. Le nouveau `compose.yaml` demande Docker 25 ou plus récent.
+- Page « Ressources » : la mémoire de ClickHouse ne compte plus le cache disque de Linux, que le système libère au besoin. Elle affichait plus de 500 Mo pour environ 75 Mo utilisés.
+- Laravel for Rust passe de la version 0.2 à la version 0.5. Les tentatives de connexion en IPv6 sont comptées par réseau, plus par adresse. Un utilisateur qui avait coché « Rester connecté » devra se reconnecter une fois à la fin de sa session.
+
+### Corrections
+
+- Documentation : un lien vers une section accentuée de la même page y mène bien.
+- Le séparateur de l'en-tête est centré.
+
 ## 0.2.2 - 2026-12-09
 
 ### Nouveautés
