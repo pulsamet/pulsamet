@@ -69,11 +69,14 @@ COPY resources/views ./resources/views
 COPY --from=geoip /dbip-country-lite.mmdb /dbip-asn-lite.mmdb /usr/share/pulsamet/
 COPY --from=tools --chown=nonroot:nonroot /app/storage ./storage
 
+# SERVER_IDLE_TIMEOUT doit dépasser les 120 s pendant lesquelles Caddy réutilise ses connexions, sans quoi
+# il enverrait des requêtes sur une connexion en train de se fermer (75 s par défaut).
 ENV APP_ENV=production \
     APP_DEBUG=false \
     APP_BASE_PATH=/app \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000 \
+    SERVER_IDLE_TIMEOUT=180 \
     GEOIP_DATABASE=/usr/share/pulsamet/dbip-country-lite.mmdb \
     GEOIP_ASN_DATABASE=/usr/share/pulsamet/dbip-asn-lite.mmdb \
     PATH=/usr/lib/postgresql/18/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -81,7 +84,7 @@ ENV APP_ENV=production \
 USER nonroot
 EXPOSE 8000
 
-HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
     CMD ["sh", "-c", "wget -qO /dev/null http://127.0.0.1:${SERVER_PORT}/up"]
 
 CMD ["pulsamet"]
