@@ -12,16 +12,15 @@ pub struct ServerUsage {
     pub uptime_seconds: u64,
 }
 
-/// Ce que consomme le serveur ClickHouse. La mémoire et le CPU sont ceux de son conteneur (cgroup),
-/// comme les affiche Docker ; hors conteneur, la mémoire résidente du processus.
+/// Ce que consomme le serveur ClickHouse. `MemoryShared` et `CGroupMemoryUsed` comptent son exécutable
+/// et ses fichiers gardés en cache par Linux (450 Mo au repos), que le système libère au besoin.
 pub async fn server_usage(client: &Client) -> Result<ServerUsage> {
     Ok(client
         .query(
             "SELECT
-                toUInt64(if(
-                    sumIf(value, metric = 'CGroupMemoryUsed') > 0,
-                    sumIf(value, metric = 'CGroupMemoryUsed'),
-                    sumIf(value, metric = 'MemoryResident')
+                toUInt64(greatest(
+                    sumIf(value, metric = 'MemoryResident') - sumIf(value, metric = 'MemoryShared'),
+                    0
                 )) AS memory_bytes,
                 sumIf(value, metric IN ('CGroupUserTime', 'CGroupSystemTime')) * 100 AS cpu_percent,
                 ifNull((SELECT sum(bytes_on_disk) FROM system.parts WHERE active AND database = currentDatabase()), 0)

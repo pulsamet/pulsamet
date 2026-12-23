@@ -58,7 +58,8 @@ function lastSeen(process: ProcessUsage): string {
         <h2 id="total-title" class="text-sm text-muted-foreground">Mémoire utilisée</h2>
         <p class="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{{ formatBytes(totalMemory) }}</p>
         <p class="mt-1 text-xs text-muted-foreground">
-            Serveur web, worker, planificateur et ClickHouse. PostgreSQL n'est pas compté : il ne publie pas sa mémoire.
+            Serveur web, worker, planificateur et ClickHouse. Le cache disque de Linux, libéré au besoin, n'est pas
+            compté. PostgreSQL non plus : il ne publie pas sa mémoire.
         </p>
     </section>
 
