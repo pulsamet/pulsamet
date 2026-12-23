@@ -3,7 +3,7 @@
 ## Prérequis
 
 - Rust (avec `~/.cargo/bin` dans le `PATH`), Node.js `^22.18.0`, `^24.11.0` ou `>=26.0.0`, Docker.
-- Le framework est Laravel for Rust 0.2 (beta). Les conventions du projet sont décrites dans `AGENTS.md`.
+- Le framework est Laravel for Rust 0.5 (beta). Les conventions du projet sont décrites dans `AGENTS.md`.
 
 ## Documentation intégrée
 

@@ -2,7 +2,7 @@
 
 Les changements notables de chaque version de Pulsamet.
 
-## 0.3.0 - 2026-12-10
+## 0.3.0 - 2026-12-23
 
 ### Nouveautés
 
